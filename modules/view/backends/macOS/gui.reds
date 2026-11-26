@@ -1609,6 +1609,13 @@ update-combo-box: func [
 		val: val + 1
 		n: n + 1
 	]
+	blk: as red-block! (object/get-values face) + FACE_OBJ_DATA
+	if all [index < blk/head any [index > 0 sym <> words/_clear/symbol]][	;-- (a clear from the head: removeAllItems below)
+		index: blk/head									;-- changed through a reference before `data`'s position: the series
+		i: 0											;-- shifts under `data`, whose first `part` values go or come
+		if part > block/rs-length? blk [part: block/rs-length? blk]
+		if part <= 0 [exit]								;-- `data` at or past its tail: no item concerned
+	]
 	switch TYPE_OF(value) [
 		TYPE_BLOCK [
 			blk: as red-block! value
