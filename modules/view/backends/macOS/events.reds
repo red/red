@@ -765,6 +765,7 @@ process-mouse-tracking: func [
 		while [all [v <> 0 not red-face? v]][
 			v: objc_msgSend [v sel_getUid "superview"]
 		]
+		if v <> 0 [objc_msgSend [v sel_getUid "retain"]]	;-- alive through the actors run below: one may free it
 		p: as int-ptr! event
 		if all [
 			v <> 0
@@ -780,9 +781,13 @@ process-mouse-tracking: func [
 			if current-widget <> 0 [
 				objc_msgSend [current-widget sel_getUid "mouseExited:" event]
 			]
-			if v <> 0 [objc_msgSend [v sel_getUid "mouseEntered:" event]]
-			current-widget: v
+			current-widget: 0
+			if all [v <> 0 w = objc_msgSend [v sel_getUid "window"]][	;-- its face not removed by those actors
+				current-widget: v							;-- tracked first: if its own actor removes it,
+				objc_msgSend [v sel_getUid "mouseEntered:" event]	;-- free-handles clears it
+			]
 		]
+		if v <> 0 [objc_msgSend [v sel_getUid "release"]]
 	]
 	w
 ]

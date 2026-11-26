@@ -244,6 +244,20 @@ free-handles: func [
 	rate: values + FACE_OBJ_RATE
 	if TYPE_OF(rate) <> TYPE_NONE [change-rate hWnd none-value]
 
+	if any [sym = area sym = text-list][				;-- their document view dies with them: forget it in mouse
+		view: objc_msgSend [hWnd sel_getUid "documentView"]	;-- tracking
+		if view = current-widget [current-widget: 0]
+		if sym = area [									;-- and in the window's undo stack, once an undo or typing
+			objc_msgSend [								;-- in progress has registered its own action (the delayed
+				objc_msgSend [view sel_getUid "undoManager"]	;-- call keeps the text alive until then)
+				sel_getUid "performSelector:withObject:afterDelay:"
+				sel_getUid "removeAllActionsWithTarget:"
+				objc_msgSend [view sel_getUid "textStorage"]
+				0.0
+			]
+		]
+	]
+
 	pane: as red-block! values + FACE_OBJ_PANE
 	if TYPE_OF(pane) = TYPE_BLOCK [
 		face: as red-object! block/rs-head pane
@@ -1515,6 +1529,7 @@ make-area: func [
 	objc_msgSend [obj sel_getUid "setAllowsUndo:" yes]
 	objc_msgSend [obj sel_getUid "setDelegate:" obj]
 	objc_msgSend [container sel_getUid "setDocumentView:" obj]
+	objc_msgSend [obj sel_getUid "release"]
 ]
 
 make-text-list: func [
@@ -1564,6 +1579,7 @@ make-text-list: func [
 	objc_msgSend [obj sel_getUid "setDataSource:" obj]
 	objc_msgSend [obj sel_getUid "reloadData"]
 
+	if current-widget = objc_msgSend [container sel_getUid "documentView"][current-widget: 0]	;-- the table view it replaces dies
 	objc_msgSend [container sel_getUid "setDocumentView:" obj]
 	objc_msgSend [obj sel_getUid "release"]
 	objc_msgSend [column sel_getUid "release"]
