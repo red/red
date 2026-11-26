@@ -85,6 +85,7 @@ set-tabs: func [
 					]
 					face: face + 1
 				]
+				objc_msgSend [item sel_release]			;-- owned by the tab view
 				nb: nb + 1
 			]
 			str: str + 1

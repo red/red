@@ -222,6 +222,7 @@ free-handles: func [
 		sel	   [red-value!]
 		sym	   [integer!]
 		handle [integer!]
+		view   [integer!]
 ][
 	if hWnd = current-widget [current-widget: 0]
 
@@ -233,6 +234,11 @@ free-handles: func [
 		close-window?: yes
 		vector/rs-append-int win-array hWnd
 		exit
+	]
+
+	if current-widget <> 0 [								;-- mouse tracking: forget a view dying with this face
+		view: either sym = window [objc_msgSend [hWnd sel_getUid "contentView"]][hWnd]	;-- (document view, content view)
+		if 0 <> (FFh and objc_msgSend [current-widget sel_getUid "isDescendantOf:" view]) [current-widget: 0]
 	]
 
 	rate: values + FACE_OBJ_RATE
@@ -260,6 +266,7 @@ free-handles: func [
 		post-quit-msg
 	][
 		unless close-window? [objc_msgSend [hWnd sel_getUid "removeFromSuperview"]]
+		if 0 <> objc_getAssociatedObject hWnd RedNoParentKey [objc_msgSend [hWnd sel_release]]	;-- made with no parent view
 	]
 
 	state: values + FACE_OBJ_STATE
@@ -1155,6 +1162,7 @@ set-content-view: func [
 	view: objc_msgSend [view sel_getUid "initWithFrame:" rect/x rect/y rect/w rect/h]
 	if face <> null [store-face-to-obj view face]
 	objc_msgSend [obj sel_getUid "setContentView:" view]
+	objc_msgSend [view sel_getUid "release"]
 ]
 
 insert-list-item: func [
@@ -1430,6 +1438,7 @@ init-base-face: func [
 		objc_msgSend [hwnd sel_getUid "setHasVerticalScroller:" yes]
 		objc_msgSend [hwnd sel_getUid "setHasHorizontalScroller:" yes]
 		objc_msgSend [hwnd sel_getUid "setDocumentView:" obj]
+		objc_msgSend [obj sel_getUid "release"]
 	][
 		obj: hwnd
 	]
@@ -2219,9 +2228,11 @@ OS-make-view: func [
 	if TYPE_OF(rate) <> TYPE_NONE [change-rate obj rate]
 	if sym <> base [change-color obj as red-tuple! values + FACE_OBJ_COLOR sym]
 
-	if parent <> 0 [
+	either parent <> 0 [
 		objc_msgSend [parent sel_getUid "addSubview:" obj]	;-- `addSubView:` will retain the obj
 		objc_msgSend [obj sel_getUid "release"]
+	][
+		if sym <> window [objc_setAssociatedObject obj RedNoParentKey obj OBJC_ASSOCIATION_ASSIGN]	;-- a tab page
 	]
 
 	if caption <> 0 [CFRelease caption]
