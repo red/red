@@ -204,7 +204,7 @@ request-color: function [
 				grid: picker 22x3 on-key [
 					if d: select moves event/key [point face spot + (d * 1x-1)]
 				]
-				pad 0x2 text 6x1 "Recent"
+				text 6x3 "Recent" bottom
 				return
 				entry 20 extra [form any [name current]]
 				entry 10 extra [mold to issue! enbase/base to binary! current 16]
