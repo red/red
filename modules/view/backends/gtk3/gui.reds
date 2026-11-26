@@ -1822,11 +1822,15 @@ change-calendar: func [
 	]
 ]
 
+free-face-slot: func [[cdecl] id [int-ptr!]][			;-- red-face-id's destroy notify: its widget is finalized
+	references/remove as-integer id						;-- (or its id was cleared: a window's, an unattached widget's)
+]
+
 store-face-to-obj: func [
 	obj			[handle!]
 	face		[red-object!]
 ][
-	g_object_set_qdata obj red-face-id as int-ptr! references/store as red-value! face
+	g_object_set_qdata_full obj red-face-id as int-ptr! references/store as red-value! face as-integer :free-face-slot
 ]
 
 apply-combo-selection: func [
@@ -2832,6 +2836,7 @@ OS-make-view: func [
 	if sym <> window [
 		if parent <> 0 [
 			unless set-widget-child as handle! parent widget offset [
+				g_object_set_qdata widget red-face-id null	;-- unattached: release its face (a radio group or camera may still use the widget)
 				fire [TO_ERROR(script face-type) type]
 			]
 		]
