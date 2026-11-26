@@ -1186,19 +1186,20 @@ insert-list-item: func [
 	list? [logic!]
 	/local
 		len [integer!]
-		sel [integer!]
 ][
 	unless TYPE_OF(item) = TYPE_STRING [exit]
 
 	len: objc_msgSend [hWnd sel_getUid "numberOfItems"]
-	sel: either list? [
-		pos: pos + 1
-		sel_getUid "insertItemWithTitle:atIndex:"
-	][
-		sel_getUid "insertItemWithObjectValue:atIndex:"
-	]
+	if list? [pos: pos + 1]
 	if pos > len [pos: len]
-	objc_msgSend [hWnd sel to-NSString item pos]
+	either list? [										;-- through its menu: NSPopUpButton's insertItemWithTitle:atIndex:
+		objc_msgSend [									;-- removes any item with the same title
+			objc_msgSend [hWnd sel_getUid "menu"]
+			sel_getUid "insertItemWithTitle:action:keyEquivalent:atIndex:" to-NSString item 0 NSString("") pos
+		]
+	][
+		objc_msgSend [hWnd sel_getUid "insertItemWithObjectValue:atIndex:" to-NSString item pos]
+	]
 ]
 
 init-combo-box: func [
@@ -1210,8 +1211,7 @@ init-combo-box: func [
 		str		[red-string!]
 		tail	[red-string!]
 		len		[integer!]
-		val		[integer!]
-		sel-add [integer!]
+		i		[integer!]
 ][
 	if any [
 		TYPE_OF(data) = TYPE_BLOCK
@@ -1219,23 +1219,18 @@ init-combo-box: func [
 		TYPE_OF(data) = TYPE_MAP
 	][
 		objc_msgSend [combo sel_getUid "removeAllItems"]
-		either drop-list? [
-			sel-add: sel_getUid "addItemWithTitle:"
-			objc_msgSend [combo sel-add NSString("")]
-		][
-			sel-add: sel_getUid "addItemWithObjectValue:"
-		]
+		if drop-list? [objc_msgSend [combo sel_getUid "addItemWithTitle:" NSString("")]]	;-- the pull-down's title item
 
 		str:  as red-string! block/rs-head data
 		tail: as red-string! block/rs-tail data
 
 		if str = tail [exit]
 
+		i: 0
 		while [str < tail][
 			if TYPE_OF(str) = TYPE_STRING [
-				len: -1
-				val: NSString((unicode/to-utf8 str :len))
-				objc_msgSend [combo sel-add val]
+				insert-list-item combo str i drop-list?	;-- keeps repeated strings
+				i: i + 1
 			]
 			str: str + 1
 		]
