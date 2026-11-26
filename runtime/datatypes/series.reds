@@ -649,7 +649,6 @@ _series: context [
 	][
 		s:    GET_BUFFER(ser)
 		unit: GET_UNIT(s)
-		part: unit
 		items: 1
 
 		if part-arg <> null [
@@ -668,20 +667,21 @@ _series: context [
 			]
 			if part <= 0 [return ser]					;-- early exit if negative /part index
 			items: part
-			part: part << (log-b unit)
 		]
 
 		if OPTION?(key-arg) [
 			ser: as red-series! actions/find ser key-arg null no yes no no null null no no no no
 			if TYPE_OF(ser) = TYPE_NONE [return ser]
 			items: items + 1			;-- remove key + value
-			part: part + unit
 		]
 
 		head: (as byte-ptr! s/offset) + (ser/head << (log-b unit))
 		tail: as byte-ptr! s/tail
 
 		if head >= tail [return ser]						;-- early exit if nothing to remove
+		part: (as-integer tail - head) >> (log-b unit)	;-- nb of values up to the tail
+		if items > part [items: part]					;-- nb of values removed
+		part: items << (log-b unit)
 
 		ownership/check as red-value! ser words/_remove null ser/head items
 		
@@ -693,7 +693,6 @@ _series: context [
 			s/tail: as red-value! tail - part
 		][
 			s/tail: as red-value! head
-			part: as-integer tail - head	;-- sanitize part
 		]
 		if TYPE_OF(ser) = TYPE_HASH [
 			items: as-integer tail - (head + part)
@@ -731,6 +730,7 @@ _series: context [
 			hash	[red-hash!]
 			table	[node!]
 			err		[integer!]
+			size	[integer!]
 			skip?	[logic!]
 			big?    [logic!]
 			chk?	[logic!]
@@ -785,6 +785,8 @@ _series: context [
 			table: hash/table
 			err: 0
 		]
+		size: get-length ser no
+		if items > size [items: size  part: size << (log-b one)]	;-- nb of values reversed (/skip is checked against /part)
 		chk?: ownership/check as red-value! ser words/_reverse null ser/head items
 		big?: all [skip? skip <> 1]
 		if all [positive? part head + part < tail][tail: head + part]
