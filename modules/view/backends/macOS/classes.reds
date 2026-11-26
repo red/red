@@ -206,6 +206,7 @@ make-super-class: func [
 	]
 	if flags and STORE_FACE_FLAG <> 0 [
 		class_addIvar new-class IVAR_RED_FACE 4 2 "i"
+		class_addMethod new-class sel_getUid "dealloc" as-integer :face-view-dealloc "v@:"
 		class_addMethod new-class sel-on-timer as-integer :red-timer-action "v@:@"
 		class_addMethod new-class sel_getUid "mouseEntered:" as-integer :mouse-entered "v@:@"
 		class_addMethod new-class sel_getUid "mouseExited:" as-integer :mouse-exited "v@:@"

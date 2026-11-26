@@ -286,6 +286,22 @@ red-timer-action: func [
 	make-event self 0 EVT_TIME
 ]
 
+face-view-dealloc: func [							;-- a face's view dies: it no longer keeps its face alive
+	[cdecl]
+	self	[integer!]
+	cmd		[integer!]
+	/local
+		id		[integer!]
+		super	[objc_super! value]
+][
+	id: 0
+	object_getInstanceVariable self IVAR_RED_FACE :id
+	super/receiver: self
+	super/superclass: objc_msgSend [self sel_getUid "superclass"]
+	objc_msgSendSuper [super cmd]
+	references/remove id							;-- stored by store-face-to-obj
+]
+
 popup-button-action: func [
 	[cdecl]
 	self	[integer!]
