@@ -3995,6 +3995,27 @@ comment {
 		--assert [a 1 k 3 0] = copy/part o5740-3/b 5
 		o5740-3/b: none
 
+	--test-- "#5740-4"
+		o5740-4: make object! [
+			mutated?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 'b not mutated?][
+					mutated?: true
+					clear a
+					append/dup a 0 250000
+					change a [10 20 30]
+				]
+			]
+			a: copy [1 2 3 4 5 6 7 8]
+			b: copy [x y z]
+		]
+		move o5740-4/a o5740-4/b
+		--assert [10 x y z] = o5740-4/b
+		--assert [20 30 0] = copy/part o5740-4/a 3
+		--assert 249999 = length? o5740-4/a
+		o5740-4/a: none
+		o5740-4/b: none
+
 	--test-- "#5741"
 		s5741: "1234567890"
 		--assert error? try [append/dup s5741 "x" 2147483647]

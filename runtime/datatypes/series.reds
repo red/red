@@ -487,6 +487,14 @@ _series: context [
 				fire [TO_ERROR(script move-bad) datatype/push type1 datatype/push type2]
 			]
 			ownership/check as red-value! target words/_move as red-value! origin origin/head items
+			s: GET_BUFFER(origin)						;-- the owner's handler may have changed it
+			unit: GET_UNIT(s)
+			src: (as byte-ptr! s/offset) + (origin/head << (log-b unit))
+			tail: as byte-ptr! s/tail
+			if src > tail [src: tail]					;-- move only what the handler left
+			limit: (as-integer tail - src) >> log-b unit
+			if items > limit [items: limit]
+			part: items << (log-b unit)
 			
 			s2:    GET_BUFFER(target)
 			unit2: GET_UNIT(s2)
@@ -518,7 +526,7 @@ _series: context [
 			move-memory src src + part as-integer tail - (src + part)
 			s/tail: as cell! tail - part
 
-			if type1 = TYPE_HASH [
+			if all [type1 = TYPE_HASH items > 0][
 				hash: as red-hash! origin
 				part: (as-integer s/tail - s/offset) >> 4 - hash/head
 				_hashtable/refresh hash/table 0 - items hash/head + items part yes
