@@ -368,21 +368,23 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 						]
 					]
 					either all [word = 'data find [text-list drop-list drop-down] owner/type][
-						if string? target [
-							target: head target
-							index: (index? find/same owner/data target) - 1
-							part: 1
-						]
-						if any [
-							string? target
-							all [
-								block? target
-								same? (head owner/data) (head target)
-								not find [insert append cleared removed taken] action
+						unless forced? [						;-- SHOW's replay: its update refills the list from `data`
+							if string? target [
+								target: head target
+								index: (index? find/same owner/data target) - 1
+								part: 1
 							]
-						][
-							system/view/platform/on-change-facet owner word target action new index part
-						]	
+							if any [
+								string? target
+								all [
+									block? target
+									same? (head owner/data) (head target)
+									not find [insert append cleared removed taken] action
+								]
+							][
+								system/view/platform/on-change-facet owner word target action new index part
+							]	
+						]
 					][
 						if any [not forced? word = 'data][	;-- SHOW's replay: its group update applies the facet
 							system/view/platform/on-change-facet owner word target action new index part
