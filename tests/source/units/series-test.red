@@ -1328,6 +1328,52 @@ Red [
 		--assert 2 = take next h
 		--assert 3 = select h 1
 
+	take-hash-index: function [h [hash!]][			;-- index of each key, 0 if not found
+		collect [foreach k [a b c d e f][keep either p: find h k [index? p][0]]]
+	]
+
+	--test-- "take-hash-4"
+		h: make hash! [a b c d e f]
+		--assert (make hash! [c]) = take/part skip h 3 -1
+		--assert (make hash! [a b d e f]) = h
+		--assert [1 2 0 3 4 5] = take-hash-index h
+
+	--test-- "take-hash-5"
+		h: make hash! [a b c d e f]
+		--assert empty? take/part h -1
+		--assert (make hash! [a b]) = take/part skip h 2 -5
+		--assert [0 0 1 2 3 4] = take-hash-index h
+
+	--test-- "take-hash-6"
+		h: make hash! [a b c d e f]
+		--assert 'c = take skip h 2
+		--assert [1 2 0 3 4 5] = take-hash-index h
+
+	--test-- "take-hash-7"
+		h: make hash! [a b c d e f]
+		--assert (make hash! [e f]) = take/last/part skip h 2 2
+		--assert [1 2 3 4 0 0] = take-hash-index h
+
+	--test-- "take-hash-8"
+		h: make hash! [a b a c b a]
+		--assert (make hash! [a c]) = take/part skip h 4 -2
+		--assert none? find h 'c
+		--assert [1 4 2 3] = reduce [index? find h 'a index? find/last h 'a index? find h 'b index? find/last h 'b]
+
+	--test-- "take-hash-9"
+		h: make hash! []
+		repeat i 30002 [append h i]
+		--assert 1 = take h
+		--assert 3 = select h 2
+		--assert 30002 = select h 30001
+
+	--test-- "take-hash-10"
+		h: make hash! [a b c]
+		h2: take/part h -1
+		append h2 [x y]
+		--assert (make hash! [y]) = find h2 'y
+		--assert none? find h 'y
+
 	--test-- "take-bin-1"
 		b: #{0102}
 		--assert 1 = take b

@@ -912,7 +912,13 @@ _series: context [
 				s/tail: as cell! offset
 			]
 		][
-			if any [last? part > ser/head][return as red-value! ser2]
+			if any [last? part > ser/head][
+				if ty = TYPE_HASH [						;-- own table: ser2/extra is the source's one
+					hash: as red-hash! ser2
+					hash/table: _hashtable/init 1 as red-block! ser2 HASH_TABLE_HASH 1
+				]
+				return as red-value! ser2
+			]
 			offset: offset - bytes
 		]
 		copy-memory as byte-ptr! buffer/offset offset bytes
@@ -927,9 +933,11 @@ _series: context [
 		]
 
 		if ty = TYPE_HASH [
-			unit: either last? [size][ser/head + part]
+			unit: (as-integer offset + bytes - as byte-ptr! s/offset) >> 4	;-- first value after the taken ones
 			hash: as red-hash! ser
-			_hashtable/refresh hash/table 0 - part unit size - unit yes
+			if HASH_TABLE_ERR_REHASH = _hashtable/refresh hash/table 0 - part unit (as-integer tail - offset - bytes) >> 4 yes [
+				_hashtable/rehash hash/table get-length ser yes
+			]
 			hash: as red-hash! ser2
 			hash/header: TYPE_BLOCK						;-- set to TYPE_BLOCK so we don't mark hash/table
 			hash/table: _hashtable/init part as red-block! ser2 HASH_TABLE_HASH 1
