@@ -373,11 +373,11 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 						unless forced? [						;-- SHOW's replay: its update refills the list from `data`
 							if string? target [
 								target: head target
-								index: (index? find/same owner/data target) - 1
+								if pos: find/same owner/data target [index: (index? pos) - 1]	;-- none once it left `data`
 								part: 1
 							]
 							if any [
-								string? target
+								all [string? target pos]
 								all [
 									block? target
 									same? (head owner/data) (head target)
