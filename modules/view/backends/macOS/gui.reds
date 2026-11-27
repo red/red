@@ -1602,14 +1602,14 @@ update-combo-box: func [
 	;-- caculate the index in native widget, e.g.
 	;-- we have data: ["abc" 32 "zyz" 8 "xxx"]   index: 4
 	;-- the actual insertion index: 2
-	val: block/rs-head as red-block! (object/get-values face) + FACE_OBJ_DATA
-	i: 0 n: 0
+	blk: as red-block! (object/get-values face) + FACE_OBJ_DATA
+	val: block/rs-head blk
+	i: 0 n: blk/head									;-- `index` counts from the block's head, the items from `data`'s position
 	while [n < index][
 		if TYPE_OF(val) = TYPE_STRING [i: i + 1]
 		val: val + 1
 		n: n + 1
 	]
-	blk: as red-block! (object/get-values face) + FACE_OBJ_DATA
 	if all [index < blk/head any [index > 0 sym <> words/_clear/symbol]][	;-- (a clear from the head: removeAllItems below)
 		index: blk/head									;-- changed through a reference before `data`'s position: the series
 		i: 0											;-- shifts under `data`, whose first `part` values go or come
