@@ -533,7 +533,7 @@ _series: context [
 			]
 			if type2 = TYPE_HASH [
 				hash: as red-hash! target
-				part: (as-integer s2/tail - dst) >> 4 - items - hash/head
+				part: (as-integer s2/tail - dst) >> 4 - items
 				_hashtable/refresh hash/table items hash/head part yes
 				cell: as red-value! dst
 				err: 0

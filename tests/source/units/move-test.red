@@ -150,6 +150,24 @@ Red [
 		--assert 'g = hash2/f
 		--assert 7 = hash2/z
 		--assert 8 = select hash2 7
+
+	--test-- "move-diff-9"
+		list1: [a b c]
+		hash2: make hash! [d e f]
+		move list1 tail hash2
+		--assert list1 = [b c]
+		--assert [d e f a] = to block! hash2
+		--assert 'a = hash2/f
+		--assert 4 = index? find hash2 'a
+
+	--test-- "move-diff-10"
+		list1: [a b c]
+		hash2: make hash! [d e f]
+		move/part list1 at hash2 2 2
+		--assert list1 = [c]
+		--assert [d a b e f] = to block! hash2
+		--assert 'f = hash2/e
+		--assert 5 = index? find hash2 'f
 ===end-group===
 
 ===start-group=== "same strings"
