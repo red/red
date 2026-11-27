@@ -3247,6 +3247,7 @@ OS-update-facet: func [
 	/local
 		word [red-word!]
 		pane [red-block!]
+		int	 [red-integer!]
 		sym	 [integer!]
 		type [integer!]
 ][
@@ -3294,7 +3295,8 @@ OS-update-facet: func [
 						sym = words/_swaped/symbol
 					]
 				][
-					if type = drop-down [get-text-alt face -1]	;-- the reload shows `text`: a typed draft too
+					int: face-changes face
+					if all [type = drop-down int/value and FACET_FLAG_TEXT = 0][get-text-alt face -1]	;-- keeps a typed draft, unless `text` was set
 					OS-update-view face
 				]
 				type = text-list [
