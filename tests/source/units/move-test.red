@@ -83,6 +83,15 @@ Red [
 		--assert 3 = select hash 2
 		--assert 1 = select hash 35001
 
+	--test-- "move-13"
+		list: [a b c d e f g]
+		move/part list at list 3 4
+		--assert list = [a b c d e f g]
+		hash: make hash! [a b c d e f g]
+		move/part at hash 2 at hash 4 3
+		--assert [a b c d e f g] = to block! hash
+		--assert 'd = hash/c
+
 	--test-- "issue-1905"
 		list: [a b c d e f g]
 		move/part list skip list 3 2
@@ -244,6 +253,11 @@ Red [
 		str: "abcde"
 		move/part str tail str 2
 		--assert str = "cdeab"
+
+	--test-- "mv-str-11"
+		str: "abcdefg"
+		move/part str at str 3 4
+		--assert str = "abcdefg"
 
 	--test-- "issue-1905-str"
 		str: "abcdefg"

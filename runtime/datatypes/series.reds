@@ -443,7 +443,9 @@ _series: context [
 		type1: TYPE_OF(origin)
 		either origin/node = target/node [				;-- same series case
 			dst: (as byte-ptr! s/offset) + (target/head << (log-b unit))
-			if src = dst [return as red-value! target]	;-- early exit if no move is required
+			if all [src <= dst dst < (src + part)][		;-- no move if the target is inside the moved part
+				return as red-value! target
+			]
 			if all [dst > src dst <> tail part > (as-integer tail - dst)][
 				return as red-value! origin
 			]
