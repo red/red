@@ -1198,9 +1198,9 @@ block: context [
 				if err <> HASH_TABLE_ERR_REBUILT [_hashtable/put hash/table value] ;-- a rehash indexed both
 			]
 		][
+			chk?: ownership/check as red-value! blk words/_put value blk/head + 1 1
 			s: GET_BUFFER(blk)
 			slot: s/offset + blk/head + 1
-			chk?: ownership/check as red-value! blk words/_put value blk/head + 1 1
 			either slot >= s/tail [
 				put?: yes
 				slot: alloc-tail s

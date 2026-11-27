@@ -3961,6 +3961,40 @@ comment {
 		--assert true
 		o5740/b: none
 
+	--test-- "#5740-2"
+		o5740-2: make object! [
+			mutated?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 'b not mutated?][
+					mutated?: true
+					clear b
+					append/dup b 0 250000
+					change b [10 20 30]
+				]
+			]
+			b: copy [1 2 3 4 5 6 7 8]
+		]
+		move at o5740-2/b 3 o5740-2/b
+		--assert [30 10 20 0] = copy/part o5740-2/b 4
+		o5740-2/b: none
+
+	--test-- "#5740-3"
+		o5740-3: make object! [
+			mutated?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 'b not mutated?][
+					mutated?: true
+					clear b
+					append/dup b 0 250000
+					change b [a 1 k 2]
+				]
+			]
+			b: copy [a 1 k 2]
+		]
+		put o5740-3/b 'k 3
+		--assert [a 1 k 3 0] = copy/part o5740-3/b 5
+		o5740-3/b: none
+
 	--test-- "#5741"
 		s5741: "1234567890"
 		--assert error? try [append/dup s5741 "x" 2147483647]
