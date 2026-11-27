@@ -847,7 +847,7 @@ OS-update-facet: func [
 					flags/value: flags/value and (not FACET_FLAG_DATA)	;-- changed in place, not a new `data`: the update keeps the scroll position
 					blk: as red-block! value
 					sel: as red-integer! (object/get-values face) + FACE_OBJ_SELECTED
-					if TYPE_OF(blk) <> TYPE_BLOCK [exit]
+					if TYPE_OF(blk) <> TYPE_BLOCK [OS-update-view face exit]	;-- a row's string edited: no row comes or goes
 					if any [
 						sym = words/_remove/symbol
 						sym = words/_take/symbol

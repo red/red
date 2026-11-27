@@ -250,7 +250,7 @@ debug-info?: func ["Internal use only" face [object!] return: [logic!]][
 	]
 ]
 
-on-face-deep-change*: function ["Internal use only" owner word target action new index part state forced?][
+on-face-deep-change*: function ["Internal use only" owner word target action new index part state forced? /local s][
 	if debug-info? owner [
 		print [
 			"-- on-deep-change event --" 		 lf
@@ -386,6 +386,24 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 							][
 								system/view/platform/on-change-facet owner word target action new index part
 							]	
+						]
+						if all [
+							block? target
+							find [inserted appended changed poked put-ed swaped moved reversed sorted randomized] action
+							same? head owner/data target: head target
+						][
+							if action = 'sorted [part: length? skip target index]	;-- sort notifies no length: up to the tail
+							reorder?: find [reversed sorted randomized] action	;-- no new value: binds only unowned strings
+							own: reduce [owner word]
+							index: max index (index? owner/data) - 1	;-- a change before `data` shifts cells into the rows
+							
+							repeat i part [						;-- the strings coming into the rows follow the face
+								set/any 's pick target index + i		;-- a cell can hold an unset
+								if string? :s [
+									unless reorder? [modify s 'owned none]	;-- a new value: taken from a previous owner, as the Windows backend does
+									modify s 'owned own
+								]
+							]
 						]
 					][
 						if any [not forced? word = 'data][	;-- SHOW's replay: its group update applies the facet
