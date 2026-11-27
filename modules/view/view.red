@@ -288,13 +288,15 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 					]
 					find [remove clear take change] action [
 						either owner/type = 'screen [
+							covered?: no						;-- a modal window left open keeps the ones before it disabled
+							foreach f skip target part [if find-flag? f/flags 'modal [covered?: yes]]
 							loop part [
 								face: target/1
 								if face/type = 'window [
 									stop-reactor/deep face
 									modal?: find-flag? face/flags 'modal
 									system/view/platform/destroy-view face face/state/4
-									if modal? [
+									if all [modal? not covered?][
 										either 1 = length? head target [ ;-- if only target window is present in the pane
 											foreach screen system/view/screens [
 												unless empty? head screen/pane [

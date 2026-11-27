@@ -94,4 +94,16 @@ fld: none
 	]
 ===end-group===
 
+===start-group=== "modal windows"
+	--test-- "closing a modal window under another one keeps the windows below disabled"
+		mw: view/no-wait [base 20x20]
+		xw: view/no-wait/flags [base 20x20] 'modal
+		yw: view/no-wait/flags [base 20x20] 'modal
+		unview/only xw
+		--assert not mw/enabled?
+		unview/only yw
+		--assert mw/enabled?
+		unview/all
+===end-group===
+
 ~~~end-file~~~

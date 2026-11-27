@@ -691,6 +691,43 @@ free-dc: func [
 	]]
 ]
 
+hand-over-owned: func [								;-- a closing window gives the windows it owns to its
+	hWnd	[handle!]									;-- owner: DestroyWindow would destroy them with it
+	/local
+		screen	[red-object!]
+		s-tail	[red-object!]
+		win		[red-object!]
+		tail	[red-object!]
+		pane	[red-block!]
+		h		[handle!]
+		owner	[integer!]
+		o		[integer!]
+		dpi		[integer!]
+][
+	owner: as-integer GetWindow hWnd GW_OWNER
+	dpi: window-dpi as handle! owner
+	pane: as red-block! #get system/view/screens
+	screen: as red-object! block/rs-head pane
+	s-tail: as red-object! block/rs-tail pane
+	while [screen < s-tail][
+		pane: as red-block! (object/get-values screen) + FACE_OBJ_PANE
+		if TYPE_OF(pane) = TYPE_BLOCK [
+			win: as red-object! block/rs-head pane
+			tail: as red-object! block/rs-tail pane
+			while [win < tail][
+				h: face-handle? win
+				if all [h <> null hWnd = GetWindow h GW_OWNER][
+					o: owner
+					if dpi <> window-dpi h [o: 0]			;-- none if it has another DPI: Windows would send a DPI change
+					SetWindowLong h GWL_HWNDPARENT o
+				]
+				win: win + 1
+			]
+		]
+		screen: screen + 1
+	]
+]
+
 free-faces: func [
 	face		[red-object!]
 	top-level?	[logic!]
@@ -721,6 +758,7 @@ free-faces: func [
 	sym: symbol/resolve type/symbol
 
 	if sym = window [	;-- hide it first for better User experience
+		hand-over-owned handle							;-- its modal windows stay open
 		SetWindowPos handle null 0 0 0 0 SWP_HIDEWINDOW or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER
 	]
 
