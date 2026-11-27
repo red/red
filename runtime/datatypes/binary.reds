@@ -1209,6 +1209,9 @@ binary: context [
 		len: as-integer s/tail - s/offset
 		tail?: any [append? len = bin/head]
 		chk?: ownership/check as red-value! bin words/_append value len part
+		s: GET_BUFFER(bin)								;-- the owner's handler may have changed it
+		NORMALIZE_ANY_STRING_HEAD(bin)
+		len: as-integer s/tail - s/offset
 		
 		added: convert null value part only? MODE_COUNT
 		if zero? added [return as red-value! bin]
@@ -1275,6 +1278,11 @@ binary: context [
 		n: either part? [part][added * cnt]
 		if n > avail [n: avail]
 		chk?: ownership/check as red-value! bin words/_change null index n
+		s: GET_BUFFER(bin)								;-- the owner's handler may have changed it
+		len: as-integer s/tail - s/offset
+		if index > len [index: len]
+		avail: len - index
+		if part > avail [part: avail]
 
 		if overflow? [									;-- precompute byte counts, overflow-guarded
 			n: added * cnt

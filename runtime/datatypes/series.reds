@@ -129,9 +129,13 @@ _series: context [
 		][
 			s: GET_BUFFER(ser)
 			unit: GET_UNIT(s)
-			head: (as byte-ptr! s/offset) + (ser/head << (log-b unit))
 			size: (as-integer s/tail - s/offset) >> (log-b unit) - ser/head
 			chk?: ownership/check as red-value! ser words/_random null ser/head size
+			s: GET_BUFFER(ser)							;-- the owner's handler may have changed it
+			unit: GET_UNIT(s)
+			head: (as byte-ptr! s/offset) + (ser/head << (log-b unit))
+			size: (as-integer s/tail - s/offset) >> (log-b unit) - ser/head
+			if negative? size [size: 0]
 
 			either only? [
 				either positive? size [
@@ -572,11 +576,13 @@ _series: context [
 		if size <= 0 [return as red-value! ser]    ;-- early exit if nothing to clear
 
 		ownership/check as red-value! ser words/_clear null ser/head size
-		if TYPE_OF(ser) = TYPE_HASH [
+		s: GET_BUFFER(ser)								;-- the owner's handler may have changed it
+		size: (as-integer s/tail - s/offset) >> (log-b GET_UNIT(s)) - ser/head
+		if all [size > 0 TYPE_OF(ser) = TYPE_HASH][
 			hash: as red-hash! ser
 			_hashtable/clear hash/table ser/head size
 		]
-		s/tail: as cell! (as byte-ptr! s/offset) + (ser/head << (log-b GET_UNIT(s)))
+		if size > 0 [s/tail: as cell! (as byte-ptr! s/offset) + (ser/head << (log-b GET_UNIT(s)))]
 		ownership/check as red-value! ser words/_cleared null ser/head 0
 		as red-value! ser
 	]
@@ -615,6 +621,11 @@ _series: context [
 			]
 		][
 			chk?: ownership/check as red-value! ser words/_poke data offset 1
+			s: GET_BUFFER(ser)							;-- the owner's handler may have changed it
+			unit: GET_UNIT(s)
+			if offset >= ((as-integer s/tail - s/offset) >> (log-b unit)) [
+				fire [TO_ERROR(script out-of-range) integer/push index]
+			]
 			pos: (as byte-ptr! s/offset) + (offset << (log-b unit))
 			switch TYPE_OF(ser) [
 				TYPE_HASH [
@@ -704,6 +715,13 @@ _series: context [
 		part: items << (log-b unit)
 
 		ownership/check as red-value! ser words/_remove null ser/head items
+		s: GET_BUFFER(ser)								;-- the owner's handler may have changed it
+		unit: GET_UNIT(s)
+		head: (as byte-ptr! s/offset) + (ser/head << (log-b unit))
+		tail: as byte-ptr! s/tail
+		if head > tail [head: tail]
+		part: items << (log-b unit)
+		if part > (as-integer tail - head) [part: as-integer tail - head]	;-- remove only what it left
 		
 		either head + part < tail [
 			move-memory
@@ -808,6 +826,12 @@ _series: context [
 		size: get-length ser no
 		if items > size [items: size  part: size << (log-b one)]	;-- nb of values reversed (/skip is checked against /part)
 		chk?: ownership/check as red-value! ser words/_reverse null ser/head items
+		s: GET_BUFFER(ser)								;-- the owner's handler may have changed it
+		one: GET_UNIT(s)
+		unit: one * skip
+		head: (as byte-ptr! s/offset) + (ser/head << (log-b one))
+		tail: as byte-ptr! s/tail
+		if positive? part [part: items << (log-b one)]	;-- /part: the values it was told about, at most
 		big?: all [skip? skip <> 1]
 		if all [positive? part head + part < tail][tail: head + part]
 		tail: tail - unit								;-- point to last value or multi-value record
@@ -905,6 +929,14 @@ _series: context [
 		]
 		check?: ownership/check as red-value! ser words/_take null ser/head part2
 		s: GET_BUFFER(ser)
+		unit: GET_UNIT(s)								;-- the owner's handler may have changed it:
+		size: get-length ser no							;-- take only what it left
+		if all [positive? part2 part > size][part: size]
+		if zero? size [									;-- as on entry: nothing from the head = none
+			if check? [ownership/check as red-value! ser words/_taken null ser/head 0]
+			set-type as cell! ser TYPE_NONE
+			return as red-value! ser
+		]
 
 		bytes: part << (log-b unit)
 		either part? [

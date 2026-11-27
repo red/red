@@ -4016,6 +4016,112 @@ comment {
 		o5740-4/a: none
 		o5740-4/b: none
 
+	--test-- "#5740-5"
+		o5740-5: make object! [
+			mutated?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 'b not mutated?][
+					mutated?: true
+					clear b
+					append/dup b 0 250000
+					change b [10 20 30]
+				]
+			]
+			b: copy [1 2 3 4 5 6 7 8]
+		]
+		insert at o5740-5/b 3 [x y]
+		--assert [10 20 x y 30 0] = copy/part o5740-5/b 6
+		--assert 250002 = length? o5740-5/b
+		o5740-5/b: none
+		o5740-5b: make object! [
+			mutated?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 'b not mutated?][
+					mutated?: true
+					clear b
+				]
+			]
+			b: copy [1 2 3 4 5 6 7 8]
+		]
+		insert at o5740-5b/b 3 [x y]
+		--assert [x y] = o5740-5b/b
+		o5740-5b/b: none
+
+	--test-- "#5740-6"
+		o5740-6: make object! [
+			mutated?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 'b not mutated?][
+					mutated?: true
+					clear b
+					append/dup b 0 250000
+				]
+			]
+			b: copy [1 2 3 4 5 6 7 8]
+		]
+		append/dup o5740-6/b 'x 3
+		--assert 250003 = length? o5740-6/b
+		--assert [0 x x x] = copy skip tail o5740-6/b -4
+		o5740-6/b: none
+
+	--test-- "#5740-7"
+		grow5740?: true
+		start5740: none
+		grow5740: func [s [series!]][					;-- grow (reallocating) or clear s
+			clear s
+			if grow5740? [
+				append/dup s either any-string? s [#" "][0] 250000
+				change s case [any-block? s [[10 20 30 40 50]] binary? s [#{0A0B0C0D0E}] true ["klmno"]]
+			]
+		]
+		spec5740: [
+			done?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 's not done?][done?: true grow5740 s]
+			]
+			s: copy start5740
+		]
+		state5740: func [s r][reduce [copy/part head s 8 length? head s either series? :r [copy/part :r 3][:r]]]
+		same5740?: func [start [series!] code [block!] /local f e o r r2][
+			f: func [s] code
+			e: copy start								;-- the same steps on a series nobody owns
+			grow5740 e
+			random/seed 7
+			r: do reduce [:f e]							;-- `do reduce`: compiled code does not call a function held in a local
+			r: state5740 e :r
+			start5740: start
+			o: make object! copy/deep spec5740
+			random/seed 7
+			r2: do reduce [:f o/s]
+			r2: state5740 o/s :r2
+			o/s: none
+			r == r2
+		]
+		--assert same5740? [8 7 6 5 4 3 2 1] [poke s 2 99]
+		--assert same5740? [8 7 6 5 4 3 2 1] [clear at s 3]
+		--assert same5740? [8 7 6 5 4 3 2 1] [remove/part at s 2 3]
+		--assert same5740? [8 7 6 5 4 3 2 1] [reverse/part at s 2 3]
+		--assert same5740? [8 7 6 5 4 3 2 1] [sort s]
+		--assert same5740? [8 7 6 5 4 3 2 1] [swap s at s 3]
+		--assert same5740? [8 7 6 5 4 3 2 1] [change at s 2 [x y]]
+		--assert same5740? [8 7 6 5 4 3 2 1] [take/part s 3]
+		--assert same5740? [8 7 6 5 4 3 2 1] [random s]
+		--assert same5740? make hash! [8 7 6 5 4 3 2 1] [remove at s 2]
+		--assert same5740? "hgfedcba" [poke s 2 #"Z"]
+		--assert same5740? "hgfedcba" [remove at s 2]
+		--assert same5740? "hgfedcba" [sort s]
+		--assert same5740? "hgfedcba" [swap s at s 3]
+		--assert same5740? "hgfedcba" [change at s 2 "XY"]
+		--assert same5740? "hgfedcba" [insert at s 3 "XY"]
+		--assert same5740? "hgfedcba" [append/dup s "XY" 3]
+		--assert same5740? #{0807060504030201} [insert at s 3 #{FFEE}]
+		--assert same5740? #{0807060504030201} [change at s 2 #{FFEE}]
+		grow5740?: false
+		--assert same5740? [8 7 6 5 4 3 2 1] [take/part s 3]
+		--assert same5740? [8 7 6 5 4 3 2 1] [remove/part at s 2 3]
+		--assert same5740? "hgfedcba" [insert at s 3 "XY"]
+		--assert same5740? "hgfedcba" [change at s 2 "XY"]
+
 	--test-- "#5741"
 		s5741: "1234567890"
 		--assert error? try [append/dup s5741 "x" 2147483647]

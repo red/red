@@ -2302,6 +2302,10 @@ string: context [
 			]
 		]
 		chk?: ownership/check as red-value! str words/_sort null str/head 0
+		s: GET_BUFFER(str)								;-- the owner's handler may have changed it
+		buffer: (as byte-ptr! s/offset) + (str/head << mult)
+		len2: (as-integer (as byte-ptr! s/tail) - buffer) >> mult / step	;-- records it left from the head
+		if any [len > len2 not OPTION?(part)][len: either len2 < 0 [0][len2]]
 		either all [stable? not case?][
 			_sort/mergesort buffer len unit * step op flags cmp
 		][
@@ -2345,6 +2349,8 @@ string: context [
 		s: GET_BUFFER(str)
 		len: (as-integer s/tail - s/offset) >> (log-b GET_UNIT(s))
 		if events? [chk?: ownership/check as red-value! str words/_append value len part]
+		s: GET_BUFFER(str)								;-- the owner's handler may have changed it
+		len: (as-integer s/tail - s/offset) >> (log-b GET_UNIT(s))
 
 		type: TYPE_OF(value)
 		str2: as red-string! value
@@ -2477,6 +2483,9 @@ string: context [
 			str/head: (as-integer s/tail - s/offset) >> log-b GET_UNIT(s) ;-- set head past the inserted chars (at tail)
 			return as red-value! str
 		]
+		s: GET_BUFFER(str)								;-- the owner's handler may have changed it
+		len: (as-integer s/tail - s/offset) >> (log-b GET_UNIT(s))
+		if str/head > len [str/head: len]				;-- past the tail it left: insert at the tail
 		
 		type: TYPE_OF(value)
 		str2: as red-string! value
@@ -2678,6 +2687,11 @@ string: context [
 			str/head: n
 			return as red-series! str
 		]
+		s: GET_BUFFER(str)								;-- the owner's handler may have changed it
+		len: (as-integer s/tail - s/offset) >> log-b GET_UNIT(s)
+		if index > len [index: len]
+		avail: len - index
+		if part > avail [part: avail]
 		str2:  as red-string! value
 		self?: all [ANY_STRING?(type) str2/node = str/node] ;-- value shares str's buffer
 		done?: no
@@ -2849,10 +2863,18 @@ string: context [
 
 		chk?:  ownership/check as red-value! str1 words/_swap null str1/head 1
 		chk2?: ownership/check as red-value! str2 words/_swap null str2/head 1
-		char1: get-char head1 unit1
-		char2: get-char head2 unit2
-		poke-char s1 head1 char2
-		poke-char s2 head2 char1
+		s1:    GET_BUFFER(str1)							;-- the owners' handlers may have changed them
+		unit1: GET_UNIT(s1)
+		head1: (as byte-ptr! s1/offset) + (str1/head << (log-b unit1))
+		s2:    GET_BUFFER(str2)
+		unit2: GET_UNIT(s2)
+		head2: (as byte-ptr! s2/offset) + (str2/head << (log-b unit2))
+		if all [head1 < as byte-ptr! s1/tail  head2 < as byte-ptr! s2/tail][	;-- both still hold a char at their head
+			char1: get-char head1 unit1
+			char2: get-char head2 unit2
+			poke-char s1 head1 char2
+			poke-char s2 head2 char1
+		]
 		if chk?  [ownership/check as red-value! str1 words/_swaped null str1/head 1]
 		if chk2? [ownership/check as red-value! str2 words/_swaped null str2/head 1]
 		str1

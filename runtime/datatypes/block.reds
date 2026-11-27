@@ -1465,6 +1465,10 @@ block: context [
 			]
 		]
 		chk?: ownership/check as red-value! blk words/_sort null blk/head 0
+		s: GET_BUFFER(blk)								;-- the owner's handler may have changed it
+		head: s/offset + blk/head
+		len2: (rs-length? blk) / step					;-- records it left from the head
+		if any [len > len2 not OPTION?(part)][len: either len2 < 0 [0][len2]]
 		either stable? [
 			_sort/mergesort as byte-ptr! head len step * (size? red-value!) op flags cmp
 		][
@@ -1549,6 +1553,9 @@ block: context [
 			h
 		]
 		chk?: ownership/check as red-value! blk action value index slots
+		s: GET_BUFFER(blk)								;-- the owner's handler may have changed it
+		len: (as-integer s/tail - s/offset) >> 4
+		if h > len [h: len]								;-- past the tail it left: insert at the tail
 
 		if overflow? [size: (as-integer s/tail - s/offset) + (slots << size? int-ptr!)][fire [TO_ERROR(internal no-memory)]]
 		if size > s/size [
@@ -1674,6 +1681,17 @@ block: context [
 		n: either part? [part][items * cnt]
 		if n > avail [n: avail]
 		chk?: ownership/check as red-value! blk words/_change null index n
+		s: GET_BUFFER(blk)								;-- the owner's handler may have changed it
+		len: (as-integer s/tail - s/offset) >> 4
+		if index > len [index: len]
+		avail: len - index
+		if part > avail [part: avail]
+		if values? [									;-- and the value block too
+			s2: GET_BUFFER(b)
+			cell: s2/offset + b/head
+			items: rs-length? b
+			if negative? items [items: 0]
+		]
 
 		if overflow? [									;-- precompute slot counts, overflow-guarded
 			n: items * cnt								;-- total nb of slots written
@@ -1792,6 +1810,16 @@ block: context [
 
 		chk?:  ownership/check as red-value! blk1 words/_swap null blk1/head 1
 		chk2?: ownership/check as red-value! blk2 words/_swap null blk2/head 1
+		s: GET_BUFFER(blk1)								;-- the owners' handlers may have changed them
+		h1: as int-ptr! s/offset + blk1/head
+		if s/tail <= as red-value! h1 [h1: null]
+		s: GET_BUFFER(blk2)
+		h2: as int-ptr! s/offset + blk2/head
+		if any [null? h1  s/tail <= as red-value! h2][	;-- a head left without a value: nothing to swap
+			if chk?  [ownership/check as red-value! blk1 words/_swaped null blk1/head 1]
+			if chk2? [ownership/check as red-value! blk2 words/_swaped null blk2/head 1]
+			return blk1
+		]
 
 		i: 0
 		until [
