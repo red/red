@@ -2380,6 +2380,7 @@ _hashtable: context [
 			indexes [int-ptr!]
 			temp	[byte-ptr!]
 			index part head [integer!]
+			rehash? [logic!]
 	][
 		if all [src <= dst dst < (src + items)][exit]
 
@@ -2390,7 +2391,7 @@ _hashtable: context [
 
 		part: dst - src
 		if part > 0 [part: part - (items - 1)]
-		refresh node part src items no
+		rehash?: HASH_TABLE_ERR_REHASH = refresh node part src items no
 
 		either negative? part [
 			part: 0 - part
@@ -2400,7 +2401,7 @@ _hashtable: context [
 			index: 0 - items
 			head: src + items
 		]
-		refresh node index head part no
+		if HASH_TABLE_ERR_REHASH = refresh node index head part no [rehash?: yes]
 
 		if dst > src [dst: dst - items + 1]
 		items: items * 4
@@ -2412,6 +2413,10 @@ _hashtable: context [
 			part * 4
 		copy-memory as byte-ptr! indexes + dst temp items
 		free temp
+		if rehash? [									;-- a refresh was too large: index all the values again
+			s: as series! h/blk/value
+			rehash node (as-integer s/tail - s/offset) >> 4
+		]
 	]
 
 	to-lower: func [				;-- Latin1 locale only, TBD: locale support

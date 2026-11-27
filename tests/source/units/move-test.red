@@ -76,6 +76,13 @@ Red [
 		--assert 2 = hash/c
 		--assert 3 = select hash 2
 
+	--test-- "move-12"
+		hash: make hash! collect [repeat i 40000 [keep i]]
+		move hash at hash 35001
+		--assert 35002 = select hash 1
+		--assert 3 = select hash 2
+		--assert 1 = select hash 35001
+
 	--test-- "issue-1905"
 		list: [a b c d e f g]
 		move/part list skip list 3 2
@@ -168,6 +175,22 @@ Red [
 		--assert [d a b e f] = to block! hash2
 		--assert 'f = hash2/e
 		--assert 5 = index? find hash2 'f
+
+	--test-- "move-diff-11"
+		hash1: make hash! collect [repeat i 40000 [keep i]]
+		list2: [x]
+		move/part hash1 list2 2
+		--assert list2 = [1 2 x]
+		--assert 4 = select hash1 3
+		--assert 40000 = select hash1 39999
+
+	--test-- "move-diff-12"
+		list1: [a b c]
+		hash2: make hash! collect [repeat i 40000 [keep i]]
+		move/part list1 hash2 2
+		--assert list1 = [c]
+		--assert 1 = select hash2 'b
+		--assert 40000 = select hash2 39999
 ===end-group===
 
 ===start-group=== "same strings"

@@ -529,18 +529,23 @@ _series: context [
 			if all [type1 = TYPE_HASH items > 0][
 				hash: as red-hash! origin
 				part: (as-integer s/tail - s/offset) >> 4 - hash/head
-				_hashtable/refresh hash/table 0 - items hash/head + items part yes
+				if HASH_TABLE_ERR_REHASH = _hashtable/refresh hash/table 0 - items hash/head + items part yes [
+					_hashtable/rehash hash/table get-length origin yes
+				]
 			]
 			if type2 = TYPE_HASH [
 				hash: as red-hash! target
 				part: (as-integer s2/tail - dst) >> 4 - items
-				_hashtable/refresh hash/table items hash/head part yes
-				cell: as red-value! dst
-				err: 0
-				loop items [
-					_hashtable/put-err hash/table cell :err
-					if err = HASH_TABLE_ERR_REBUILT [break]	;-- the rehash indexed the remaining values
-					cell: cell + 1
+				either HASH_TABLE_ERR_REHASH = _hashtable/refresh hash/table items hash/head part yes [
+					_hashtable/rehash hash/table get-length target yes	;-- indexes the moved values too
+				][
+					cell: as red-value! dst
+					err: 0
+					loop items [
+						_hashtable/put-err hash/table cell :err
+						if err = HASH_TABLE_ERR_REBUILT [break]	;-- the rehash indexed the remaining values
+						cell: cell + 1
+					]
 				]
 			]
 			index: target/head
