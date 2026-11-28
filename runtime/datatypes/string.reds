@@ -2214,7 +2214,7 @@ string: context [
 		if all [TYPE_OF(str) = TYPE_VECTOR (as-integer str/cache) = TYPE_INTEGER unit < 4][	;-- signed
 			cmp: either unit = 1 [as-integer :vector/compare-int8][as-integer :vector/compare-int16]
 		]
-		op: either TYPE_OF(str) = TYPE_VECTOR [
+		op: either any [TYPE_OF(str) = TYPE_VECTOR TYPE_OF(str) = TYPE_BINARY][
 			COMP_STRICT_EQUAL
 		][
 			either case? [COMP_STRICT_EQUAL][COMP_EQUAL]
@@ -2276,7 +2276,15 @@ string: context [
 		buffer: (as byte-ptr! s/offset) + (str/head << mult)
 		len2: (as-integer (as byte-ptr! s/tail) - buffer) >> mult / step	;-- records it left from the head
 		if any [len > len2 not OPTION?(part)][len: either len2 < 0 [0][len2]]
-		either all [stable? not case?][
+		either all [
+			stable?
+			any [										;-- elements with equal keys can be told apart:
+				not case?								;-- in letter case
+				all [step > 1 not all?]					;-- outside the compared key
+				OPTION?(comparator)						;-- with a comparator
+				TYPE_OF(str) = TYPE_VECTOR				;-- as -0.0 and 0.0 in floats
+			]
+		][
 			_sort/mergesort buffer len unit * step op flags cmp null
 		][
 			_sort/qsort buffer len unit * step op flags cmp

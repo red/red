@@ -1682,6 +1682,13 @@ Red [
         --assert #{004143FF8012} = sort/skip/all/compare copy sbn-b 2 func [a b][append sbn-t type?/word a a/1 < b/1]
         --assert [binary!] = unique sbn-t
 
+    --test-- "sort-bin-3"                               ;-- bytes in their order, also without /case
+        --assert #{41426162} = sort #{62614241}
+        --assert #{4161} = sort/stable #{6141}
+        --assert #{62614241} = sort/reverse #{41426162}
+        --assert #{41026101} = sort/skip #{61014102} 2
+        --assert #{41026101} = sort/stable/skip/compare #{61014102} 2 1
+
 	--test-- "sort-past-tail-1"						;-- past-tail hash! crashed
 		spt-h: make hash! [3 1 2]
 		spt-p: at spt-h 3
@@ -1750,6 +1757,15 @@ Red [
 			append either even? i [sst-e][sst-z] sst-r
 		]
 		--assert (append sst-e sst-z) = sort/stable/skip/compare sst-s 2 1
+
+	--test-- "sort-stable-3"							;-- /case keeps it stable
+		random/seed 6
+		sst-b: collect [repeat i 300 [keep reduce [pick "aAbB" random 4 #"0" + (i % 10)]]]
+		sst-s: rejoin sst-b
+		--assert (rejoin sort/stable/case/skip copy sst-b 2) = sort/stable/case/skip sst-s 2
+		sst-b: collect [repeat i 300 [keep reduce [random 4 i]]]
+		sst-v: make vector! compose/only [integer! 32 (sst-b)]
+		--assert (sort/stable/skip copy sst-b 2) = to block! sort/stable/case/skip sst-v 2
 
 ===end-group===
 
