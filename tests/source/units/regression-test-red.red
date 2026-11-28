@@ -4122,6 +4122,31 @@ comment {
 		--assert same5740? "hgfedcba" [insert at s 3 "XY"]
 		--assert same5740? "hgfedcba" [change at s 2 "XY"]
 
+	--test-- "#5740-8"
+		wide5740: none
+		spec5740-8: [
+			done?: false
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 's not done?][done?: true append s wide5740]	;-- widens the string
+			]
+			s: copy start5740
+		]
+		sorted5740?: func [start [string!] wide [string!] code [block!] /local f e o][
+			f: func [s] code
+			e: append copy start wide					;-- the same steps on a string nobody owns
+			do reduce [:f e]
+			start5740: start
+			wide5740: wide
+			o: make object! copy/deep spec5740-8
+			do reduce [:f o/s]
+			e == o/s
+		]
+		--assert sorted5740? "hgfedcba" "^(1F600)^(1F601)" [sort s]
+		--assert sorted5740? "hgfedcba" "^(3A3)^(3A9)" [sort/stable s]
+		--assert sorted5740? "hgfedcba" "^(1F600)^(1F601)" [sort at s 3]
+		--assert sorted5740? "hgfedc^(3A9)^(3A3)" "^(1F600)^(1F601)" [sort/compare s func [a b][a < b]]
+		--assert sorted5740? "hgfedc^(3A9)^(3A3)" "^(1F600)^(1F601)" [sort/skip/all/compare s 2 func [a b][a < b]]
+
 	--test-- "#5741"
 		s5741: "1234567890"
 		--assert error? try [append/dup s5741 "x" 2147483647]

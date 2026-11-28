@@ -2303,6 +2303,19 @@ string: context [
 		]
 		chk?: ownership/check as red-value! str words/_sort null str/head 0
 		s: GET_BUFFER(str)								;-- the owner's handler may have changed it
+		if unit <> GET_UNIT(s) [						;-- even its unit: compare by the new one
+			unit: GET_UNIT(s)
+			mult: log-b unit
+			either all [OPTION?(comparator) TYPE_OF(comparator) = TYPE_FUNCTION][
+				flags: flags and (not 1Ch) or (unit << 2)	;-- compare-call's unit field
+			][
+				cmp: switch unit [
+					Latin1  [as-integer :compare-Latin1]
+					UCS-2   [as-integer :compare-UCS2]
+					UCS-4   [as-integer :compare-UCS4]
+				]
+			]
+		]
 		buffer: (as byte-ptr! s/offset) + (str/head << mult)
 		len2: (as-integer (as byte-ptr! s/tail) - buffer) >> mult / step	;-- records it left from the head
 		if any [len > len2 not OPTION?(part)][len: either len2 < 0 [0][len2]]
