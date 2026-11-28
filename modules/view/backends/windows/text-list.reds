@@ -243,6 +243,7 @@ update-list: func [
 	if index < n [										;-- changed through a reference before `data`'s position: the series
 		index: n										;-- shifts under `data`, whose first `part` values go or come
 		if part > block/rs-length? blk [part: block/rs-length? blk]
+		if zero? part [exit]							;-- none of `data`'s rows come or go
 	]
 	switch TYPE_OF(value) [
 		TYPE_BLOCK [
