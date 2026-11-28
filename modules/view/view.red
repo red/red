@@ -287,6 +287,7 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 						if diff? [system/view/platform/on-change-facet owner word target action new index part]
 					]
 					find [remove clear take change] action [
+						target: skip head target index		;-- zero-based absolute index
 						either owner/type = 'screen [
 							covered?: no						;-- a modal window left open keeps the ones before it disabled
 							foreach f skip target part [if find-flag? f/flags 'modal [covered?: yes]]
@@ -424,8 +425,8 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 						find [clear remove take] action
 						word <> 'draw
 					][
+						target: copy/part skip head target index part
 						index: 0
-						target: copy/part target part
 					]
 					reduce/into
 						[owner word target action new index part state]

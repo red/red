@@ -1179,6 +1179,8 @@ block: context [
 			hash? [logic!]
 			hash  [red-hash!]
 			err	  [integer!]
+			index [integer!]
+			part  [integer!]
 			put? chk? [logic!]
 	][
 		#if debug? = yes [if verbose > 0 [print-line "block/put"]]
@@ -1189,7 +1191,9 @@ block: context [
 		blk: as red-block! find blk field null no case? no no null null no no no no
 		
 		either TYPE_OF(blk) = TYPE_NONE [
-			chk?: ownership/check as red-value! saved words/_put value rs-length? saved 1
+			index: _series/get-length as red-series! saved yes	;-- the new key and value go to the tail
+			chk?: ownership/check as red-value! saved words/_put value index 0
+			index: _series/get-length as red-series! saved yes	;-- the tail as the handler left it
 			copy-cell field ALLOC_TAIL(blk)
 			value: copy-cell value ALLOC_TAIL(blk)
 			if hash? [
@@ -1197,8 +1201,10 @@ block: context [
 				_hashtable/put-err hash/table value - 1 :err
 				if err <> HASH_TABLE_ERR_REBUILT [_hashtable/put hash/table value] ;-- a rehash indexed both
 			]
+			if chk? [ownership/check as red-value! saved words/_put-ed null index 2]
 		][
-			chk?: ownership/check as red-value! blk words/_put value blk/head + 1 1
+			part: either (rs-length? blk) > 1 [1][0]		;-- nb of values replaced (0: the key ends the block)
+			chk?: ownership/check as red-value! blk words/_put value blk/head + 1 part
 			s: GET_BUFFER(blk)
 			slot: s/offset + blk/head + 1
 			either slot >= s/tail [

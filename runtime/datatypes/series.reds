@@ -484,7 +484,7 @@ _series: context [
 				_hashtable/move hash/table target/head origin/head items
 			]
 
-			index: target/head - items
+			index: (as-integer dst - as byte-ptr! s/offset) >> (log-b unit)	;-- where the values landed
 		][												;-- different series case
 			if any [
 				all [ANY_BLOCK?(type1)  ANY_STRING?(type2)]
@@ -886,6 +886,8 @@ _series: context [
 			ty		[integer!]
 			hash	[red-hash!]
 			part2	[integer!]
+			index	[integer!]
+			items	[integer!]
 			check?	[logic!]
 			part?	[logic!]
 	][
@@ -927,7 +929,14 @@ _series: context [
 			if part > size [part: size]
 			if zero? part [part: 1]	
 		]
-		check?: ownership/check as red-value! ser words/_take null ser/head part2
+		index: ser/head									;-- range of the removed values, for the events
+		items: part
+		either positive? part2 [
+			if last? [index: index + size - part]
+		][
+			either any [last? part > ser/head][items: 0][index: index - part]
+		]
+		check?: ownership/check as red-value! ser words/_take null index items
 		s: GET_BUFFER(ser)
 		unit: GET_UNIT(s)								;-- the owner's handler may have changed it:
 		size: get-length ser no							;-- take only what it left
@@ -975,6 +984,7 @@ _series: context [
 		]
 		copy-memory as byte-ptr! buffer/offset offset bytes
 		buffer/tail: as cell! (as byte-ptr! buffer/offset) + bytes
+		index: (as-integer offset - as byte-ptr! s/offset) >> (log-b unit)	;-- where they were taken, as the handler left the series
 
 		unless last? [
 			move-memory
@@ -996,7 +1006,7 @@ _series: context [
 			hash/header: TYPE_HASH
 		]
 		
-		if check? [ownership/check as red-value! ser words/_taken null ser/head 0]
+		if check? [ownership/check as red-value! ser words/_taken null index 0]
 		as red-value! ser2
 	]
 

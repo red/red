@@ -2445,6 +2445,51 @@ Red [
 		]
 		append oodc2/b 6
 		--assert oodc2/a = 1111111
+	
+	--test-- "oodc3"
+		oodc-log: copy []
+		oodc3: make object! [
+			on-deep-change*: func [owner word target action new index part][
+				append oodc-log reduce [action index part]
+			]
+			b: [1 2 3 4 5]
+		]
+		take/last oodc3/b
+		--assert oodc-log = [take 4 1 taken 4 0]
+		clear oodc-log
+		take/last/part oodc3/b 2
+		--assert oodc-log = [take 2 2 taken 2 0]
+		clear oodc-log
+		take/part at oodc3/b 2 -1
+		--assert oodc-log = [take 0 1 taken 0 0]
+		--assert oodc3/b = [2]
+	
+	--test-- "oodc4"
+		oodc-log: copy []
+		oodc4: make object! [
+			on-deep-change*: func [owner word target action new index part][
+				append oodc-log reduce [action index part]
+			]
+			b: [p q r s]
+		]
+		move at oodc4/b 3 oodc4/b
+		--assert oodc-log = [move 2 1 moved 0 1]
+		clear oodc-log
+		move oodc4/b at oodc4/b 3
+		--assert oodc-log = [move 0 1 moved 2 1]
+		--assert oodc4/b = [p q r s]
+	
+	--test-- "oodc5"
+		oodc-log: copy []
+		oodc5: make object! [
+			on-deep-change*: func [owner word target action new index part][
+				append oodc-log reduce [action index part]
+			]
+			b: ["k1" "v1"]
+		]
+		put oodc5/b "k2" "v2"
+		--assert oodc-log = [put 2 0 put-ed 2 2]
+		--assert oodc5/b = ["k1" "v1" "k2" "v2"]
 		
 ===end-group===
 
