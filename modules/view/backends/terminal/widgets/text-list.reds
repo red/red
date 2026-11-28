@@ -14,8 +14,24 @@ make-text-list-ui: func [
 	widget		[widget!]
 	/local
 		face	[red-object!]
+		data	[red-block!]
+		shown	[red-block!]
+		type	[integer!]
 ][
 	face: get-face-obj widget
+	data: as red-block! (get-face-values widget) + FACE_OBJ_DATA
+	shown: as red-block! widget/shown-data
+	type: TYPE_OF(data)
+	if any [type <> TYPE_OF(shown) data/node <> shown/node data/head <> shown/head][
+		copy-cell as cell! data as cell! shown			;-- a new `data`: shown from its first row
+		widget/data: null
+	]
+	if all [
+		any [type = TYPE_BLOCK type = TYPE_HASH]
+		(as-integer widget/data) >= block/rs-length? data
+	][
+		widget/data: null								;-- no row left from the scroll position: from the first one
+	]
 	#call [TUI-helpers/make-text-list-ui face]
 ]
 

@@ -170,6 +170,7 @@ widget!: alias struct! [
 	obj-ctx		[node!]
 	obj-class	[integer!]
 	obj-cb		[node!]
+	shown-data	[cell! value]		;-- text-list: its `data` when last shown (a new one is shown from its first row)
 ]
 
 widget-event!: alias struct! [

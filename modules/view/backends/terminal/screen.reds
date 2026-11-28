@@ -15,6 +15,7 @@ screen: context [
 	hover-widget:		as widget! 0		;-- the widget under the mouse
 	focus-widget:		as widget! 0
 	captured-widget:	as widget! 0
+	made-widget:		as widget! 0		;-- the last one made: marked by the GC before its face/state holds it
 	captured:			as node! 0
 	win-list:			as node! 0
 	esc-sequences:		as node! 0			;-- escape sequences
@@ -221,6 +222,8 @@ screen: context [
 			face: as red-value! :w/face
 			collector/mark-values face face + 1
 		]
+		face: as red-value! w/shown-data			;-- a text-list's `data` when last shown
+		collector/mark-values face face + 1
 		p: CHILD_WIDGET(w)
 		if TYPE_OF(p) = TYPE_BLOCK [
 			obj: as red-object! block/rs-head p
@@ -255,6 +258,7 @@ screen: context [
 		collector/keep as int-ptr! :captured
 		collector/keep as int-ptr! :esc-sequences
 		mark-widgets
+		if made-widget <> null [_mark-widget made-widget]
 	]
 
 	update-bounding-box: func [
@@ -450,6 +454,7 @@ screen: context [
 	][
 		if hover-widget = w [hover-widget: null]
 		if captured-widget = w [captured-widget: null]
+		if made-widget = w [made-widget: null]
 		array/remove-ptr captured as int-ptr! w
 		win: w/parent
 		while [all [win <> null win/type <> window]][

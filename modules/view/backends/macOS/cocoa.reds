@@ -59,6 +59,9 @@ Red/System [
 #define NSBezelBorder				2
 #define NSGrooveBorder				3
 
+#define NSTableViewNoColumnAutoresizing				0
+#define NSTableViewLastColumnOnlyAutoresizingStyle	4
+
 #define NSNoTitle					0
 #define NSAboveTop					1
 #define NSAtTop						2

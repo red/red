@@ -382,7 +382,7 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 								all [
 									block? target
 									same? (head owner/data) (head target)
-									not find [insert append cleared removed taken] action
+									not find [insert append] action
 								]
 							][
 								system/view/platform/on-change-facet owner word target action new index part

@@ -951,6 +951,7 @@ change-data: func [
 		attr	[integer!]
 		max-w	[float32!]
 		view	[integer!]
+		column	[integer!]
 		sz		[NSSize! value]
 		rc		[NSRect!]
 		face	[red-object!]
@@ -1020,17 +1021,16 @@ change-data: func [
 			view: objc_msgSend [hWnd sel_getUid "documentView"]
 			sz: objc_msgSend_sz [view sel_getUid "frameSize"]
 			rc: make-rect 0 0 as-integer sz/w size/y
-			either max-w > rc/w [
-				rc/w: max-w + as float32! 16.0
-				make-text-list
-					face
-					hWnd
-					rc
-					as red-block! values + FACE_OBJ_MENU
-					NSNoBorder <> objc_msgSend [hWnd sel_getUid "borderType"]
-			][
-				objc_msgSend [view sel_getUid "reloadData"]
+			if max-w > rc/w [							;-- the same table widens: it keeps its selected row and scroll position
+				rc/w: max-w + as float32! 11.0				;-- 16 - 5, as make-text-list
+				column: objc_msgSend [view sel_getUid "tableColumns"]
+				column: objc_msgSend [column sel_getUid "objectAtIndex:" 0]
+				objc_msgSend [view sel_getUid "setColumnAutoresizingStyle:" NSTableViewNoColumnAutoresizing]	;-- else it fits the column back to the view
+				objc_msgSend [column sel_getUid "setWidth:" rc/w]
+				objc_msgSend [view sel_getUid "tile"]					;-- takes the column's width now, before autoresizing is on again
+				objc_msgSend [view sel_getUid "setColumnAutoresizingStyle:" NSTableViewLastColumnOnlyAutoresizingStyle]	;-- the default, as in a new table
 			]
+			objc_msgSend [view sel_getUid "reloadData"]
 		]
 		any [type = drop-list type = drop-down][
 			init-combo-box hWnd as red-block! data null type = drop-list
@@ -2471,6 +2471,14 @@ OS-update-facet: func [
 				type = tab-panel [
 					update-tabs face value sym new index part
 				]
+				all [
+					type = text-list
+					any [
+						sym = words/_remove/symbol
+						sym = words/_take/symbol
+						sym = words/_clear/symbol
+					]
+				][0]										;-- reloaded from `data` when notified after the removal
 				true [OS-update-view face]
 			]
 		]

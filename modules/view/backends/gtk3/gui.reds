@@ -3117,6 +3117,14 @@ OS-update-facet: func [
 						widget: get-face-handle face
 						set-tabs widget get-face-values widget
 					]
+				all [
+					any [type = text-list type = drop-list type = drop-down]
+					any [
+						sym = words/_remove/symbol
+						sym = words/_take/symbol
+						sym = words/_clear/symbol
+					]
+				][0]										;-- rebuilt from `data` when notified after the removal
 				true [OS-update-view face]
 			]
 		]

@@ -402,6 +402,7 @@ OS-make-view: func [
 	widget/box/bottom: offset/y + sy
 
 	copy-cell as cell! face as cell! :widget/face
+	screen/made-widget: widget							;-- its init can run a GC: the face's copies must be marked
 
 	widget/type: sym
 
@@ -666,7 +667,7 @@ change-data: func [
 	w		[widget!]
 	values	[red-value!]
 ][
-	if WIDGET_TYPE(w) = text-list [w/data: null]		;-- a new `data`: shown from its first row
+	0
 ]
 
 select-text: func [
@@ -827,7 +828,6 @@ OS-update-facet: func [
 		len		[integer!]
 		blk		[red-block!]
 		sel		[red-integer!]
-		flags	[red-integer!]
 ][
 	sym: symbol/resolve facet/symbol
 	
@@ -843,8 +843,6 @@ OS-update-facet: func [
 			sym: action/symbol
 			case [
 				type = text-list [
-					flags: (as red-integer! block/rs-head as red-block! (object/get-values face) + FACE_OBJ_STATE) + 1
-					flags/value: flags/value and (not FACET_FLAG_DATA)	;-- changed in place, not a new `data`: the update keeps the scroll position
 					blk: as red-block! value
 					sel: as red-integer! (object/get-values face) + FACE_OBJ_SELECTED
 					if TYPE_OF(blk) <> TYPE_BLOCK [OS-update-view face exit]	;-- a row's string edited: no row comes or goes
@@ -852,7 +850,6 @@ OS-update-facet: func [
 						sym = words/_remove/symbol
 						sym = words/_take/symbol
 						sym = words/_clear/symbol
-						sym = words/_move/symbol
 					][
 						blk: as red-block! (object/get-values face) + FACE_OBJ_DATA	;-- the rows (`value` can be another reference)
 						len: block/rs-length? blk
@@ -870,6 +867,7 @@ OS-update-facet: func [
 							if part < 0 [part: 0]
 							if sel/value > part [sel/value: part]
 						]
+						exit									;-- drawn from `data` when notified after the removal
 					]
 				]
 				any [
