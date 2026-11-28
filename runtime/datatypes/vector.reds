@@ -657,6 +657,142 @@ vector: context [
 		vec
 	]
 
+	compare-float32: func [								;-- for string/sort: 32-bit float elements
+		p1		[byte-ptr!]
+		p2		[byte-ptr!]
+		op		[integer!]
+		flags	[integer!]
+		return: [integer!]
+		/local
+			pf		[pointer! [float32!]]
+			f1		[float32!]
+			f2		[float32!]
+			count	[integer!]
+			res		[integer!]
+			rev		[integer!]
+	][
+		rev: either flags and sort-reverse-mask = sort-reverse-mask [-1][1]
+		either flags and sort-all-mask = sort-all-mask [
+			count: flags >> 2
+		][
+			count: flags and -4							;-- flags >> 2 * 4
+			p1: p1 + count
+			p2: p2 + count
+			count: 1
+		]
+		loop count [
+			pf: as pointer! [float32!] p1
+			f1: pf/1
+			pf: as pointer! [float32!] p2
+			f2: pf/1
+			res: SIGN_COMPARE_RESULT(f1 f2)
+			res: res * rev
+			unless zero? res [break]
+			p1: p1 + 4 p2: p2 + 4
+		]
+		res
+	]
+
+	compare-float: func [								;-- for string/sort: 64-bit float elements
+		p1		[byte-ptr!]
+		p2		[byte-ptr!]
+		op		[integer!]
+		flags	[integer!]
+		return: [integer!]
+		/local
+			pf		[pointer! [float!]]
+			f1		[float!]
+			f2		[float!]
+			count	[integer!]
+			res		[integer!]
+			rev		[integer!]
+	][
+		rev: either flags and sort-reverse-mask = sort-reverse-mask [-1][1]
+		either flags and sort-all-mask = sort-all-mask [
+			count: flags >> 2
+		][
+			count: flags and -4 << 1					;-- flags >> 2 * 8
+			p1: p1 + count
+			p2: p2 + count
+			count: 1
+		]
+		loop count [
+			pf: as pointer! [float!] p1
+			f1: pf/1
+			pf: as pointer! [float!] p2
+			f2: pf/1
+			res: SIGN_COMPARE_RESULT(f1 f2)
+			res: res * rev
+			unless zero? res [break]
+			p1: p1 + 8 p2: p2 + 8
+		]
+		res
+	]
+
+	compare-int8: func [								;-- for string/sort: signed 8-bit elements
+		p1		[byte-ptr!]
+		p2		[byte-ptr!]
+		op		[integer!]
+		flags	[integer!]
+		return: [integer!]
+		/local
+			c1		[integer!]
+			c2		[integer!]
+			count	[integer!]
+			res		[integer!]
+			rev		[integer!]
+	][
+		rev: either flags and sort-reverse-mask = sort-reverse-mask [-1][1]
+		either flags and sort-all-mask = sort-all-mask [
+			count: flags >> 2
+		][
+			count: flags >> 2							;-- the offset, in bytes
+			p1: p1 + count
+			p2: p2 + count
+			count: 1
+		]
+		loop count [
+			c1: (as-integer p1/1) << 24 >> 24
+			c2: (as-integer p2/1) << 24 >> 24
+			res: c1 - c2 * rev
+			unless zero? res [break]
+			p1: p1 + 1 p2: p2 + 1
+		]
+		res
+	]
+
+	compare-int16: func [								;-- for string/sort: signed 16-bit elements
+		p1		[byte-ptr!]
+		p2		[byte-ptr!]
+		op		[integer!]
+		flags	[integer!]
+		return: [integer!]
+		/local
+			c1		[integer!]
+			c2		[integer!]
+			count	[integer!]
+			res		[integer!]
+			rev		[integer!]
+	][
+		rev: either flags and sort-reverse-mask = sort-reverse-mask [-1][1]
+		either flags and sort-all-mask = sort-all-mask [
+			count: flags >> 2
+		][
+			count: flags >> 2 << 1						;-- the offset, in bytes
+			p1: p1 + count
+			p2: p2 + count
+			count: 1
+		]
+		loop count [
+			c1: (as-integer p1/2) << 8 + p1/1 << 16 >> 16
+			c2: (as-integer p2/2) << 8 + p2/1 << 16 >> 16
+			res: c1 - c2 * rev
+			unless zero? res [break]
+			p1: p1 + 2 p2: p2 + 2
+		]
+		res
+	]
+
 	;--- Actions ---
 	
 	make: func [

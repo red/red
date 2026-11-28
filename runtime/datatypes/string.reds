@@ -1751,78 +1751,6 @@ string: context [
 		res
 	]
 
-	compare-float32: func [
-		p1		[byte-ptr!]
-		p2		[byte-ptr!]
-		op		[integer!]
-		flags	[integer!]
-		return: [integer!]
-		/local
-			pf		[pointer! [float32!]]
-			f1		[float32!]
-			f2		[float32!]
-			count	[integer!]
-			res		[integer!]
-			rev		[integer!]
-	][
-		rev: either flags and sort-reverse-mask = sort-reverse-mask [-1][1]
-		either flags and sort-all-mask = sort-all-mask [
-			count: flags >> 2
-		][
-			count: flags and -4							;-- flags >> 2 * 4
-			p1: p1 + count
-			p2: p2 + count
-			count: 1
-		]
-		loop count [
-			pf: as pointer! [float32!] p1
-			f1: pf/1
-			pf: as pointer! [float32!] p2
-			f2: pf/1
-			res: SIGN_COMPARE_RESULT(f1 f2)
-			res: res * rev
-			unless zero? res [break]
-			p1: p1 + 4 p2: p2 + 4
-		]
-		res
-	]
-
-	compare-float: func [
-		p1		[byte-ptr!]
-		p2		[byte-ptr!]
-		op		[integer!]
-		flags	[integer!]
-		return: [integer!]
-		/local
-			pf		[pointer! [float!]]
-			f1		[float!]
-			f2		[float!]
-			count	[integer!]
-			res		[integer!]
-			rev		[integer!]
-	][
-		rev: either flags and sort-reverse-mask = sort-reverse-mask [-1][1]
-		either flags and sort-all-mask = sort-all-mask [
-			count: flags >> 2
-		][
-			count: flags and -4 << 1					;-- flags >> 2 * 8
-			p1: p1 + count
-			p2: p2 + count
-			count: 1
-		]
-		loop count [
-			pf: as pointer! [float!] p1
-			f1: pf/1
-			pf: as pointer! [float!] p2
-			f2: pf/1
-			res: SIGN_COMPARE_RESULT(f1 f2)
-			res: res * rev
-			unless zero? res [break]
-			p1: p1 + 8 p2: p2 + 8
-		]
-		res
-	]
-
 	find: func [
 		str			[red-string!]
 		value		[red-value!]
@@ -2262,8 +2190,8 @@ string: context [
 			any [(as-integer str/cache) = TYPE_FLOAT (as-integer str/cache) = TYPE_PERCENT]	;-- vec/type: floats
 		][
 			switch unit [
-				4 [as-integer :compare-float32]
-				8 [as-integer :compare-float]
+				4 [as-integer :vector/compare-float32]
+				8 [as-integer :vector/compare-float]
 			]
 		][
 			switch unit [
@@ -2271,6 +2199,9 @@ string: context [
 				UCS-2   [as-integer :compare-UCS2]
 				UCS-4   [as-integer :compare-UCS4]
 			]
+		]
+		if all [TYPE_OF(str) = TYPE_VECTOR (as-integer str/cache) = TYPE_INTEGER unit < 4][	;-- signed
+			cmp: either unit = 1 [as-integer :vector/compare-int8][as-integer :vector/compare-int16]
 		]
 		op: either TYPE_OF(str) = TYPE_VECTOR [
 			COMP_STRICT_EQUAL

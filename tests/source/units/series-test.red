@@ -1656,6 +1656,15 @@ Red [
         svc-v: make vector! [float! 64 [3.0 1.0 -1.0 5.0 2.0 0.0]]
         --assert [-1.0 5.0 2.0 0.0 3.0 1.0] = to block! sort/skip/all/compare svc-v 2 func [a b][a/1 < b/1]
 
+    --test-- "sort-vec-3"                               ;-- signed 8- and 16-bit integers
+        svc-v: make vector! [integer! 8 [5 -3 100 -128 0 127 -1]]
+        --assert [-128 -3 -1 0 5 100 127] = to block! sort svc-v
+        svc-v: make vector! [integer! 16 [500 -300 32767 -32768 0 -1]]
+        --assert [-32768 -300 -1 0 500 32767] = to block! sort/stable copy svc-v
+        --assert [32767 500 0 -1 -300 -32768] = to block! sort/reverse svc-v
+        svc-v: make vector! [integer! 8 [3 -1 -2 7 1 9]]
+        --assert [-2 7 1 9 3 -1] = to block! sort/skip svc-v 2
+
     --test-- "sort-bin-1"
         s: does  [make binary! [3 1 3 3 1 2]]
         --assert (make binary! [1 2 3 3 3 1]) = sort/skip s 2
