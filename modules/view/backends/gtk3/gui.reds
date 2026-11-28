@@ -1536,6 +1536,7 @@ deferred-grab-focus: func [
 				old-focus: null
 			]
 			unless null? old-focus [
+				g_object_ref old-focus					;-- an actor below may remove its face (its widget is freed then)
 				SET-FOCUS-EVENT(old-focus 3)
 			]
 		]
@@ -1584,6 +1585,7 @@ deferred-grab-focus: func [
 			][
 				SET-FOCUS-EVENT(old-focus 0)
 			]
+			g_object_unref old-focus
 		]
 	]
 	g_object_unref self

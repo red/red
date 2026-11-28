@@ -133,9 +133,11 @@ vbar-value-changed: func [
 				SET-SCROLL-X(widget native-int)
 			]
 		]
+		g_object_ref widget							;-- on-scroll may remove its face: the widget is freed then
 		SET-IN-LOOP(widget sc)
 		make-event widget dir << 3 or 2 or pos EVT_SCROLL
 		SET-IN-LOOP(widget null)
+		g_object_unref widget
 	]
 ]
 
@@ -550,8 +552,10 @@ base-event-after: func [
 							scroll/y: y
 							scroll/x_root: scroll/x_root + dx
 							scroll/y_root: scroll/y_root + dy
+							g_object_ref target				;-- its actors may remove its face: the widget is freed then
 							gtk_widget_event target as handle! event
 							SET-RESEND-EVENT(target target)
+							g_object_unref target
 						]
 						etype = GDK_MOTION_NOTIFY [
 							motion: as GdkEventMotion! event
@@ -566,8 +570,10 @@ base-event-after: func [
 							motion/y: y
 							motion/x_root: motion/x_root + dx
 							motion/y_root: motion/y_root + dy
+							g_object_ref target				;-- its actors may remove its face: the widget is freed then
 							gtk_widget_event target as handle! event
 							SET-RESEND-EVENT(target target)
+							g_object_unref target
 						]
 						any [
 							etype = GDK_BUTTON_PRESS
@@ -587,8 +593,10 @@ base-event-after: func [
 							button/y: y
 							button/x_root: button/x_root + dx
 							button/y_root: button/y_root + dy
+							g_object_ref target				;-- its actors may remove its face: the widget is freed then
 							gtk_widget_event target as handle! event
 							SET-RESEND-EVENT(target target)
+							g_object_unref target
 						]
 						any [
 							etype = GDK_KEY_PRESS
@@ -599,9 +607,13 @@ base-event-after: func [
 								evbox = gtk_window_get_focus win
 								gtk_widget_get_can_focus target
 							][
+								g_object_ref target				;-- its actors may remove its face: the widget is freed then
 								gtk_widget_grab_focus target
-								gtk_widget_event target as handle! event
-								SET-RESEND-EVENT(target target)
+								if g_type_check_instance_is_a gtk_widget_get_toplevel target gtk_window_get_type [	;-- not removed by on-focus
+									gtk_widget_event target as handle! event
+									SET-RESEND-EVENT(target target)
+								]
+								g_object_unref target
 							]
 						]
 					]
@@ -625,6 +637,7 @@ im-commit: func [
 	;probe ["commit " length? str]
 	im-preedit?: no
 	special-key: 0
+	g_object_ref widget								;-- an on-key may remove its face: the widget is freed then
 	while [str/1 <> null-byte][
 		cnt: unicode/utf8-char-size? as-integer str/1
 		cp: unicode/decode-utf8-char str :cnt
@@ -632,6 +645,7 @@ im-commit: func [
 		make-event widget cp EVT_KEY
 		str: str + cnt
 	]
+	g_object_unref widget
 ]
 
 im-preedit-start: func [
@@ -1242,6 +1256,7 @@ drop-down-entry-key-press-event: func [
 	]
 	key: convert-numpad-key key
 
+	g_object_ref widget								;-- on-key-down may remove its face: the widget is freed then
 	res: make-event widget key or flags EVT_KEY_DOWN
 	if res <> EVT_NO_DISPATCH [
 		key2: gdk_keyval_to_unicode event-key/keyval
@@ -1250,12 +1265,15 @@ drop-down-entry-key-press-event: func [
 			key2 <= FFFFh
 		][
 			special-key: 0
-			return make-event widget key2 or flags EVT_KEY
+			res: make-event widget key2 or flags EVT_KEY
+			g_object_unref widget
+			return res
 		]
 		if key <> 0 [
 			res: make-event widget key or flags EVT_KEY
 		]
 	]
+	g_object_unref widget
 	res
 ]
 
