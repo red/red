@@ -1158,6 +1158,15 @@ string: context [
 		as red-string! copy-cell as red-value! str stack/push*
 	]
 
+	push-element: func [								;-- an element as the sort function gets it
+		p			[byte-ptr!]
+		unit		[integer!]
+		type		[integer!]							;-- a vector's element type, 0: a char
+		return: [red-value!]
+	][
+		either zero? type [as red-value! char/push get-char p unit][vector/get-value p unit type]
+	]
+
 	compare-call: func [								;-- Wrap red function!
 		value1   [byte-ptr!]
 		value2   [byte-ptr!]
@@ -1180,32 +1189,35 @@ string: context [
 			s1   [series!]
 			s2   [series!]
 			unit [integer!]
-			c1	 [integer!]
-			c2	 [integer!]
+			type [integer!]
 	][
 		#if debug? = yes [if verbose > 0 [print-line "string/compare-call"]]
 
 		f: as red-function! fun
 		stack/mark-func words/_compare-cb f/ctx
 		
-		unit: flags >>> 2 and 7
-		c1: get-char value1 unit
-		c2: get-char value2 unit
+		unit: flags >>> 2 and 15						;-- flags: reverse, all, 4 bits of unit,
+		type: flags >>> 6 and 3Fh						;-- 6 of vector type, record size
 
 		either flags and sort-reverse-mask = 0 [
-			v2: as red-value! char/push c2
-			v1: as red-value! char/push c1
+			v2: push-element value2 unit type
+			v1: push-element value1 unit type
 		][
-			v1: as red-value! char/push c1
-			v2: as red-value! char/push c2
+			v1: push-element value1 unit type
+			v2: push-element value2 unit type
 		]
 
 		all?: flags and sort-all-mask = sort-all-mask
-		num: flags >>> 5
-		if all [all? num > 0][							;-- the records, as strings of their own
+		num: flags >>> 12
+		if all [all? num > 0][							;-- the records, as strings (vectors) of their own
 			cnt: num << (log-b unit)
-			str1: make-at v1 num unit
-			str2: make-at v2 num unit
+			either zero? type [
+				str1: make-at v1 num unit
+				str2: make-at v2 num unit
+			][
+				str1: as red-string! vector/make-at v1 num type unit
+				str2: as red-string! vector/make-at v2 num type unit
+			]
 			s1: GET_BUFFER(str1)
 			s2: GET_BUFFER(str2)
 			copy-memory as byte-ptr! s1/offset value1 cnt
@@ -2247,7 +2259,7 @@ string: context [
 
 		cmp: either all [
 			TYPE_OF(str) = TYPE_VECTOR
-			(as-integer str/cache) = TYPE_FLOAT					;-- vec/type
+			any [(as-integer str/cache) = TYPE_FLOAT (as-integer str/cache) = TYPE_PERCENT]	;-- vec/type: floats
 		][
 			switch unit [
 				4 [as-integer :compare-float32]
@@ -2271,9 +2283,10 @@ string: context [
 			switch TYPE_OF(comparator) [
 				TYPE_FUNCTION [
 					flags: unit << 2 or flags
+					if TYPE_OF(str) = TYPE_VECTOR [flags: (as-integer str/cache) << 6 or flags]	;-- its element type
 					if all [all? OPTION?(skip)] [
 						flags: flags or sort-all-mask
-						flags: step << 5 or flags
+						flags: step << 12 or flags
 					]
 					cmp: as-integer :compare-call
 					op: as-integer comparator
@@ -2308,7 +2321,7 @@ string: context [
 			unit: GET_UNIT(s)
 			mult: log-b unit
 			either all [OPTION?(comparator) TYPE_OF(comparator) = TYPE_FUNCTION][
-				flags: flags and (not 1Ch) or (unit << 2)	;-- compare-call's unit field
+				flags: flags and (not 3Ch) or (unit << 2)	;-- compare-call's unit field
 			][
 				cmp: switch unit [
 					Latin1  [as-integer :compare-Latin1]

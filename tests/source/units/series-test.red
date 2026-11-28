@@ -1645,6 +1645,17 @@ Red [
         --assert (make vector! [3 1 1 2 3 3]) = sort/skip/compare s 2 2
         --assert (make vector! [1 2 3 1 3 3]) = sort/skip/all s 2
 
+    --test-- "sort-vec-2"                               ;-- a function compares the vector's own values
+        svc-v: make vector! [float! 64 [1.5 -2.25 0.0 100.0]]
+        --assert [-2.25 0.0 1.5 100.0] = to block! sort/compare svc-v func [a b][a < b]
+        svc-v: make vector! [integer! 8 [5 -3 100 -128]]
+        --assert [-128 -3 5 100] = to block! sort/compare svc-v func [a b][a < b]
+        svc-v: make vector! [percent! 64 [15% -22% 0%]]
+        --assert [-22% 0% 15%] = to block! sort/compare svc-v func [a b][a < b]
+        --assert [-22% 0% 15%] = to block! sort make vector! [percent! 64 [15% -22% 0%]]
+        svc-v: make vector! [float! 64 [3.0 1.0 -1.0 5.0 2.0 0.0]]
+        --assert [-1.0 5.0 2.0 0.0 3.0 1.0] = to block! sort/skip/all/compare svc-v 2 func [a b][a/1 < b/1]
+
     --test-- "sort-bin-1"
         s: does  [make binary! [3 1 3 3 1 2]]
         --assert (make binary! [1 2 3 3 3 1]) = sort/skip s 2
