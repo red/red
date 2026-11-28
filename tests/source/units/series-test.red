@@ -1672,6 +1672,16 @@ Red [
         --assert (make binary! [3 1 1 2 3 3]) = sort/skip/compare s 2 2
         --assert (make binary! [1 2 3 1 3 3]) = sort/skip/all s 2
 
+    --test-- "sort-bin-2"                               ;-- a function gets bytes as integers, records as binaries
+        sbn-b: #{43FF00418012}
+        sbn-t: copy []
+        --assert #{0012414380FF} = sort/compare copy sbn-b func [a b][append sbn-t type?/word a a < b]
+        --assert [integer!] = unique sbn-t
+        --assert #{FF8043411200} = attempt [sort/stable/compare copy sbn-b func [a b][b - a < 0]]
+        clear sbn-t
+        --assert #{004143FF8012} = sort/skip/all/compare copy sbn-b 2 func [a b][append sbn-t type?/word a a/1 < b/1]
+        --assert [binary!] = unique sbn-t
+
 	--test-- "sort-past-tail-1"						;-- past-tail hash! crashed
 		spt-h: make hash! [3 1 2]
 		spt-p: at spt-h 3

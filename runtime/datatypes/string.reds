@@ -1161,10 +1161,14 @@ string: context [
 	push-element: func [								;-- an element as the sort function gets it
 		p			[byte-ptr!]
 		unit		[integer!]
-		type		[integer!]							;-- a vector's element type, 0: a char
+		type		[integer!]							;-- a vector's element type, 0: a char, TYPE_BINARY: a byte
 		return: [red-value!]
 	][
-		either zero? type [as red-value! char/push get-char p unit][vector/get-value p unit type]
+		switch type [
+			0			[as red-value! char/push get-char p unit]
+			TYPE_BINARY [as red-value! integer/push as-integer p/1]
+			default		[vector/get-value p unit type]
+		]
 	]
 
 	compare-call: func [								;-- Wrap red function!
@@ -1197,7 +1201,7 @@ string: context [
 		stack/mark-func words/_compare-cb f/ctx
 		
 		unit: flags >>> 2 and 15						;-- flags: reverse, all, 4 bits of unit,
-		type: flags >>> 6 and 3Fh						;-- 6 of vector type, record size
+		type: flags >>> 6 and 3Fh						;-- 6 of element type, record size
 
 		either flags and sort-reverse-mask = 0 [
 			v2: push-element value2 unit type
@@ -1209,14 +1213,21 @@ string: context [
 
 		all?: flags and sort-all-mask = sort-all-mask
 		num: flags >>> 12
-		if all [all? num > 0][							;-- the records, as strings (vectors) of their own
+		if all [all? num > 0][							;-- the records, as strings (binaries, vectors) of their own
 			cnt: num << (log-b unit)
-			either zero? type [
-				str1: make-at v1 num unit
-				str2: make-at v2 num unit
-			][
-				str1: as red-string! vector/make-at v1 num type unit
-				str2: as red-string! vector/make-at v2 num type unit
+			switch type [
+				0 [
+					str1: make-at v1 num unit
+					str2: make-at v2 num unit
+				]
+				TYPE_BINARY [
+					str1: as red-string! binary/make-at v1 num
+					str2: as red-string! binary/make-at v2 num
+				]
+				default [
+					str1: as red-string! vector/make-at v1 num type unit
+					str2: as red-string! vector/make-at v2 num type unit
+				]
 			]
 			s1: GET_BUFFER(str1)
 			s2: GET_BUFFER(str2)
@@ -2215,6 +2226,7 @@ string: context [
 				TYPE_FUNCTION [
 					flags: unit << 2 or flags
 					if TYPE_OF(str) = TYPE_VECTOR [flags: (as-integer str/cache) << 6 or flags]	;-- its element type
+					if TYPE_OF(str) = TYPE_BINARY [flags: TYPE_BINARY << 6 or flags]			;-- its bytes: integer! values
 					if all [all? OPTION?(skip)] [
 						flags: flags or sort-all-mask
 						flags: step << 12 or flags
