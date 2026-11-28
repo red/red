@@ -972,26 +972,24 @@ process-command-event: func [
 			]
 			
 			unless zero? evt [
-				make-at child as red-object! (get-face-values GetAncestor child 3) + FACE_OBJ_SELECTED
+				make-at child as red-object! (get-face-values GetAncestor child 2) + FACE_OBJ_SELECTED	;-- GA_ROOT: its window (GA_ROOTOWNER: an owned popup's owner)
 				make-event current-msg 0 evt			;-- should be *after* get-facet call (Windows closing on click case)
 			]
 		]
 		BN_UNPUSHED [ ;-- overlapped with CBN_SETFOCUS
+			current-msg/hWnd: child						;-- force child handle: the sender's type decides
 			type: as red-word! get-facet current-msg FACE_OBJ_TYPE
 			either type/symbol = radio [
-				current-msg/hWnd: child					;-- force child handle
 				unless as logic! SendMessage child BM_GETSTATE 0 0 [
 					make-event current-msg 0 EVT_CHANGE	;-- ignore double-click (fixes #4246)
 				]
 			][		;-- CBN_SETFOCUS
-				values: get-face-values hWnd
+				values: get-face-values GetAncestor child 2	;-- GA_ROOT: its window (hWnd: maybe a panel)
 				if values <> null [
 					make-at 
 						child
 						as red-object! values + FACE_OBJ_SELECTED
 				]
-				current-msg/hWnd: child
-				type: as red-word! get-facet current-msg FACE_OBJ_TYPE
 				make-event current-msg 0 EVT_FOCUS
 			]
 		]
@@ -1011,12 +1009,6 @@ process-command-event: func [
 		]
 		LBN_SETFOCUS
 		EN_SETFOCUS [
-			values: get-face-values hWnd
-			if values <> null [
-				make-at 
-					child
-					as red-object! values + FACE_OBJ_SELECTED
-			]
 			current-msg/hWnd: child
 			type: as red-word! get-facet current-msg FACE_OBJ_TYPE
 			sym: symbol/resolve type/symbol
@@ -1030,8 +1022,11 @@ process-command-event: func [
 				sym = drop-down
 				sym = drop-list
 			][
-				make-event current-msg 0 EVT_UNFOCUS
-			][make-event current-msg 0 EVT_FOCUS]
+				make-event current-msg 0 EVT_UNFOCUS		;-- CBN_KILLFOCUS (same code)
+			][
+				make-at child as red-object! (get-face-values GetAncestor child 2) + FACE_OBJ_SELECTED	;-- GA_ROOT: its window (hWnd: maybe a panel)
+				make-event current-msg 0 EVT_FOCUS
+			]
 		]
 		EN_KILLFOCUS [
 			current-msg/hWnd: child
