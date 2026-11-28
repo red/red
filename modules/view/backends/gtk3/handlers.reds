@@ -59,6 +59,7 @@ button-clicked: func [
 	evbox		[handle!]
 	widget		[handle!]
 ][
+	if gtk_widget_is_focus widget [make-at widget as red-object! (get-face-values gtk_widget_get_toplevel widget) + FACE_OBJ_SELECTED]	;-- the click focused it: the window's `selected` follows (BN_CLICKED on Windows)
 	make-event widget 0 EVT_CLICK
 ]
 
@@ -195,6 +196,7 @@ button-toggled: func [
 		bool/value:  toggled?
 	]
 	
+	if gtk_widget_is_focus button [make-at button as red-object! (get-face-values gtk_widget_get_toplevel button) + FACE_OBJ_SELECTED]	;-- the click focused it: the window's `selected` follows (BN_CLICKED on Windows)
 	make-event button 0 EVT_CHANGE
 ]
 
@@ -1437,6 +1439,8 @@ focus-in-event: func [
 		sym		[integer!]
 		im		[handle!]
 		pending [integer!]
+		p		[handle!]
+		sel		[red-value!]
 ][
 	face: get-face-obj widget
 	values: object/get-values face
@@ -1457,6 +1461,12 @@ focus-in-event: func [
 		im: GET-IM-CONTEXT(widget)
 		;probe ["set-focus: " im]
 		gtk_im_context_focus_in im
+	]
+	p: widget										;-- a set-focus (deferred-grab-focus) of the face or of a parent going on?
+	while [all [not null? p 1 <> GET-FOCUS-EVENT(p)]][p: gtk_widget_get_parent p]
+	sel: (get-face-values gtk_widget_get_toplevel widget) + FACE_OBJ_SELECTED
+	if any [null? p all [p = widget TYPE_OF(sel) <> TYPE_NONE]][	;-- the window's `selected` follows the focus (EN_SETFOCUS on Windows),
+		make-at widget as red-object! sel			;-- but not to the field focused for a panel, nor over a `selected: none` set since
 	]
 	pending: as integer! g_object_get_qdata widget focus-event-id
 	if pending = 1 [
