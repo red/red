@@ -224,6 +224,9 @@ system/view/platform: context [
 				actors:		symbol/make "actors"
 				extra:		symbol/make "extra"
 				draw:		symbol/make "draw"
+				tabs:		symbol/resolve symbol/make "tabs"	;-- the rich-text style's own facets, as resolved IDs
+				line-spacing: symbol/resolve symbol/make "line-spacing"
+				handles:	symbol/resolve symbol/make "handles"
 			]
 			
 			_para: context [
@@ -857,7 +860,16 @@ system/view/platform: context [
 					TYPE_OF(word) <> TYPE_WORD
 					rich-text <> symbol/resolve word/symbol
 				][return null]
-				if n > FACE_OBJ_EXT3 [return as red-block! s/offset + FACE_OBJ_EXT3]
+				if n > FACE_OBJ_EXT3 [								;-- the rich-text style's facets, checked by name
+					word: _hashtable/get-ctx-word ctx FACE_OBJ_EXT1
+					if facets/tabs = symbol/resolve word/symbol [
+						word: word + 1
+						if facets/line-spacing = symbol/resolve word/symbol [
+							word: word + 1
+							if facets/handles = symbol/resolve word/symbol [return as red-block! s/offset + FACE_OBJ_EXT3]
+						]
+					]
+				]
 				state: as red-block! s/offset + FACE_OBJ_STATE
 				if TYPE_OF(state) <> TYPE_BLOCK [return null]		;-- not shown
 				if 5 > block/rs-length? state [block/rs-append state none-value]
@@ -1185,7 +1197,7 @@ system/view/platform: context [
 		][
 			state: gui/get-text-box-state box
 			if null? state [fire [TO_ERROR(script not-linked)]]	;-- made from face!: a layout is kept only once shown
-			if TYPE_OF(state) = TYPE_BLOCK [
+			if all [TYPE_OF(state) = TYPE_BLOCK type <> 3][	;-- 3: size-text, laid out again for the current text
 				bool: as red-logic! (block/rs-tail state) - 1
 				layout?: bool/value
 			]

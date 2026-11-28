@@ -600,7 +600,7 @@ draw-text: func [									;-- BG?: paint a text-box face's color behind its text
 		if null? ctx/text-format [
 			ctx/text-format: as this! create-text-format as red-object! text null
 		]
-		set-line-spacing ctx/text-format null
+		set-line-spacing ctx/text-format null ctx/text-format
 		layout: create-text-layout text ctx/text-format 0 0
 		set-text-decoration layout ctx/font-decoration
 		layout

@@ -797,6 +797,7 @@ draw-text-box: func [
 			objc_msgSend [dc/font-attrs sel_getUid "objectForKey:" NSForegroundColorAttributeName]
 		]
 		if null? state [							;-- what laying it out and drawing it autorelease (no pool is drained outside events)
+			get-font null as red-object! values + FACE_OBJ_FONT	;-- the font object keeps its NSFont: made outside that pool
 			own: objc_msgSend [objc_msgSend [objc_getClass "NSAutoreleasePool" sel_getUid "alloc"] sel_getUid "init"]
 		]
 		catch RED_THROWN_ERROR [layout: OS-text-box-layout tbox null clr catch?]

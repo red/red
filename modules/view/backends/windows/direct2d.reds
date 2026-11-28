@@ -2448,8 +2448,9 @@ set-tab-size: func [
 ]
 
 set-line-spacing: func [
-	fmt		[this!]
-	int		[red-integer!]
+	fmt		[this!]									;-- measures the default line height
+	int		[red-integer!]							;-- null: that height, not a number: DirectWrite's default
+	target	[this!]									;-- the text format or layout to set
 	/local
 		IUnk			[IUnknown]
 		dw				[IDWriteFactory]
@@ -2468,9 +2469,13 @@ set-line-spacing: func [
 		type			[integer!]
 		h				[float32!]
 ][
+	tf: as IDWriteTextFormat target/vtbl
 	if int <> null [
 		type: TYPE_OF(int)
-		if all [type <> TYPE_INTEGER type <> TYPE_FLOAT][exit]
+		if all [type <> TYPE_INTEGER type <> TYPE_FLOAT][
+			tf/SetLineSpacing target 0 as float32! 0.0 as float32! 0.0	;-- DWRITE_LINE_SPACING_METHOD_DEFAULT
+			exit
+		]
 		h: get-float32 int
 	]
 	left: 73 lineCount: 0 lay: 0 
@@ -2480,10 +2485,9 @@ set-line-spacing: func [
 	dl: as IDWriteTextLayout layout/vtbl
 	lm: as DWRITE_LINE_METRICS :left
 	dl/GetLineMetrics layout lm 1 :lineCount
-	tf: as IDWriteTextFormat fmt/vtbl
 	if null? int [h: lm/height]
 	if lm/height > h [h: lm/height]
-	tf/SetLineSpacing fmt 1 h lm/baseline
+	tf/SetLineSpacing target 1 h lm/baseline
 	COM_SAFE_RELEASE(IUnk layout)
 ]
 

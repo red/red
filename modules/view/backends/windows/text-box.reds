@@ -410,10 +410,6 @@ OS-text-box-layout: func [
 	if vec <> null [vector/rs-clear vec]
 
 	set-text-format fmt as red-object! values + FACE_OBJ_PARA para sym
-	if all [sym = rich-text state = as red-block! values + FACE_OBJ_EXT3][	;-- the rich-text style's facets
-		set-tab-size fmt as red-integer! values + FACE_OBJ_EXT1
-		set-line-spacing fmt as red-integer! values + FACE_OBJ_EXT2
-	]
 
 	str: as red-string! values + FACE_OBJ_TEXT
 	size: as red-pair! values + FACE_OBJ_SIZE
@@ -427,6 +423,14 @@ OS-text-box-layout: func [
 
 	if pval <> null [copy-cell as red-value! str pval + 2]		;-- save text
 	layout: create-text-layout str fmt w h
+	if sym = rich-text [								;-- set on the layout: the faces using this font share `fmt`
+		int: as red-integer! none-value					;-- DirectWrite's default line spacing
+		if state = as red-block! values + FACE_OBJ_EXT3 [	;-- the rich-text style's facets
+			set-tab-size layout as red-integer! values + FACE_OBJ_EXT1
+			int: as red-integer! values + FACE_OBJ_EXT2
+		]
+		set-line-spacing fmt int layout
+	]
 	if TYPE_OF(font) <> TYPE_OBJECT [release-com-object as int-ptr! fmt]
 	if pval <> null [
 		hndl: handle/make-at pval as-integer layout handle/CLASS_RICHTEXT

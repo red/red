@@ -90,7 +90,6 @@ size-text: function [
 	return:  [point2D! none!]	"Return the text's size or NONE if failed"
 ][
 	either face/type = 'rich-text [
-		if block? h: select face 'handles [poke h length? h true]	;-- a rich-text made from face! has no handles facet
 		system/view/platform/text-box-metrics face 0 3
 	][
 		system/view/platform/size-text face text
