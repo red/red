@@ -1698,6 +1698,29 @@ Red [
 		sort/stable/skip/all/compare scmp-s 2 func [a b][if zero? (scmp-n: scmp-n + 1) % 50 [recycle] a < b]
 		--assert scmp-e = scmp-s
 
+	--test-- "sort-stable-1"							;-- elements of 1, 2 or 6 bytes
+		sst-s: make string! 99
+		loop 99 [append sst-s #"a" + random 25]
+		--assert (sort copy sst-s) = sort/stable copy sst-s
+		sst-s: make string! 99
+		loop 99 [append sst-s #"^(3A0)" + random 25]
+		--assert (sort copy sst-s) = sort/stable copy sst-s
+		--assert (sort/skip/all copy sst-s 3) = sort/stable/skip/all copy sst-s 3
+		sst-b: make binary! 99
+		loop 99 [append sst-b random 64]
+		--assert (sort copy sst-b) = sort/stable copy sst-b
+
+	--test-- "sort-stable-2"							;-- equal keys keep their order
+		sst-s: copy ""
+		sst-e: copy ""
+		sst-z: copy ""
+		repeat i 60 [
+			sst-r: rejoin [pick "ab" even? i #"0" + (i % 10)]
+			append sst-s sst-r
+			append either even? i [sst-e][sst-z] sst-r
+		]
+		--assert (append sst-e sst-z) = sort/stable/skip/compare sst-s 2 1
+
 ===end-group===
 
 ===start-group=== "path access"	

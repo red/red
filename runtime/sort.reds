@@ -62,6 +62,7 @@ _sort: context [
 			ii: ii + 1
 			jj: jj + 1
 		]
+		if width and 3 <> 0 [copy-memory as byte-ptr! ii as byte-ptr! jj width and 3]	;-- the bytes after the last word (1- or 2-byte units)
 	]
 
 	swapfunc: func [
