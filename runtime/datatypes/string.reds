@@ -1202,15 +1202,16 @@ string: context [
 
 		all?: flags and sort-all-mask = sort-all-mask
 		num: flags >>> 5
-		if all [all? num > 0][
-			str1: make-at v1 1 unit
-			str2: make-at v2 1 unit
+		if all [all? num > 0][							;-- the records, as strings of their own
+			cnt: num << (log-b unit)
+			str1: make-at v1 num unit
+			str2: make-at v2 num unit
 			s1: GET_BUFFER(str1)
 			s2: GET_BUFFER(str2)
-			s1/offset: as red-value! value1
-			s2/offset: as red-value! value2
-			s1/tail: as red-value! (value1 + (num << (log-b unit)))
-			s2/tail: as red-value! (value2 + (num << (log-b unit)))
+			copy-memory as byte-ptr! s1/offset value1 cnt
+			copy-memory as byte-ptr! s2/offset value2 cnt
+			s1/tail: as red-value! (as byte-ptr! s1/offset) + cnt
+			s2/tail: as red-value! (as byte-ptr! s2/offset) + cnt
 		]
 
 		cnt: _function/count-locals f/spec 0 no
@@ -2320,7 +2321,7 @@ string: context [
 		len2: (as-integer (as byte-ptr! s/tail) - buffer) >> mult / step	;-- records it left from the head
 		if any [len > len2 not OPTION?(part)][len: either len2 < 0 [0][len2]]
 		either all [stable? not case?][
-			_sort/mergesort buffer len unit * step op flags cmp
+			_sort/mergesort buffer len unit * step op flags cmp null
 		][
 			_sort/qsort buffer len unit * step op flags cmp
 		]

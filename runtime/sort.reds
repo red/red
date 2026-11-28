@@ -101,7 +101,7 @@ _sort: context [
 	;-- mergesort
 
 	run!: alias struct! [
-		begin	[byte-ptr!]
+		begin	[integer!]				;-- from base: the GC may move its series meanwhile
 		power	[integer!]
 	]
 
@@ -237,13 +237,14 @@ _sort: context [
 		op		[integer!]
 		flags	[integer!]
 		cmpfunc [integer!]
+		buffer	[byte-ptr!]								;-- num / 2 * width bytes to merge in, or null: allocated here
 		/local
 			n-stack top powerA lenA lenB [integer!]
 			beginA endA beginB endB end p pn pm [byte-ptr!]
 			min-run-len swaptype l r n-beginA n-beginB n-endB [integer!]
 			a b		[logic!]
 			args	[cmp-args! value]
-			buffer	[byte-ptr!]
+			own?	[logic!]
 			cmp		[cmpfunc!]
 			stack top-run [run!]
 	][
@@ -252,8 +253,11 @@ _sort: context [
 		SORT_SWAPINIT(base width)
 		cmp: as cmpfunc! cmpfunc
 
-		if overflow? [buffer: allocate num / 2 * width][fire [TO_ERROR(script too-long)]]
-		if null? buffer [fire [TO_ERROR(internal no-memory)]]
+		own?: null? buffer
+		if own? [
+			if overflow? [buffer: allocate num / 2 * width][fire [TO_ERROR(script too-long)]]
+			if null? buffer [fire [TO_ERROR(internal no-memory)]]
+		]
 		n-stack: 1 + log-b num
 		stack: as run! system/stack/allocate (size? run!) >> 2 * n-stack	;-- allocate 1 slot = 4 bytes
 		set-memory as byte-ptr! stack null-byte n-stack * size? run!
@@ -314,13 +318,13 @@ _sort: context [
 				top-run/power > powerA
 			][
 				top: top - 1
-				merge-runs top-run/begin beginA endA buffer :args
-				beginA: top-run/begin
+				merge-runs base + top-run/begin beginA endA buffer :args
+				beginA: base + top-run/begin
 			]
 
 			top: top + 1
 			top-run: stack + top
-			top-run/begin: beginA
+			top-run/begin: as-integer beginA - base
 			top-run/power: powerA
 			beginA: beginB
 			endA: endB
@@ -329,10 +333,10 @@ _sort: context [
 		while [top > 0][
 			top-run: stack + top
 			top: top - 1
-			merge-runs top-run/begin beginA end buffer :args
-			beginA: top-run/begin
+			merge-runs base + top-run/begin beginA end buffer :args
+			beginA: base + top-run/begin
 		]
-		free buffer
+		if own? [free buffer]
 	]
 
 	;-- quicksort

@@ -1678,6 +1678,26 @@ Red [
 		--assert empty? sort/part spt-p -3
 		--assert [5] = spt-b
 		
+	--test-- "sort-cmp-1"								;-- a comparator recycling during a stable sort
+		scmp-b: collect [repeat i 1000 [keep append form random 100000 "-x"]]
+		scmp-e: sort/stable/compare copy/deep scmp-b func [a b][a < b]
+		scmp-n: 0
+		sort/stable/compare scmp-b func [a b][if zero? (scmp-n: scmp-n + 1) % 50 [recycle] a < b]
+		--assert scmp-e = scmp-b
+
+	--test-- "sort-cmp-2"								;-- records compared as strings while recycling
+		scmp-s: make string! 1000
+		loop 1000 [append scmp-s #"a" + random 25]
+		scmp-e: sort/skip/all/compare copy scmp-s 2 func [a b][a < b]
+		scmp-n: 0
+		sort/skip/all/compare scmp-s 2 func [a b][if zero? (scmp-n: scmp-n + 1) % 50 [recycle] a < b]
+		--assert scmp-e = scmp-s
+		scmp-s: make string! 1000
+		loop 1000 [append scmp-s #"^(1F600)" + random 25]
+		scmp-e: sort/skip/all/compare copy scmp-s 2 func [a b][a < b]
+		sort/stable/skip/all/compare scmp-s 2 func [a b][if zero? (scmp-n: scmp-n + 1) % 50 [recycle] a < b]
+		--assert scmp-e = scmp-s
+
 ===end-group===
 
 ===start-group=== "path access"	

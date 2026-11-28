@@ -1359,6 +1359,8 @@ block: context [
 			saved	[logic!]
 			chk?	[logic!]
 			func?	[logic!]
+			tmp		[red-block!]
+			scratch	[byte-ptr!]
 	][
 		#if debug? = yes [if verbose > 0 [print-line "block/sort"]]
 
@@ -1470,7 +1472,15 @@ block: context [
 		len2: (rs-length? blk) / step					;-- records it left from the head
 		if any [len > len2 not OPTION?(part)][len: either len2 < 0 [0][len2]]
 		either stable? [
-			_sort/mergesort as byte-ptr! head len step * (size? red-value!) op flags cmp
+			scratch: null
+			if all [OPTION?(comparator) TYPE_OF(comparator) = TYPE_FUNCTION][	;-- its Red code may recycle:
+				tmp: preallocate as red-block! stack/push* len / 2 * step no	;-- merge in cells the GC sees
+				s: GET_BUFFER(tmp)
+				s/tail: s/offset + (len / 2 * step)
+				scratch: as byte-ptr! s/offset
+			]
+			_sort/mergesort as byte-ptr! head len step * (size? red-value!) op flags cmp scratch
+			unless null? scratch [stack/pop 1]
 		][
 			_sort/qsort as byte-ptr! head len step * (size? red-value!) op flags cmp
 		]
