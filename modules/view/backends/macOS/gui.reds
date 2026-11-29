@@ -223,6 +223,7 @@ free-handles: func [
 		sym	   [integer!]
 		handle [integer!]
 		view   [integer!]
+		no-parent? [logic!]
 ][
 	if hWnd = current-widget [current-widget: 0]
 
@@ -279,8 +280,9 @@ free-handles: func [
 		win-cnt: win-cnt - 1
 		post-quit-msg
 	][
+		no-parent?: 0 <> objc_getAssociatedObject hWnd RedNoParentKey	;-- read first: the removal can free the view
 		unless close-window? [objc_msgSend [hWnd sel_getUid "removeFromSuperview"]]
-		if 0 <> objc_getAssociatedObject hWnd RedNoParentKey [objc_msgSend [hWnd sel_release]]	;-- made with no parent view
+		if no-parent? [objc_msgSend [hWnd sel_release]]	;-- made with no parent view
 	]
 
 	state: values + FACE_OBJ_STATE
