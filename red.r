@@ -439,6 +439,7 @@ pack: func [in [byte-ptr!] size [integer!] out [byte-ptr!] out-size [integer!] r
 			current?: all [
 				any [not encap? date > build-date]
 				libRedRT/boot-format = attempt [pick load join path libRedRT/defs-file 13]	;-- built for the same boot data format
+				exists? join path libRedRT/include-file	;-- else rebuilt, so the library is deleted first too
 			]
 			
 			either all [current? load-lib? opts/OS = get-OS-name][
