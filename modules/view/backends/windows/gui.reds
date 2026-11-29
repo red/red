@@ -2747,6 +2747,7 @@ change-data: func [
 			if all [
 				type = drop-down
 				0 < as-integer SendMessage hWnd WM_GETTEXTLENGTH 0 0
+				0 <> as-integer SendMessage GetWindow hWnd GW_CHILD EM_GETMODIFY 0 0	;-- typed since `text`, `selected` or a list pick set it
 			][
 				get-text-alt get-face-obj hWnd -1		;-- the refill shows `text`: keeps a typed draft
 			]
@@ -3302,7 +3303,7 @@ OS-update-facet: func [
 					]
 				][
 					int: face-changes face
-					if all [type = drop-down int/value and FACET_FLAG_TEXT = 0][get-text-alt face -1]	;-- keeps a typed draft, unless `text` was set
+					if all [type = drop-down int/value and FACET_FLAG_TEXT = 0 0 <> as-integer SendMessage GetWindow face-handle? face GW_CHILD EM_GETMODIFY 0 0][get-text-alt face -1]	;-- keeps a typed draft, unless `text` was set
 					OS-update-view face
 				]
 				type = text-list [
