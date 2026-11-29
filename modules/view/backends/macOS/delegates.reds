@@ -874,7 +874,8 @@ table-select-did-change: func [
 	/local
 		res [integer!]
 ][
-	res: make-event self 0 EVT_SELECT
+	res: EVT_NO_DISPATCH
+	if user-change? self [res: make-event self 0 EVT_SELECT]
 	set-selected self 1 + objc_msgSend [self sel_getUid "selectedRow"]
 	if res = EVT_DISPATCH [
 		make-event self 0 EVT_CHANGE
