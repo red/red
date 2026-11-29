@@ -758,7 +758,6 @@ change-font: func [
 	if TYPE_OF(font) <> TYPE_OBJECT [return no]
 
 	attrs: make-font-attrs font face type
-	;objc_msgSend [attrs sel_getUid "autorelease"]
 
 	either type = area [
 		view: objc_msgSend [hWnd sel_getUid "documentView"]
@@ -788,7 +787,10 @@ change-font: func [
 			objc_msgSend [view sel_getUid "setRowHeight:" pt/x]
 		]
 		values: (object/get-values face) + FACE_OBJ_TEXT
-		if TYPE_OF(values) <> TYPE_STRING [return no]			;-- accept any-string! ?
+		if TYPE_OF(values) <> TYPE_STRING [						;-- accept any-string! ?
+			objc_msgSend [attrs sel_release]
+			return no
+		]
 
 		title: to-NSString as red-string! values
 		str: objc_msgSend [
@@ -804,7 +806,9 @@ change-font: func [
 			]
 			true [0]
 		]
+		objc_msgSend [str sel_release]
 	]
+	objc_msgSend [attrs sel_release]
 	yes
 ]
 
