@@ -2744,6 +2744,12 @@ change-data: func [
 			]
 		]
 		any [type = drop-list type = drop-down][
+			if all [
+				type = drop-down
+				0 < as-integer SendMessage hWnd WM_GETTEXTLENGTH 0 0
+			][
+				get-text-alt get-face-obj hWnd -1		;-- the refill shows `text`: keeps a typed draft
+			]
 			str: as red-string! values + FACE_OBJ_TEXT
 			caption: either TYPE_OF(str) = TYPE_STRING [
 				unicode/to-utf16 str
