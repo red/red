@@ -1639,7 +1639,11 @@ set-selected-focus: func [
 				;-- focus-in/out signal handler re-enters GTK's focus
 				;-- state machine and crashes (issue #5672).
 				g_object_ref handle
-				g_idle_add as func-ptr! :deferred-grab-focus handle
+				either null? gtk_window_get_focus widget [	;-- no focus widget (an on-unfocus actor while the focus moves): GTK keeps a grab made now
+					deferred-grab-focus handle
+				][
+					g_idle_add as func-ptr! :deferred-grab-focus handle
+				]
 			]
 		]
 	]
