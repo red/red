@@ -703,15 +703,15 @@ text-did-change: func [
 
 user-change?: func [									;-- no select/change actor for the backend's own changes:
 	view	[integer!]									;-- while the face is made (no face/state yet), while
-	return: [logic!]									;-- its text or selected facet is applied, or its window's
-	/local												;-- selected (the focus: set-focus, VID `focus`)
+	return: [logic!]									;-- its text or selected facet is applied, or while its
+	/local												;-- window gives it the focus (set-focus, VID `focus`)
 		h	[integer!]
 ][
 	h: as-integer face-handle? get-face-obj view
 	all [
 		h <> 0
 		zero? objc_getAssociatedObject h RedUpdatingKey
-		zero? objc_getAssociatedObject objc_msgSend [h sel_getUid "window"] RedUpdatingKey
+		h <> objc_getAssociatedObject objc_msgSend [h sel_getUid "window"] RedUpdatingKey	;-- see change-selection's window branch
 	]
 ]
 

@@ -1134,6 +1134,7 @@ change-selection: func [
 			wnd: either TYPE_OF(int) = TYPE_OBJECT [
 				as-integer face-handle? as red-object! int
 			][0]
+			unless zero? objc_getAssociatedObject hWnd RedUpdatingKey [objc_setAssociatedObject hWnd RedUpdatingKey wnd OBJC_ASSOCIATION_ASSIGN]	;-- marked by the caller: only the face given the focus (user-change?)
 			fr: objc_msgSend [hWnd sel_getUid "firstResponder"]
 			unless all [								;-- it has the focus already (itself, a field's editor, an area's text
 				wnd <> 0								;-- view): making it first responder again would resign it first
