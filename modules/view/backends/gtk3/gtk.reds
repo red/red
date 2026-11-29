@@ -1966,6 +1966,10 @@ GPtrArray!: alias struct! [
 			container	[handle!]
 			return:		[handle!]
 		]
+		gtk_container_set_focus_vadjustment: "gtk_container_set_focus_vadjustment" [
+			container	[handle!]
+			adjustment	[handle!]
+		]
 		gtk_container_child_set: "gtk_container_child_set" [
 			[variadic]
 		]

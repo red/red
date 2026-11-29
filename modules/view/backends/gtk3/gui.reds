@@ -1524,11 +1524,19 @@ deferred-grab-focus: func [
 		selected-focus-face? get-face-obj self			;-- still the window's `selected`: a later set-focus or user focus change wins
 	][
 		old-focus: null
+		already?: gtk_widget_is_focus self				;-- the grab below is then a no-op emitting no signal
 		win: gtk_widget_get_toplevel self
 		unless null? win [
 			old-focus: gtk_window_get_focus win
+			while [all [not null? old-focus null? g_object_get_qdata old-focus red-face-id]][
+				old-focus: gtk_widget_get_parent old-focus	;-- up to its face's widget (a drop-down's entry, a drop-list's button)
+			]
+			if all [old-focus = self any [drop-down = get-widget-symbol self drop-list = get-widget-symbol self]][
+				already?: yes							;-- a combo's grab goes to that inner entry / button
+			]
 			if any [
 				old-focus = self
+				old-focus = win							;-- no face holds it (a field's emoji chooser)
 				all [
 					not null? old-focus
 					gtk_widget_is_ancestor old-focus self
@@ -1541,12 +1549,11 @@ deferred-grab-focus: func [
 				SET-FOCUS-EVENT(old-focus 3)
 			]
 		]
-		already?: gtk_widget_is_focus self				;-- the grab below is then a no-op emitting no signal
 		SET-FOCUS-EVENT(self 1)
 		unless already? [gtk_widget_grab_focus self]	;-- a focused field would select all its text
 		pending: as integer! g_object_get_qdata self focus-event-id
 		face: get-face-obj self
-		focused?: gtk_widget_is_focus self
+		focused?: any [already? gtk_widget_is_focus self]	;-- else child_focus grabs a combo again (its entry selects all)
 		unless focused? [
 			gtk_widget_child_focus self 0					;-- GTK_DIR_TAB_FORWARD
 			focused?: gtk_widget_is_focus self
@@ -2786,6 +2793,7 @@ OS-make-view: func [
 				gtk_scrolled_window_set_shadow_type container 3
 			]
 			gtk_container_add container widget
+			gtk_container_set_focus_vadjustment gtk_widget_get_parent widget null	;-- else the list box taking the focus scrolls to its top
 			vadjust: gtk_scrolled_window_get_vadjustment container
 			gobj_signal_connect(vadjust "value_changed" :vbar-value-changed widget)
 			vadjust: gtk_scrolled_window_get_hadjustment container

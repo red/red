@@ -27,7 +27,7 @@ select-text-list: func [
 			false
 		][
 			gtk_list_box_select_row widget item
-			gtk_widget_grab_focus item					;-- scroll the row into view (GtkScrolledWindow scroll-to-focus)
+			gtk_widget_grab_focus item					;-- GTK's cursor (arrow keys) goes there, scrolled into view
 			true
 		]
 	]
@@ -63,6 +63,7 @@ init-text-list: func [
 				gtk_widget_show label
 				gtk_widget_set_halign label 1				;-- GTK_ALIGN_START
 				gtk_container_add widget label
+				gtk_widget_set_can_focus gtk_widget_get_parent label no	;-- the row: the list box keeps the focus (as Windows' list)
 			]
 			str: str + 1
 		]
