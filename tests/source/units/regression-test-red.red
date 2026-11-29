@@ -4147,6 +4147,39 @@ comment {
 		--assert sorted5740? "hgfedc^(3A9)^(3A3)" "^(1F600)^(1F601)" [sort/compare s func [a b][a < b]]
 		--assert sorted5740? "hgfedc^(3A9)^(3A3)" "^(1F600)^(1F601)" [sort/skip/all/compare s 2 func [a b][a < b]]
 
+	--test-- "#5740-9"									;-- `move` inside a series its handler shrinks or widens
+		o5740-9: make object! [
+			b: collect [repeat i 6 [keep append copy "s" i]]
+			on-deep-change*: func [owner word target action new index part][
+				if all [word = 'b action = 'move][clear at b 3]
+			]
+		]
+		move o5740-9/b at o5740-9/b 5
+		--assert ["s2" "s1"] = o5740-9/b
+		o5740-9/b: none
+		--assert sorted5740? "abcdef" "^(3A9)" [move s at s 4]
+		--assert sorted5740? "^(E9)^(E8)cd^(F0)^(F1)" "^(1F600)" [move/part s at s 5 2]
+
+	--test-- "#5740-10"									;-- `put` of a new key returns its value
+		o5740-10: make object! [
+			b: copy []
+			h: make hash! []
+			on-deep-change*: func [owner word target action new index part][
+				if action = 'put-ed [poke get word 2 "other"]
+			]
+		]
+		--assert "value" = put o5740-10/b 'key "value"
+		--assert "value" = put o5740-10/h 'key "value"
+		--assert "other" = select o5740-10/h 'key
+		o5740-10: make object! [
+			b: copy []
+			on-deep-change*: func [owner word target action new index part][
+				if action = 'put-ed [append/dup b 0 3000 recycle]
+			]
+		]
+		--assert "value" = put o5740-10/b 'key "value"
+		o5740-10/b: none
+
 	--test-- "#5741"
 		s5741: "1234567890"
 		--assert error? try [append/dup s5741 "x" 2147483647]

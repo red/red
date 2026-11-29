@@ -455,11 +455,18 @@ _series: context [
 			]
 			if dst > tail [dst: tail]					;-- avoid overflows if part is too big
 			ownership/check as red-value! target words/_move as red-value! origin origin/head items
-			s: GET_BUFFER(origin)						;-- the owner's handler may have reallocated it
-			size: as-integer (as byte-ptr! s/offset) + (origin/head << (log-b unit)) - src
-			src: src + size								;-- same positions in the current buffer
-			dst: dst + size
-			tail: tail + size
+			s: GET_BUFFER(origin)						;-- the owner's handler may have changed it, its unit too:
+			unit: GET_UNIT(s)							;-- the same indexes in the series as it is now
+			src: (as byte-ptr! s/offset) + (origin/head << (log-b unit))
+			dst: (as byte-ptr! s/offset) + (target/head << (log-b unit))
+			tail: as byte-ptr! s/tail
+			if src >= tail [return as red-value! target]
+			limit: (as-integer tail - src) >> log-b unit
+			if items > limit [items: limit]				;-- move only what the handler left
+			part: items << (log-b unit)
+			if dst > tail [dst: tail]
+			if all [src <= dst dst < (src + part)][return as red-value! target]
+			if all [dst > src dst <> tail part > (as-integer tail - dst)][return as red-value! origin]
 
 			temp: allocate part							;@@ suboptimal for unit < 16
 			copy-memory	temp src part

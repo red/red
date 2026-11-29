@@ -1665,6 +1665,14 @@ Red [
         svc-v: make vector! [integer! 8 [3 -1 -2 7 1 9]]
         --assert [-2 7 1 9 3 -1] = to block! sort/skip svc-v 2
 
+    --test-- "sort-vec-4"                               ;-- a function gets 8- and 16-bit chars unsigned
+        svc-t: copy []
+        sort/compare make vector! [char! 8 [#"^(E9)" #"a" #"z"]] func [a b][append svc-t reduce [to integer! a to integer! b] a < b]
+        --assert [97 122 233] = sort unique svc-t
+        clear svc-t
+        sort/compare make vector! [char! 16 [#"^(8000)" #"a"]] func [a b][append svc-t reduce [to integer! a to integer! b] a < b]
+        --assert [97 32768] = sort unique svc-t
+
     --test-- "sort-bin-1"
         s: does  [make binary! [3 1 3 3 1 2]]
         --assert (make binary! [1 2 3 3 3 1]) = sort/skip s 2
@@ -1734,6 +1742,19 @@ Red [
 		scmp-e: sort/skip/all/compare copy scmp-s 2 func [a b][a < b]
 		sort/stable/skip/all/compare scmp-s 2 func [a b][if zero? (scmp-n: scmp-n + 1) % 50 [recycle] a < b]
 		--assert scmp-e = scmp-s
+
+	--test-- "sort-cmp-3"								;-- one record
+		--assert [1] = sort/stable/compare [1] func [a b][a < b]
+		--assert [2 1] = sort/stable/skip/all/compare [2 1] 2 func [a b][a/1 < b/1]
+
+	--test-- "sort-cmp-4"								;-- records of 2^20 elements and more
+		scmp-s: make string! 2097154
+		append/dup scmp-s #"b" 1048577
+		append/dup scmp-s #"a" 1048577
+		scmp-n: none
+		sort/skip/all/compare scmp-s 1048577 func [a b][unless scmp-n [scmp-n: length? a] (first a) < (first b)]
+		--assert 1048577 = scmp-n
+		--assert #"a" = first scmp-s
 
 	--test-- "sort-stable-1"							;-- elements of 1, 2 or 6 bytes
 		sst-s: make string! 99

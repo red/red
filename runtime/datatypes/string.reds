@@ -1165,10 +1165,15 @@ string: context [
 		return: [red-value!]
 	][
 		switch type [
-			0			[as red-value! char/push get-char p unit]
+			0 TYPE_CHAR	[as red-value! char/push get-char p unit]	;-- code points: unsigned
 			TYPE_BINARY [as red-value! integer/push as-integer p/1]
 			default		[vector/get-value p unit type]
 		]
+	]
+
+	sort-call!: alias struct! [							;-- what sort hands compare-call as `fun`
+		fun		[red-function!]
+		size	[integer!]								;-- a record's size (/all)
 	]
 
 	compare-call: func [								;-- Wrap red function!
@@ -1178,6 +1183,7 @@ string: context [
 		flags	 [integer!]
 		return:  [integer!]
 		/local
+			call [sort-call!]
 			res  [red-value!]
 			bool [red-logic!]
 			int  [red-integer!]
@@ -1197,11 +1203,12 @@ string: context [
 	][
 		#if debug? = yes [if verbose > 0 [print-line "string/compare-call"]]
 
-		f: as red-function! fun
+		call: as sort-call! fun
+		f: call/fun
 		stack/mark-func words/_compare-cb f/ctx
 		
 		unit: flags >>> 2 and 15						;-- flags: reverse, all, 4 bits of unit,
-		type: flags >>> 6 and 3Fh						;-- 6 of element type, record size
+		type: flags >>> 6 and 3Fh						;-- 6 of element type
 
 		either flags and sort-reverse-mask = 0 [
 			v2: push-element value2 unit type
@@ -1212,7 +1219,7 @@ string: context [
 		]
 
 		all?: flags and sort-all-mask = sort-all-mask
-		num: flags >>> 12
+		num: call/size
 		if all [all? num > 0][							;-- the records, as strings (binaries, vectors) of their own
 			cnt: num << (log-b unit)
 			switch type [
@@ -2146,6 +2153,7 @@ string: context [
 			mult	[integer!]
 			offset	[integer!]
 			chk?	[logic!]
+			call	[sort-call! value]
 	][
 		step: 1
 		s: GET_BUFFER(str)
@@ -2227,12 +2235,11 @@ string: context [
 					flags: unit << 2 or flags
 					if TYPE_OF(str) = TYPE_VECTOR [flags: (as-integer str/cache) << 6 or flags]	;-- its element type
 					if TYPE_OF(str) = TYPE_BINARY [flags: TYPE_BINARY << 6 or flags]			;-- its bytes: integer! values
-					if all [all? OPTION?(skip)] [
-						flags: flags or sort-all-mask
-						flags: step << 12 or flags
-					]
+					if all [all? OPTION?(skip)] [flags: flags or sort-all-mask]
+					call/fun: comparator
+					call/size: step
 					cmp: as-integer :compare-call
-					op: as-integer comparator
+					op: as-integer call
 				]
 				TYPE_INTEGER [
 					if any [all? not OPTION?(skip)] [

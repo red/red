@@ -1195,11 +1195,11 @@ block: context [
 			chk?: ownership/check as red-value! saved words/_put value index 0
 			index: _series/get-length as red-series! saved yes	;-- the tail as the handler left it
 			copy-cell field ALLOC_TAIL(blk)
-			value: copy-cell value ALLOC_TAIL(blk)
+			slot: copy-cell value ALLOC_TAIL(blk)		;-- `value` stays the result: the `put-ed` handler may change the block
 			if hash? [
 				err: 0
-				_hashtable/put-err hash/table value - 1 :err
-				if err <> HASH_TABLE_ERR_REBUILT [_hashtable/put hash/table value] ;-- a rehash indexed both
+				_hashtable/put-err hash/table slot - 1 :err
+				if err <> HASH_TABLE_ERR_REBUILT [_hashtable/put hash/table slot] ;-- a rehash indexed both
 			]
 			if chk? [ownership/check as red-value! saved words/_put-ed null index 2]
 		][
@@ -1479,7 +1479,7 @@ block: context [
 		if any [len > len2 not OPTION?(part)][len: either len2 < 0 [0][len2]]
 		either stable? [
 			scratch: null
-			if all [OPTION?(comparator) TYPE_OF(comparator) = TYPE_FUNCTION][	;-- its Red code may recycle:
+			if all [len > 1 OPTION?(comparator) TYPE_OF(comparator) = TYPE_FUNCTION][	;-- its Red code may recycle:
 				tmp: preallocate as red-block! stack/push* len / 2 * step no	;-- merge in cells the GC sees
 				s: GET_BUFFER(tmp)
 				s/tail: s/offset + (len / 2 * step)
