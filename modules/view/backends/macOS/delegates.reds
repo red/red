@@ -857,6 +857,8 @@ object-for-table: func [
 			objc_msgSend [objc_getClass "NSAttributedString" sel_getUid "alloc"]
 			sel_getUid "initWithString:attributes:" str attr
 		]
+		objc_msgSend [attr sel_release]
+		objc_msgSend [str sel_getUid "autorelease"]
 	]
 	str
 ]
