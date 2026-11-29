@@ -1627,6 +1627,7 @@ set-selected-focus: func [
 		face	[red-object!]
 		values	[red-value!]
 		handle	[handle!]
+		hint	[int-ptr!]
 ][
 	values: get-face-values widget
 	if values <> null [
@@ -1639,7 +1640,12 @@ set-selected-focus: func [
 				;-- focus-in/out signal handler re-enters GTK's focus
 				;-- state machine and crashes (issue #5672).
 				g_object_ref handle
-				either null? gtk_window_get_focus widget [	;-- no focus widget (an on-unfocus actor while the focus moves): GTK keeps a grab made now
+				hint: g_signal_get_invocation_hint widget
+				either all [								;-- an on-unfocus actor while the user moves the focus: GTK keeps a grab made now
+					hint <> null
+					hint/1 = g_signal_lookup "set-focus" gtk_window_get_type	;-- else no focus change is going on: deferred
+					null? gtk_window_get_focus widget		;-- the focus left the old widget, not yet given to the new one
+				][
 					deferred-grab-focus handle
 				][
 					g_idle_add as func-ptr! :deferred-grab-focus handle

@@ -1693,7 +1693,7 @@ mouse-button-press-event: func [
 		hMenu	[handle!]
 		buf		[handle!]
 		pixels	[int-ptr!]
-		ev x y w h res [integer!]
+		ev x y w h res sym [integer!]
 ][
 	either null? GET-RESEND-EVENT(evbox) [
 		if evbox <> gtk_get_event_widget as handle! event [return EVT_NO_DISPATCH]
@@ -1745,8 +1745,9 @@ mouse-button-press-event: func [
 		event/button = GDK_BUTTON_MIDDLE [EVT_MIDDLE_DOWN]
 		true [EVT_LEFT_DOWN]
 	]
+	sym: get-widget-symbol widget						;-- before the actors: one may close the window (its face is gone then)
 	res: make-event widget flags ev
-	if all [res = EVT_DISPATCH event/button = GDK_BUTTON_PRIMARY text-list = get-widget-symbol widget][gtk_widget_grab_focus widget]	;-- its rows can't take the focus
+	if all [res = EVT_DISPATCH event/button = GDK_BUTTON_PRIMARY sym = text-list][gtk_widget_grab_focus widget]	;-- its rows can't take the focus
 	res
 ]
 
