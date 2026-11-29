@@ -701,6 +701,13 @@ text-did-change: func [
 ;	make-event self 0 EVT_SELECT
 ;]
 
+user-change?: func [									;-- no select/change actor while the face is made:
+	view	[integer!]									;-- it has no face/state yet
+	return: [logic!]
+][
+	not null? face-handle? get-face-obj view
+]
+
 text-will-selection: func [
 	[cdecl]
 	self	[integer!]
@@ -721,7 +728,7 @@ text-will-selection: func [
 	]
 	objc_setAssociatedObject self RedSelectedKey self OBJC_ASSOCIATION_ASSIGN	;-- `selected` now holds the editor's range
 
-	make-event self 0 EVT_SELECT
+	if user-change? self [make-event self 0 EVT_SELECT]
 	system/cpu/edx: len2
 	system/cpu/eax: idx2
 ]
@@ -756,7 +763,8 @@ selection-change: func [
 ][
 	idx: objc_msgSend [self sel_getUid "indexOfSelectedItem"]
 	if all [loop-started? idx >= 0][
-		res: make-event self idx + 1 EVT_SELECT
+		res: EVT_NO_DISPATCH
+		if user-change? self [res: make-event self idx + 1 EVT_SELECT]
 		set-selected self idx + 1
 		set-text self objc_msgSend [self sel_getUid "itemObjectValueAtIndex:" idx]
 		if res = EVT_DISPATCH [
