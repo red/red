@@ -1951,7 +1951,9 @@ OS-show-window: func [
 	hWnd [integer!]
 ][
 	;make-event hWnd 0 EVT_SIZE
+	objc_setAssociatedObject hWnd RedUpdatingKey hWnd OBJC_ASSOCIATION_ASSIGN	;-- see user-change?
 	change-selection hWnd (as red-integer! get-face-values hWnd) + FACE_OBJ_SELECTED window
+	objc_setAssociatedObject hWnd RedUpdatingKey 0 OBJC_ASSOCIATION_ASSIGN	;-- a window's close is queued: still alive
 ]
 
 OS-make-view: func [
@@ -2308,7 +2310,9 @@ OS-update-view: func [
 		change-size hWnd as red-pair! values + FACE_OBJ_SIZE type
 	]
 	if flags and FACET_FLAG_TEXT <> 0 [
+		objc_setAssociatedObject hWnd RedUpdatingKey hWnd OBJC_ASSOCIATION_ASSIGN	;-- see user-change?
 		change-text hWnd values face type
+		if hWnd = as-integer face-handle? face [objc_setAssociatedObject hWnd RedUpdatingKey 0 OBJC_ASSOCIATION_ASSIGN]	;-- unless an actor removed it
 	]
 	if flags and FACET_FLAG_DATA <> 0 [
 		change-data hWnd values
@@ -2322,7 +2326,9 @@ OS-update-view: func [
 		change-visible hWnd bool/value type
 	]
 	if flags and FACET_FLAG_SELECTED <> 0 [
+		objc_setAssociatedObject hWnd RedUpdatingKey hWnd OBJC_ASSOCIATION_ASSIGN	;-- see user-change?
 		change-selection hWnd as red-integer! values + FACE_OBJ_SELECTED type
+		if hWnd = as-integer face-handle? face [objc_setAssociatedObject hWnd RedUpdatingKey 0 OBJC_ASSOCIATION_ASSIGN]	;-- unless an actor removed it
 	]
 	if flags and FACET_FLAG_FLAGS <> 0 [
 		flags: get-flags as red-block! values + FACE_OBJ_FLAGS

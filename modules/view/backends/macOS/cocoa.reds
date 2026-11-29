@@ -169,6 +169,7 @@ Red/System [
 #define NSString(cStr) [objc_msgSend [objc_getClass "NSString" sel_getUid "stringWithUTF8String:" cStr]] 
 
 #define RedSelectedKey			4000FFEEh		;-- set once a field's `selected` holds its editor's range
+#define RedUpdatingKey			4000FFEFh		;-- on a face's view or window: its text or selected facet set by Red is being applied
 #define RedNSEventKey			4000FFF0h
 #define RedCameraSessionKey		4000FFF1h
 #define RedCameraDevicesKey		4000FFF2h

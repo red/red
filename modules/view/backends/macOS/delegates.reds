@@ -701,11 +701,18 @@ text-did-change: func [
 ;	make-event self 0 EVT_SELECT
 ;]
 
-user-change?: func [									;-- no select/change actor while the face is made:
-	view	[integer!]									;-- it has no face/state yet
-	return: [logic!]
+user-change?: func [									;-- no select/change actor for the backend's own changes:
+	view	[integer!]									;-- while the face is made (no face/state yet), while
+	return: [logic!]									;-- its text or selected facet is applied, or its window's
+	/local												;-- selected (the focus: set-focus, VID `focus`)
+		h	[integer!]
 ][
-	not null? face-handle? get-face-obj view
+	h: as-integer face-handle? get-face-obj view
+	all [
+		h <> 0
+		zero? objc_getAssociatedObject h RedUpdatingKey
+		zero? objc_getAssociatedObject objc_msgSend [h sel_getUid "window"] RedUpdatingKey
+	]
 ]
 
 text-will-selection: func [
