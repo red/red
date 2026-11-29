@@ -753,6 +753,15 @@ GPtrArray!: alias struct! [
 			data		[int-ptr!]
 			return:		[integer!]
 		]
+		g_signal_get_invocation_hint: "g_signal_get_invocation_hint" [
+			instance	[handle!]
+			return:		[int-ptr!]
+		]
+		g_signal_lookup: "g_signal_lookup" [
+			name		[c-string!]
+			itype		[integer!]
+			return:		[integer!]
+		]
 		g_object_ref: "g_object_ref" [
 			object		[int-ptr!]
 			return:		[int-ptr!]

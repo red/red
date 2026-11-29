@@ -1521,6 +1521,7 @@ deferred-grab-focus: func [
 		not null? self
 		gtk_widget_is_visible self
 		g_type_check_instance_is_a gtk_widget_get_toplevel self gtk_window_get_type	;-- not a removed face's widget
+		selected-focus-face? get-face-obj self			;-- still the window's `selected`: a later set-focus or user focus change wins
 	][
 		old-focus: null
 		win: gtk_widget_get_toplevel self

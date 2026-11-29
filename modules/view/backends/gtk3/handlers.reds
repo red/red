@@ -59,7 +59,6 @@ button-clicked: func [
 	evbox		[handle!]
 	widget		[handle!]
 ][
-	if gtk_widget_is_focus widget [make-at widget as red-object! (get-face-values gtk_widget_get_toplevel widget) + FACE_OBJ_SELECTED]	;-- the click focused it: the window's `selected` follows (BN_CLICKED on Windows)
 	make-event widget 0 EVT_CLICK
 ]
 
@@ -196,7 +195,6 @@ button-toggled: func [
 		bool/value:  toggled?
 	]
 	
-	if gtk_widget_is_focus button [make-at button as red-object! (get-face-values gtk_widget_get_toplevel button) + FACE_OBJ_SELECTED]	;-- the click focused it: the window's `selected` follows (BN_CLICKED on Windows)
 	make-event button 0 EVT_CHANGE
 ]
 
@@ -1441,6 +1439,7 @@ focus-in-event: func [
 		pending [integer!]
 		p		[handle!]
 		sel		[red-value!]
+		hint	[int-ptr!]
 ][
 	face: get-face-obj widget
 	values: object/get-values face
@@ -1465,8 +1464,9 @@ focus-in-event: func [
 	p: widget										;-- a set-focus (deferred-grab-focus) of the face or of a parent going on?
 	while [all [not null? p 1 <> GET-FOCUS-EVENT(p)]][p: gtk_widget_get_parent p]
 	sel: (get-face-values gtk_widget_get_toplevel widget) + FACE_OBJ_SELECTED
-	if any [null? p all [p = widget TYPE_OF(sel) <> TYPE_NONE]][	;-- the window's `selected` follows the focus (EN_SETFOCUS on Windows),
-		make-at widget as red-object! sel			;-- but not to the field focused for a panel, nor over a `selected: none` set since
+	hint: g_signal_get_invocation_hint gtk_widget_get_toplevel widget	;-- the window's own signal in progress
+	if all [null? p hint <> null hint/1 = g_signal_lookup "set-focus" gtk_window_get_type][	;-- a user's focus change: the window's
+		make-at widget as red-object! sel			;-- `selected` follows it (EN_SETFOCUS on Windows), not the focus given back at activation
 	]
 	pending: as integer! g_object_get_qdata widget focus-event-id
 	if pending = 1 [
@@ -1660,6 +1660,9 @@ mouse-button-release-event: func [
 			]
 			sym = area [
 				sync-area-selection widget yes
+			]
+			any [sym = button sym = check sym = toggle sym = radio][	;-- the press focused it: the window's `selected` follows,
+				if gtk_widget_is_focus widget [make-at widget as red-object! (get-face-values gtk_widget_get_toplevel widget) + FACE_OBJ_SELECTED]	;-- before the actors (which may move the focus)
 			]
 			true [0]
 		]
