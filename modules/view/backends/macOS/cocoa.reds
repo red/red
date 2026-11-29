@@ -177,6 +177,7 @@ Red/System [
 #define RedCameraImageKey		4000FFF4h
 #define RedSecureFieldKey		4000FFF5h
 #define RedPairSizeKey			4000FFF6h
+#define RedPoolKey				4000FFF7h		;-- on NSApp: the pool of Red code between two do-events calls (0 while one runs)
 #define RedNoParentKey			4000FFF8h		;-- a view made with no parent view (a tab page): free-handles releases it
 #define RedZoomedKey			4000FFF9h		;-- zoom state last reported (AppKit sends no zoom notification)
 #define RedTimerKey				4000FFFAh

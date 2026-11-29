@@ -89,6 +89,7 @@ make-font: func [
 		manager [integer!]
 		method	[c-string!]
 		hFont	[handle!]
+		hndl	[red-handle!]
 		temp	[CGPoint!]
 		sys?	[logic!]
 ][
@@ -183,6 +184,7 @@ make-font: func [
 		CFRelease w-num
 		CFRelease t-num
 	]
+	objc_msgSend [as-integer hFont sel_getUid "retain"]		;-- the font's own reference, released by the GC with its handle
 
 	blk: get-font-state font
 	either null? blk [
@@ -193,6 +195,8 @@ make-font: func [
 		int/header: TYPE_HANDLE
 		int/value: as-integer hFont
 	]
+	hndl: as red-handle! block/rs-head blk
+	hndl/extID: externals/store as int-ptr! hFont tb-ext-type	;-- rich-text's type: its destructor releases
 
 	link-font-to-face face font
 	hFont

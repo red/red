@@ -699,6 +699,7 @@ make-event: func [
 		state  [integer!]
 		key	   [integer!]
 		char   [integer!]
+		outer  [integer!]
 ][
 	gui-evt/header: TYPE_EVENT
 	if evt = EVT_MENU [gui-evt/header: TYPE_EVENT or flag-menu-pick]	;-- flags: symbol ID of the menu
@@ -707,12 +708,15 @@ make-event: func [
 	gui-evt/flags: flags
 
 	state: EVT_DISPATCH
+	outer: objc_getAssociatedObject NSApp RedPoolKey		;-- the actor may run inside a call of Red code: a do-events
+	objc_setAssociatedObject NSApp RedPoolKey 0 OBJC_ASSOCIATION_ASSIGN	;-- it makes must not drain the pool that call uses
 	stack/mark-try-all words/_anon
 	catch CATCH_ALL_EXCEPTIONS [
 		#call [system/view/awake gui-evt]
 		stack/unwind
 	]
 	stack/adjust-post-try
+	objc_setAssociatedObject NSApp RedPoolKey outer OBJC_ASSOCIATION_ASSIGN
 	if system/thrown <> 0 [system/thrown: 0]
 
 	res: as red-word! stack/arguments
@@ -839,9 +843,13 @@ do-events: func [
 		pool	[integer!]
 		timeout [integer!]
 		event	[int-ptr!]
+		outer	[integer!]
 ][
 	msg?: no
 	timeout: 0
+	outer: objc_getAssociatedObject NSApp RedPoolKey		;-- 0: called from an actor (an event's pool is in use)
+	objc_setAssociatedObject NSApp RedPoolKey 0 OBJC_ASSOCIATION_ASSIGN
+	if outer <> 0 [objc_msgSend [outer sel_getUid "drain"]]	;-- what Red code autoreleased since the last call
 
     unless no-wait? [
 		loop 10 [ ;; FIXME Consume some leftover events. Find a better solution !!!
@@ -890,6 +898,7 @@ do-events: func [
 		no-wait?
 	]
 
+	if outer <> 0 [objc_setAssociatedObject NSApp RedPoolKey objc_msgSend [objc_msgSend [objc_getClass "NSAutoreleasePool" sel_getUid "alloc"] sel_getUid "init"] OBJC_ASSOCIATION_ASSIGN]
 	#if sub-system <> 'gui [
 		if zero? win-cnt [objc_msgSend [NSApp sel_getUid "deactivate"]]
 	]

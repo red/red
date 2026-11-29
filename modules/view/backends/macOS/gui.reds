@@ -430,6 +430,7 @@ init: func [
 	get-metrics
 	
 	collector/register as int-ptr! :on-gc-mark
+	objc_setAssociatedObject NSApp RedPoolKey objc_msgSend [objc_msgSend [objc_getClass "NSAutoreleasePool" sel_getUid "alloc"] sel_getUid "init"] OBJC_ASSOCIATION_ASSIGN	;-- drained by do-events
 ]
 
 set-logic-state: func [
