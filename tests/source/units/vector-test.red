@@ -824,5 +824,27 @@ Red [
 
 ===end-group===
 
+===start-group=== "vector char!"
+
+	--test-- "vector-char-1"								;-- 8-bit elements above 127 read as themselves
+		vcu-v: make vector! [char! 8 [#"a" #"^(E9)" #"^(FF)"]]
+		--assert #"^(E9)" = pick vcu-v 2
+		--assert [#"a" #"^(E9)" #"^(FF)"] = to block! vcu-v
+		vcu-b: copy []
+		foreach c vcu-v [append vcu-b to integer! c]
+		--assert [97 233 255] = vcu-b
+		--assert vcu-v = attempt [do mold vcu-v]
+		--assert (make vector! [char! 8 [#"a"]]) < make vector! [char! 8 [#"^(E9)"]]
+		--assert 116 = to integer! first (make vector! [char! 8 [#"^(E8)"]]) / 2
+
+	--test-- "vector-char-2"								;-- 16-bit elements above 32767
+		vcu-v: make vector! [char! 16 [#"a" #"^(8000)" #"^(FFFD)"]]
+		--assert #"^(8000)" = pick vcu-v 2
+		--assert [#"a" #"^(8000)" #"^(FFFD)"] = to block! vcu-v
+		--assert vcu-v = attempt [do mold vcu-v]
+		--assert (make vector! [char! 16 [#"a"]]) < make vector! [char! 16 [#"^(8000)"]]
+
+===end-group===
+
 ~~~end-file~~~
 

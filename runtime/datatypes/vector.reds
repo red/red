@@ -210,7 +210,7 @@ vector: context [
 			TYPE_INTEGER [
 				int: as red-integer! stack/push*
 				int/header: type
-				int/value: get-value-int as int-ptr! p unit
+				int/value: either type = TYPE_CHAR [string/get-char p unit][get-value-int as int-ptr! p unit]
 				as red-value! int				
 			]
 			TYPE_FLOAT
@@ -312,7 +312,7 @@ vector: context [
 				TYPE_INTEGER
 				TYPE_CHAR [
 					int: as red-integer! slot
-					int/value: get-value-int as int-ptr! p unit
+					int/value: either type = TYPE_CHAR [string/get-char p unit][get-value-int as int-ptr! p unit]
 				]
 				TYPE_FLOAT
 				TYPE_PERCENT [
@@ -362,7 +362,7 @@ vector: context [
 					string/concatenate-literal buffer {#"}
 					string/append-escaped-char
 							buffer
-							get-value-int as int-ptr! p unit
+							string/get-char p unit
 							ESC_CHAR
 							all?
 					string/append-char GET_BUFFER(buffer) as-integer #"^""
@@ -370,7 +370,7 @@ vector: context [
 				][
 					string/append-escaped-char
 							buffer
-							get-value-int as int-ptr! p unit
+							string/get-char p unit
 							ESC_CHAR
 							all?
 					part - 1
@@ -516,7 +516,7 @@ vector: context [
 				all [v2 = 1 any [op = OP_MUL op = OP_DIV]]		;-- vector */ 1
 			][
 				while [i < len][
-					v1: get-value-int as int-ptr! p unit
+					v1: either left/type = TYPE_CHAR [string/get-char p unit][get-value-int as int-ptr! p unit]
 					v1: int-math v1 v2 op
 					switch unit [
 						1 [p/value: as-byte v1]
@@ -606,8 +606,13 @@ vector: context [
 			]
 		][
 			while [i < len1][
-				v1: get-value-int as int-ptr! p1 unit1
-				v2: get-value-int as int-ptr! p2 unit2
+				either left/type = TYPE_CHAR [					;-- `right` has the same type
+					v1: string/get-char p1 unit1
+					v2: string/get-char p2 unit2
+				][
+					v1: get-value-int as int-ptr! p1 unit1
+					v2: get-value-int as int-ptr! p2 unit2
+				]
 				v1: int-math v1 v2 type
 				switch unit [
 					1 [p/value: as-byte v1]
@@ -1085,8 +1090,13 @@ vector: context [
 			TYPE_CHAR
 			TYPE_INTEGER [
 				until [
-					v1: get-value-int as int-ptr! p1 unit1
-					v2: get-value-int as int-ptr! p2 unit2
+					either type = TYPE_CHAR [
+						v1: string/get-char p1 unit1
+						v2: string/get-char p2 unit2
+					][
+						v1: get-value-int as int-ptr! p1 unit1
+						v2: get-value-int as int-ptr! p2 unit2
+					]
 					p1: p1 + unit1
 					p2: p2 + unit2
 					any [
