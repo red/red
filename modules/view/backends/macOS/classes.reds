@@ -198,8 +198,15 @@ make-super-class: func [
 		new-class	[integer!]
 		add-method	[add-method!]
 		protocol	[c-string!]
+		base-class	[int-ptr!]
+		info		[int-ptr!]
 ][
-	new-class: objc_allocateClassPair objc_getClass base new 0
+	base-class: as int-ptr! objc_getClass base
+	new-class: objc_allocateClassPair as-integer base-class new 0
+	if base-class <> null [								;-- objc_class/info, reset by objc_allocateClassPair: keep the
+		info: as int-ptr! new-class						;-- base class' flag, or its ARC ivars are never released
+		info/5: info/5 or (base-class/5 and CLS_HAS_CXX_STRUCTORS)
+	]
 	if flags and EXTRA_DATA_FLAG <> 0 [
 		class_addIvar new-class IVAR_RED_DATA 4 2 "i"
 		class_addIvar new-class IVAR_RED_DRAW_CTX 4 2 "i"

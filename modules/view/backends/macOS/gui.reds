@@ -1554,7 +1554,7 @@ make-text-list: func [
 	id: CFString("RedCol1")
 	column: objc_msgSend [objc_getClass "NSTableColumn" sel_getUid "alloc"]
 	column: objc_msgSend [column sel_getUid "initWithIdentifier:" id]
-	;CFRelease id
+	CFRelease id
 	objc_msgSend [column sel_getUid "setWidth:" rc/w]
 
 	obj: either border? [NSBezelBorder][NSNoBorder]

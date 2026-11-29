@@ -16,6 +16,8 @@ Red/System [
 #define OBJC_ASSOCIATION_RETAIN		0301h
 #define OBJC_ASSOCIATION_COPY		0303h
 
+#define CLS_HAS_CXX_STRUCTORS		2000h			;-- objc_class/info flag (32-bit runtime): run .cxx_destruct
+
 #define NSAnyEventMask				-1
 
 #define NSUtilityWindowMask         16
