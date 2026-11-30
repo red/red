@@ -1738,6 +1738,11 @@ update-combo-box: func [
 			objc_msgSend [hWnd sel_getUid "removeItemAtIndex:" index]
 			insert-list-item hWnd as red-string! value i list?
 		]
+		TYPE_FILE
+		TYPE_URL
+		TYPE_TAG
+		TYPE_EMAIL
+		TYPE_REF [exit]					;-- not an item: the widget holds only the strings
 		default [assert false]			;@@ raise a runtime error
 	]
 	objc_msgSend [hWnd sel_getUid "setNeedsDisplay:" yes]

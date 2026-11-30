@@ -371,13 +371,13 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 					]
 					either all [word = 'data find [text-list drop-list drop-down] owner/type][
 						unless forced? [						;-- SHOW's replay: its update refills the list from `data`
-							if string? target [
+							if any-string? target [
 								target: head target
 								if pos: find/same owner/data target [index: (index? pos) - 1]	;-- none once it left `data`
 								part: 1
 							]
 							if any [
-								all [string? target pos]
+								all [any-string? target pos]
 								all [
 									block? target
 									same? (head owner/data) (head target)
@@ -399,7 +399,7 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 							
 							repeat i part [						;-- the strings coming into the rows follow the face
 								set/any 's pick target index + i		;-- a cell can hold an unset
-								if string? :s [
+								if any-string? :s [
 									unless reorder? [modify s 'owned none]	;-- a new value: taken from a previous owner, as the Windows backend does
 									modify s 'owned own
 								]
