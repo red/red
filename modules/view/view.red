@@ -32,7 +32,7 @@ send-event: function [
 	return:	[logic!]						;-- TRUE if injected, FALSE if the target has no live handle or the type isn't OS-injectable
 ][
 	if block? evt [evt: make event! evt]
-	unless find [minimize maximize restore] evt/type [	;-- window state events keep their own rules
+	unless find [minimize maximize restore fullscreen] evt/type [	;-- window state commands keep their own rules
 		if evt/type = 'click [							;-- a click: the press, then its release right after
 			evt/type: 'down
 			sent?: send-event/:no-wait evt
@@ -772,9 +772,6 @@ system/view: context [
 		resize			on-resize
 		moving			on-moving
 		resizing		on-resizing
-		minimize		on-minimize
-		maximize		on-maximize
-		restore			on-restore
 		zoom			on-zoom
 		pan				on-pan
 		rotate			on-rotate

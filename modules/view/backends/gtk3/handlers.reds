@@ -816,6 +816,7 @@ window-configure-event: func [
 			return EVT_DISPATCH
 		]
 		if all [old-x = move/x old-y = move/y][return EVT_DISPATCH]
+		if all [fullscreen? widget pending-facet? values FACE_OBJ_OFFSET][return EVT_DISPATCH]	;-- the script's offset waits: kept
 		either TYPE_OF(offset) = TYPE_POINT2D [
 			pos: as red-point2D! offset
 			pos/x: fx
@@ -829,23 +830,37 @@ window-configure-event: func [
 	EVT_DISPATCH
 ]
 
-window-state-event: func [								;-- minimized or maximized changed, not while the
-	[cdecl]												;-- window maps, hides or is in full screen mode;
-	evbox		[handle!]								;-- Wayland never reports a window minimized
+window-state-event: func [								;-- minimized, maximized or in full screen mode: a resize
+	[cdecl]												;-- event tells the new state, not while the window maps
+	evbox		[handle!]								;-- or hides; Wayland never reports a window minimized
 	event		[GdkEventWindowState!]
 	widget		[handle!]
 	return:		[integer!]
-	/local
-		type	[integer!]
 ][
+	if all [GDK_WINDOW_STATE_FULLSCREEN and event/changed and event/state <> 0 null <> GET-FULLSCREEN(widget)][
+		SET-FULLSCREEN(widget (as handle! 2))				;-- asked, and seen in the mode since
+	]
+	if all [												;-- left from the system's side: it was in the mode as asked,
+		GDK_WINDOW_STATE_FULLSCREEN and event/changed and (not event/state) <> 0	;-- with no request since
+		(as handle! 2) = GET-FULLSCREEN(widget)
+		(event/changed and GDK_WINDOW_STATE_FOCUSED) or (event/state and GDK_WINDOW_STATE_WITHDRAWN) = 0	;-- not the report of
+	][														;-- a hidden window (openbox), nor labwc's after a map (focus changes too)
+		SET-FULLSCREEN(widget null)
+		gtk_window_unfullscreen widget						;-- else GTK asks the mode again the next time the window is shown
+	]
+	if all [												;-- back from full screen mode: fixed size again
+		event/state and GDK_WINDOW_STATE_WITHDRAWN = 0
+		not fullscreen? widget
+	][fix-size-again widget]
+	if GDK_WINDOW_STATE_FULLSCREEN and event/changed and (not event/state) <> 0 [
+		update-geometry get-face-obj widget					;-- back: an offset or size that waited is applied
+	]
 	if all [
-		event/changed and (GDK_WINDOW_STATE_ICONIFIED or GDK_WINDOW_STATE_MAXIMIZED) <> 0
-		(event/changed or event/state) and (GDK_WINDOW_STATE_WITHDRAWN or GDK_WINDOW_STATE_FULLSCREEN) = 0
+		event/changed and (GDK_WINDOW_STATE_ICONIFIED or GDK_WINDOW_STATE_MAXIMIZED or GDK_WINDOW_STATE_FULLSCREEN) <> 0
+		event/state and GDK_WINDOW_STATE_WITHDRAWN = 0		;-- shown (or mapped in that state)
 	][
-		type: EVT_RESTORE
-		if event/state and GDK_WINDOW_STATE_MAXIMIZED <> 0 [type: EVT_MAXIMIZE]
-		if event/state and GDK_WINDOW_STATE_ICONIFIED <> 0 [type: EVT_MINIMIZE]
-		make-event widget 0 type
+		SET-STATE-CHANGED(widget widget)				;-- the size the window manager gives next comes as a resize
+		make-event widget 0 EVT_SIZE					;-- with the state it is in now (make-event)
 	]
 	EVT_DISPATCH
 ]
@@ -885,6 +900,10 @@ window-size-allocate: func [
 	]
 	h: h + extra
 
+	if all [fullscreen? widget pending-facet? get-face-values widget FACE_OBJ_SIZE][	;-- the script's size waits: kept
+		window-ready?: yes
+		exit
+	]
 	if any [
 		sz/x <> w
 		sz/y <> h
@@ -899,7 +918,8 @@ window-size-allocate: func [
 		if null? GET-PAIR-SIZE(widget) [
 			as-point2D sz
 		]
-		either null? GET-RESIZING(widget) [
+		either any [null? GET-RESIZING(widget) null <> GET-STATE-CHANGED(widget)][
+			SET-STATE-CHANGED(widget null)
 			make-event widget 0 EVT_SIZE
 		][
 			make-event widget 0 EVT_SIZING

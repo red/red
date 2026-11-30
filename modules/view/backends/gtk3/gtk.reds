@@ -1586,6 +1586,10 @@ GPtrArray!: alias struct! [
 			window		[handle!]
 			mode		[logic!]
 		]
+		gtk_window_get_resizable: "gtk_window_get_resizable" [
+			window		[handle!]
+			return:		[logic!]
+		]
 		gtk_window_resize: "gtk_window_resize" [
 			window		[handle!]
 			w			[integer!]
@@ -1639,6 +1643,12 @@ GPtrArray!: alias struct! [
 			window		[handle!]
 		]
 		gtk_window_unmaximize: "gtk_window_unmaximize" [
+			window		[handle!]
+		]
+		gtk_window_fullscreen: "gtk_window_fullscreen" [
+			window		[handle!]
+		]
+		gtk_window_unfullscreen: "gtk_window_unfullscreen" [
 			window		[handle!]
 		]
 		gtk_window_close: "gtk_window_close" [
@@ -1948,6 +1958,9 @@ GPtrArray!: alias struct! [
 		gtk_container_add: "gtk_container_add" [
 			container	[handle!]
 			widget		[handle!]
+		]
+		gtk_container_check_resize: "gtk_container_check_resize" [
+			container	[handle!]
 		]
 		gtk_container_get_children: "gtk_container_get_children" [
 			container	[handle!]
@@ -3992,6 +4005,12 @@ scroll-y-id:		g_quark_from_string "scroll-y-id"
 #define GET-FIRST-RADIO(s)		[g_object_get_qdata s first-radio-id]
 #define SET-RESEND-EVENT(s d)	[g_object_set_qdata s resend-event-id d]
 #define GET-RESEND-EVENT(s)		[g_object_get_qdata s resend-event-id]
+#define SET-FULLSCREEN(s d)		[g_object_set_qdata s g_quark_from_string "red-fullscreen" d]	;-- not null: full screen mode asked (the window
+#define GET-FULLSCREEN(s)		[g_object_get_qdata s g_quark_from_string "red-fullscreen"]		;-- itself), 2: and seen in it since
+#define SET-FIXED-SIZE(s d)		[g_object_set_qdata s g_quark_from_string "red-fixed-size" d]	;-- not null: made resizable for full
+#define GET-FIXED-SIZE(s)		[g_object_get_qdata s g_quark_from_string "red-fixed-size"]		;-- screen mode only
+#define SET-STATE-CHANGED(s d)	[g_object_set_qdata s g_quark_from_string "red-state-changed" d]	;-- not null: the next size change
+#define GET-STATE-CHANGED(s)	[g_object_get_qdata s g_quark_from_string "red-state-changed"]		;-- gets a resize event
 #define SET-HMENU(s d)			[g_object_set_qdata s hmenu-id d]
 #define GET-HMENU(s)			[g_object_get_qdata s hmenu-id]
 #define SET-CONTAINER-W(s d)	[g_object_set_qdata s container-w as int-ptr! d]

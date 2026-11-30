@@ -97,7 +97,11 @@ add-window-handler: func [class [integer!]][
 	class_addMethod class sel_getUid "windowWillReturnFieldEditor:toObject:" as-integer :return-field-editor "@@:@@"
 	class_addMethod class sel_getUid "windowDidEndLiveResize:" as-integer :win-live-resize "v12@0:4@8"
 	class_addMethod class sel_getUid "windowWillEnterFullScreen:" as-integer :win-will-enter-fullscreen "v12@0:4@8"
+	class_addMethod class sel_getUid "windowWillExitFullScreen:" as-integer :win-will-enter-fullscreen "v12@0:4@8"	;-- a switch starts too
+	class_addMethod class sel_getUid "windowDidEnterFullScreen:" as-integer :win-did-enter-fullscreen "v12@0:4@8"
+	class_addMethod class sel_getUid "windowDidFailToExitFullScreen:" as-integer :win-did-enter-fullscreen "v12@0:4@8"	;-- over as well
 	class_addMethod class sel_getUid "windowDidExitFullScreen:" as-integer :win-exit-fullscreen "v12@0:4@8"
+	class_addMethod class sel_getUid "windowDidFailToEnterFullScreen:" as-integer :win-exit-fullscreen "v12@0:4@8"	;-- not in the mode either
 	class_addMethod class sel_getUid "windowDidMiniaturize:" as-integer :win-did-miniaturize "v12@0:4@8"
 	class_addMethod class sel_getUid "windowDidDeminiaturize:" as-integer :win-did-deminiaturize "v12@0:4@8"
 	;class_addMethod class sel_getUid "windowWillResize:toSize:" as-integer :win-will-resize "{_NSSize=ff}20@0:4@8{_NSSize=ff}12"
@@ -176,6 +180,7 @@ add-app-delegate: func [class [integer!]][
 	;class_addMethod class sel_getUid "dealloc" as-integer :dealloc-app "v@:"
 	class_addMethod class sel_getUid "applicationShouldTerminate:" as-integer :should-terminate "i12@0:4@8"
 	class_addMethod class sel_getUid "applicationShouldTerminateAfterLastWindowClosed:" as-integer :destroy-app "B12@0:4@8"
+	class_addMethod class sel_getUid "applicationDidUnhide:" as-integer :app-did-unhide "v12@0:4@8"
 ]
 
 add-panel-delegate: func [class [integer!]][

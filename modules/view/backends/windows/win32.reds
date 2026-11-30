@@ -84,6 +84,7 @@ Red/System [
 
 #define SW_HIDE				0
 #define SW_SHOWNORMAL		1
+#define SW_SHOWMAXIMIZED	3
 #define SW_SHOW				5
 #define SW_SHOWNA			8
 #define SW_SHOWDEFAULT		10
@@ -316,6 +317,7 @@ Red/System [
 #define WM_SYSCOMMAND		0112h
 #define SC_MINIMIZE			F020h
 #define SC_MAXIMIZE			F030h
+#define SC_RESTORE			F120h
 #define WM_TIMER			0113h
 #define WM_HSCROLL			0114h
 #define WM_VSCROLL			0115h
@@ -464,6 +466,7 @@ Red/System [
 #define SWP_NOREDRAW		0008h
 #define SWP_NOZORDER		0004h
 #define SWP_NOACTIVATE		0010h
+#define SWP_FRAMECHANGED	0020h
 #define SWP_SHOWWINDOW		0040h
 #define SWP_HIDEWINDOW		0080h
 #define SWP_STATECHANGED	8000h						;-- undocumented: minimized, maximized or restored

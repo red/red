@@ -1089,11 +1089,8 @@ change-size: func [
 	CHECK_FACE_SIZE(size sx sy)
 	either type = window [
 		suspend-window-size-events widget
-		either gtk_widget_get_mapped widget [
-			gtk_window_resize widget sx sy
-		][
-			gtk_window_set_default_size widget sx sy
-		]
+		gtk_window_set_default_size widget sx sy			;-- a fixed size window comes back to it from full screen mode
+		if gtk_widget_get_mapped widget [gtk_window_resize widget sx sy]
 		gtk_widget_queue_draw widget
 	][
 		values: get-face-values widget
@@ -2893,6 +2890,54 @@ OS-make-view: func [
 	as-integer widget
 ]
 
+fullscreen?: func [										;-- the window is asked to be in full screen mode, or not back from it yet
+	widget	[handle!]
+	return: [logic!]
+	/local
+		win [handle!]
+][
+	win: gtk_widget_get_window widget
+	any [
+		null <> GET-FULLSCREEN(widget)
+		all [win <> null (gdk_window_get_state win) and GDK_WINDOW_STATE_FULLSCREEN <> 0]
+	]
+]
+
+fix-size-again: func [									;-- a window made resizable for full screen mode only is fixed again
+	widget	[handle!]
+][
+	unless null? GET-FIXED-SIZE(widget) [
+		SET-FIXED-SIZE(widget null)
+		gtk_window_resize widget 1 1					;-- once fixed, it takes its default size
+		gtk_window_set_resizable widget no
+	]
+]
+
+set-fullscreen: func [									;-- full screen mode on or off
+	widget	[handle!]
+	on?		[logic!]
+][
+	either on? [
+		if fullscreen? widget [exit]					;-- asked already, or in the mode
+		SET-FULLSCREEN(widget widget)
+		unless gtk_window_get_resizable widget [SET-FIXED-SIZE(widget widget)]	;-- fixed again once back
+		gtk_window_set_resizable widget yes				;-- a fixed size window would not cover the screen
+		g_object_ref widget								;-- an actor run by the next call can close the window
+		gtk_container_check_resize widget				;-- that, and a size just set (the one to come back to), are sent first
+		if all [
+			null <> g_object_get_qdata widget red-face-id	;-- not closed by that actor
+			widget = GET-FULLSCREEN(widget)				;-- nor left
+		][
+			gtk_window_fullscreen widget
+		]
+		g_object_unref widget
+	][
+		SET-FULLSCREEN(widget null)
+		gtk_window_unfullscreen widget					;-- window-state-event fixes its size again,
+		if all [gtk_widget_get_mapped widget not fullscreen? widget][fix-size-again widget]	;-- or now, shown and not in the mode: no report comes
+	]
+]
+
 OS-update-view: func [
 	face		[red-object!]
 	/local
@@ -2937,6 +2982,13 @@ OS-update-view: func [
 	int: int + 1
 	flags: int/value
 	int/value: 0										;-- clear flags first, so a re-entrant update-view (eg. triggered by on-unfocus inside change-pane) doesn't re-process the same flags
+	if all [type = window fullscreen? widget][			;-- a new offset waits for the window back, a new size too:
+		int/value: flags and FACET_FLAG_OFFSET			;-- but a fixed size window takes it as its default size
+		if null? GET-FIXED-SIZE(widget) [
+			int/value: flags and (FACET_FLAG_OFFSET or FACET_FLAG_SIZE)
+		]
+		flags: flags xor int/value
+	]
 
 	if flags and FACET_FLAG_OFFSET <> 0 [
 		change-offset widget values as red-pair! values + FACE_OBJ_OFFSET type

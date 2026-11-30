@@ -855,7 +855,12 @@ OS-send-event: func [
 				if any [bits and FACET_FLAGS_RESIZE = 0 bits and FACET_FLAGS_NO_MAX <> 0][return false]
 				gtk_window_maximize widget
 			]
+			EVT_FULLSCREEN [set-fullscreen widget yes]
 			default [									;-- EVT_RESTORE: normal size, in front, focused
+				if any [null <> GET-FULLSCREEN(widget) wstate and GDK_WINDOW_STATE_FULLSCREEN <> 0][
+					set-fullscreen widget no			;-- out of full screen mode, and not back
+					gtk_window_unmaximize widget		;-- maximized (openbox)
+				]
 				either wayland-display? [
 					if wstate and (GDK_WINDOW_STATE_FOCUSED or GDK_WINDOW_STATE_FULLSCREEN) = 0 [
 						gtk_widget_hide widget			;-- Wayland has no request to bring a window
@@ -864,7 +869,7 @@ OS-send-event: func [
 				][
 					gtk_window_present widget			;-- also brings back a minimized window
 				]
-				if wstate and (GDK_WINDOW_STATE_MAXIMIZED or GDK_WINDOW_STATE_FULLSCREEN) = GDK_WINDOW_STATE_MAXIMIZED [
+				if wstate and GDK_WINDOW_STATE_MAXIMIZED <> 0 [
 					gtk_window_unmaximize widget		;-- after the new mapping
 				]
 				set-selected-focus widget
@@ -971,6 +976,7 @@ get-event-flags: func [
 	if evt/flags and EVT_FLAG_CTRL_DOWN	 <> 0 [block/rs-append blk as red-value! _control]
 	if evt/flags and EVT_FLAG_SHIFT_DOWN <> 0 [block/rs-append blk as red-value! _shift]
 	if evt/flags and EVT_FLAG_MENU_DOWN  <> 0 [block/rs-append blk as red-value! _alt]
+	append-window-state evt blk
 	as red-value! blk
 ]
 
@@ -998,11 +1004,21 @@ make-event: func [
 		key	   [integer!]
 		char   [integer!]
 		type   [integer!]
+		win	   [handle!]
 ][
 	gui-evt/header: TYPE_EVENT
 	gui-evt/type:  evt
 	gui-evt/msg:   as byte-ptr! msg
 	gui-evt/flags: flags
+	if evt = EVT_SIZE [									;-- only windows get it: the state they are in
+		win: gtk_widget_get_window msg
+		unless null? win [
+			state: gdk_window_get_state win
+			if state and GDK_WINDOW_STATE_MAXIMIZED <> 0 [gui-evt/flags: EVT_FLAG_MAXIMIZED]
+			if state and GDK_WINDOW_STATE_FULLSCREEN <> 0 [gui-evt/flags: EVT_FLAG_FULLSCREEN]
+			if state and GDK_WINDOW_STATE_ICONIFIED <> 0 [gui-evt/flags: EVT_FLAG_MINIMIZED]
+		]
+	]
 
 	;; DEBUG: print ["make-event:  down? " flags and EVT_FLAG_DOWN <> 0 lf]
 

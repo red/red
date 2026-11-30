@@ -31,6 +31,8 @@ Red/System [
 #define NSIconWindowMask            64
 #define NSMiniWindowMask            128
 
+#define NSWindowCollectionBehaviorFullScreenPrimary	128
+
 #define NSAlphaShiftKeyMask			65536
 #define NSShiftKeyMask				131072
 #define NSControlKeyMask			262144
@@ -170,6 +172,9 @@ Red/System [
 #define IVAR_RED_DRAW_CTX	"red-draw-ctx"	;-- pointer! 4 bytes, for storing draw-ctx!
 #define NSString(cStr) [objc_msgSend [objc_getClass "NSString" sel_getUid "stringWithUTF8String:" cStr]] 
 
+#define RedFullscreenKey		4000FFEBh		;-- full screen mode asked, not done yet: 1 enter, 2 leave; 3: leaving, normal size once out
+#define RedResizedKey			4000FFECh		;-- the window was made resizable for full screen mode only
+#define RedSwitchKey			4000FFEDh		;-- a switch to or from full screen mode is running
 #define RedSelectedKey			4000FFEEh		;-- set once a field's `selected` holds its editor's range
 #define RedUpdatingKey			4000FFEFh		;-- on a face's view or window: its text or selected facet set by Red is being applied
 #define RedNSEventKey			4000FFF0h

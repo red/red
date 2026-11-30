@@ -583,7 +583,18 @@ OS-send-event: func [
 				if any [bits and FACET_FLAGS_RESIZE = 0 bits and FACET_FLAGS_NO_MAX <> 0][return false]
 				unless win-zoomed? view [objc_msgSend [view sel_getUid "zoom:" view]]
 			]
+			EVT_FULLSCREEN [
+				objc_setAssociatedObject view RedFullscreenKey 1 OBJC_ASSOCIATION_ASSIGN	;-- now, or once AppKit allows it
+				set-fullscreen view
+			]
 			default [									;-- EVT_RESTORE: normal size, in front, focused
+				if any [
+					0 <> objc_getAssociatedObject view RedFullscreenKey	;-- a switch asked, not done yet
+					2 = objc_getAssociatedObject view RedZoomedKey		;-- in full screen mode, or switching
+				][
+					objc_setAssociatedObject view RedFullscreenKey 2 OBJC_ASSOCIATION_ASSIGN	;-- out of it, normal size
+					set-fullscreen view
+				]
 				objc_msgSend [view sel_getUid "deminiaturize:" view]
 				if win-zoomed? view [objc_msgSend [view sel_getUid "zoom:" view]]
 				objc_msgSend [NSApp sel_getUid "activateIgnoringOtherApps:" 1]
@@ -676,6 +687,7 @@ get-event-flags: func [
 	if evt/flags and EVT_FLAG_SHIFT_DOWN <> 0 [block/rs-append blk as red-value! _shift]
 	if evt/flags and EVT_FLAG_MENU_DOWN <> 0 [block/rs-append blk as red-value! _alt]
 	if evt/flags and EVT_FLAG_CMD_DOWN <> 0 [block/rs-append blk as red-value! _command]
+	append-window-state evt blk
 	as red-value! blk
 ]
 
@@ -706,6 +718,11 @@ make-event: func [
 	gui-evt/type:  evt
 	gui-evt/msg:   as byte-ptr! obj
 	gui-evt/flags: flags
+	if evt = EVT_SIZE [									;-- only windows get it: the state they are in
+		if win-zoomed? obj [gui-evt/flags: EVT_FLAG_MAXIMIZED]
+		if (objc_msgSend [obj sel_getUid "styleMask"]) and NSFullScreenWindowMask <> 0 [gui-evt/flags: EVT_FLAG_FULLSCREEN]
+		if 0 <> (FFh and objc_msgSend [obj sel_getUid "isMiniaturized"]) [gui-evt/flags: EVT_FLAG_MINIMIZED]
+	]
 
 	state: EVT_DISPATCH
 	outer: objc_getAssociatedObject NSApp RedPoolKey		;-- the actor may run inside a call of Red code: a do-events

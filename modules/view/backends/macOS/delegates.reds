@@ -1112,10 +1112,13 @@ win-did-resize: func [
 		pt	[red-point2D!]
 		v	[integer!]
 		rc	[NSRect! value]
-		type [integer!]
 		z	[logic!]
 ][
 	make-event self 0 EVT_SIZING
+	if all [											;-- in full screen mode, a size the script set waits: kept
+		2 = objc_getAssociatedObject self RedZoomedKey
+		pending-facet? get-face-values self FACE_OBJ_SIZE
+	][exit]
 	v: objc_msgSend [self sel_getUid "contentView"]
 	rc: objc_msgSend_rect [v sel_getUid "frame"]
 	sz: (as red-pair! get-face-values self) + FACE_OBJ_SIZE		;-- update face/size
@@ -1136,9 +1139,7 @@ win-did-resize: func [
 		z: win-zoomed? self
 		if z <> (0 <> objc_getAssociatedObject self RedZoomedKey) [	;-- zoomed or back: no AppKit notification
 			objc_setAssociatedObject self RedZoomedKey as-integer z OBJC_ASSOCIATION_ASSIGN
-			type: EVT_RESTORE
-			if z [type: EVT_MAXIMIZE]
-			make-event self 0 type
+			make-event self 0 EVT_SIZE					;-- with the new state (make-event)
 		]
 	]
 ]
@@ -1150,6 +1151,24 @@ win-will-enter-fullscreen: func [						;-- no zoom report until back from full s
 	notif	[integer!]
 ][
 	objc_setAssociatedObject self RedZoomedKey 2 OBJC_ASSOCIATION_ASSIGN
+	objc_setAssociatedObject self RedSwitchKey 1 OBJC_ASSOCIATION_ASSIGN
+]
+
+win-did-enter-fullscreen: func [						;-- the switch is over: a resize event tells the new state, then a switch
+	[cdecl]												;-- asked meanwhile is done. AppKit can refuse a switch asked from its
+	self	[integer!]									;-- notifications, so this is called again from the queue for that;
+	cmd		[integer!]									;-- queued with the window itself as argument, no switch ended
+	notif	[integer!]									;-- (deminiaturized, unhidden)
+][
+	case [
+		notif = self [set-fullscreen self]
+		notif <> 0 [objc_msgSend [self sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" cmd 0 no]]
+		true [
+			objc_setAssociatedObject self RedSwitchKey 0 OBJC_ASSOCIATION_ASSIGN
+			make-event self 0 EVT_SIZE
+			set-fullscreen self
+		]
+	]
 ]
 
 win-exit-fullscreen: func [								;-- zoom reports again, from the state found
@@ -1160,8 +1179,18 @@ win-exit-fullscreen: func [								;-- zoom reports again, from the state found
 	/local
 		z	[logic!]
 ][
+	if 0 <> objc_getAssociatedObject self RedResizedKey [	;-- made resizable for the mode only: fixed size again
+		objc_setAssociatedObject self RedResizedKey 0 OBJC_ASSOCIATION_ASSIGN
+		objc_msgSend [self sel_getUid "setStyleMask:" (not NSResizableWindowMask) and objc_msgSend [self sel_getUid "styleMask"]]
+	]
+	if 3 = objc_getAssociatedObject self RedFullscreenKey [	;-- left by `restore`: normal size
+		objc_setAssociatedObject self RedFullscreenKey 0 OBJC_ASSOCIATION_ASSIGN
+		if win-zoomed? self [objc_msgSend [self sel_getUid "zoom:" self]]
+	]
 	z: win-zoomed? self
 	objc_setAssociatedObject self RedZoomedKey as-integer z OBJC_ASSOCIATION_ASSIGN
+	update-geometry get-face-obj self					;-- an offset or size that waited for the window back
+	win-did-enter-fullscreen self sel_getUid "windowDidEnterFullScreen:" notif	;-- the switch is over: as above, from the queue
 ]
 
 win-zoomed?: func [										;-- zoomed (maximized), not in full screen mode
@@ -1184,7 +1213,7 @@ win-did-miniaturize: func [
 	cmd		[integer!]
 	notif	[integer!]
 ][
-	make-event self 0 EVT_MINIMIZE
+	make-event self 0 EVT_SIZE							;-- with the new state (make-event)
 ]
 
 win-did-deminiaturize: func [
@@ -1193,14 +1222,35 @@ win-did-deminiaturize: func [
 	cmd		[integer!]
 	notif	[integer!]
 	/local
-		type [integer!]
 		z	[logic!]
 ][
 	z: win-zoomed? self
 	objc_setAssociatedObject self RedZoomedKey as-integer z OBJC_ASSOCIATION_ASSIGN	;-- not tracked while minimized
-	type: EVT_RESTORE
-	if z [type: EVT_MAXIMIZE]
-	make-event self 0 type
+	make-event self 0 EVT_SIZE							;-- with the new state (make-event)
+	objc_msgSend [self sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" sel_getUid "windowDidEnterFullScreen:" self no]	;-- a full screen switch asked while minimized
+]
+
+app-did-unhide: func [									;-- a full screen switch asked while the app was hidden
+	[cdecl]
+	self	[integer!]
+	cmd		[integer!]
+	notif	[integer!]
+	/local
+		wins [integer!]
+		w	 [integer!]
+		sel	 [integer!]
+		i	 [integer!]
+][
+	wins: objc_msgSend [NSApp sel_getUid "windows"]
+	sel: sel_getUid "windowDidEnterFullScreen:"
+	i: objc_msgSend [wins sel_getUid "count"]
+	while [i > 0][
+		i: i - 1
+		w: objc_msgSend [wins sel_getUid "objectAtIndex:" i]
+		if 0 <> (FFh and objc_msgSend [w sel_getUid "respondsToSelector:" sel]) [	;-- a Red window
+			objc_msgSend [w sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" sel w no]
+		]
+	]
 ]
 
 win-live-resize: func [
@@ -1221,6 +1271,13 @@ win-did-move: func [
 		rc	[NSRect!]
 		sz	[red-pair!]
 ][
+	if all [											;-- in full screen mode, an offset the script set waits: kept
+		2 = objc_getAssociatedObject self RedZoomedKey
+		pending-facet? get-face-values self FACE_OBJ_OFFSET
+	][
+		make-event self 0 EVT_MOVE
+		exit
+	]
 	rc: as NSRect! (as int-ptr! self) + 2
 	sz: (as red-pair! get-face-values self) + FACE_OBJ_OFFSET	;-- update face/offset
 	sz/x: as-integer rc/x

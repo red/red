@@ -851,6 +851,7 @@ change-visible: func [
 		type = window [
 			either show? [
 				objc_msgSend [hWnd sel_getUid "makeKeyAndOrderFront:" hWnd]
+				set-fullscreen hWnd
 			][
 				objc_msgSend [hWnd sel_getUid "orderOut:" hWnd]
 			]
@@ -1354,6 +1355,38 @@ init-calendar: func [
 	]
 	
 	unless TYPE_OF(data) = TYPE_DATE [sync-calendar calendar]
+]
+
+set-fullscreen: func [									;-- the full screen switch asked (RedFullscreenKey 1: enter, 2: leave),
+	window	[integer!]									;-- once AppKit allows it
+	/local
+		mask [integer!]
+		ask	 [integer!]
+][
+	ask: objc_getAssociatedObject window RedFullscreenKey
+	if any [
+		all [ask <> 1 ask <> 2]							;-- none asked
+		0 = (FFh and objc_msgSend [window sel_getUid "isVisible"])	;-- it would show a hidden window: done once shown
+		0 <> objc_getAssociatedObject window RedSwitchKey	;-- AppKit refuses a switch while one runs: done at its end
+	][exit]
+	objc_setAssociatedObject window RedFullscreenKey 0 OBJC_ASSOCIATION_ASSIGN
+	mask: objc_msgSend [window sel_getUid "styleMask"]
+	either ask = 1 [
+		objc_msgSend [window sel_getUid "setCollectionBehavior:" NSWindowCollectionBehaviorFullScreenPrimary]	;-- allows the mode
+		if mask and NSResizableWindowMask = 0 [			;-- else a fixed size window keeps its size: resizable for the mode only
+			objc_setAssociatedObject window RedResizedKey window OBJC_ASSOCIATION_ASSIGN
+			objc_msgSend [window sel_getUid "setStyleMask:" mask or NSResizableWindowMask]
+		]
+		if mask and NSFullScreenWindowMask = 0 [objc_msgSend [window sel_getUid "toggleFullScreen:" 0]]
+	][
+		either mask and NSFullScreenWindowMask <> 0 [
+			objc_setAssociatedObject window RedFullscreenKey 3 OBJC_ASSOCIATION_ASSIGN	;-- normal size once out (win-exit-fullscreen)
+			objc_msgSend [window sel_getUid "toggleFullScreen:" 0]
+		][
+			if win-zoomed? window [objc_msgSend [window sel_getUid "zoom:" window]]	;-- normal size
+		]
+		objc_msgSend [window sel_getUid "setCollectionBehavior:" 0]	;-- after the toggle: before it, a window without title stays
+	]
 ]
 
 init-window: func [
@@ -2289,6 +2322,7 @@ OS-update-view: func [
 		flags	[integer!]
 		type	[integer!]
 		nsstr	[integer!]
+		keep	[integer!]
 ][
 	ctx: GET_CTX(face)
 	s: as series! ctx/values/value
@@ -2308,6 +2342,11 @@ OS-update-view: func [
 	hWnd: int/value
 	int: int + 1
 	flags: int/value
+	keep: 0
+	if all [type = window 2 = objc_getAssociatedObject hWnd RedZoomedKey][	;-- in full screen mode or switching:
+		keep: flags and (FACET_FLAG_OFFSET or FACET_FLAG_SIZE)				;-- a new offset or size waits for
+		flags: flags xor keep												;-- the window back
+	]
 
 	if flags and FACET_FLAG_OFFSET <> 0 [
 		change-offset hWnd as red-pair! values + FACE_OBJ_OFFSET type
@@ -2394,7 +2433,7 @@ OS-update-view: func [
 		parse-common-opts hWnd as red-block! values + FACE_OBJ_OPTIONS type
 	]
 
-	int/value: 0										;-- reset flags
+	int/value: keep										;-- reset flags
 ]
 
 unlink-sub-obj: func [
@@ -2643,6 +2682,15 @@ OS-draw-face: func [
 	if system/thrown = RED_THROWN_ERROR [system/thrown: 0]
 ]
 
+screen-id: func [										;-- the display's ID: AppKit makes new NSScreen objects
+	screen	[integer!]									;-- at each switch to or from full screen mode
+	return: [integer!]
+][
+	screen: objc_msgSend [screen sel_getUid "deviceDescription"]
+	screen: objc_msgSend [screen sel_getUid "objectForKey:" NSString("NSScreenNumber")]
+	objc_msgSend [screen sel_getUid "unsignedIntValue"]
+]
+
 OS-fetch-all-screens: func [
 	return: [red-block!]
 	/local
@@ -2689,7 +2737,7 @@ OS-fetch-all-screens: func [
 		pair/make-at   alloc-tail s px py
 		pair/make-at   alloc-tail s pw ph
 		float/make-at  alloc-tail s sc
-		handle/make-at alloc-tail s screen handle/CLASS_MONITOR
+		handle/make-at alloc-tail s screen-id screen handle/CLASS_MONITOR
 		i: i + 1
 	]
 	blk
@@ -2700,7 +2748,7 @@ OS-get-current-screen: func [
 	/local
 		screen	[integer!]
 ][
-	screen: objc_msgSend [objc_getClass "NSScreen" sel_getUid "mainScreen"]
+	screen: screen-id objc_msgSend [objc_getClass "NSScreen" sel_getUid "mainScreen"]
 	handle/make-at stack/arguments screen handle/CLASS_MONITOR
 ]
 

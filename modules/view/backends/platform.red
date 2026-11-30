@@ -175,12 +175,16 @@ system/view/platform: context [
 				EVT_TIME
 				EVT_DRAWING
 				EVT_SCROLL
-				EVT_MINIMIZE							;-- window state events
-				EVT_MAXIMIZE
+				EVT_MINIMIZE							;-- window state commands (send-event), the
+				EVT_MAXIMIZE							;-- new state is reported by a resize event
 				EVT_RESTORE
+				EVT_FULLSCREEN
 			]
 			
 			#enum event-flag! [
+				EVT_FLAG_MINIMIZED:		00010000h		;-- a window's resize event: the state it is in
+				EVT_FLAG_MAXIMIZED:		00020000h
+				EVT_FLAG_FULLSCREEN:	00040000h
 				EVT_FLAG_AX2_DOWN:		00200000h
 				EVT_FLAG_AUX_DOWN:		00400000h
 				EVT_FLAG_ALT_DOWN:		00800000h
@@ -369,6 +373,9 @@ system/view/platform: context [
 			_minimize:		word/load "minimize"
 			_maximize:		word/load "maximize"
 			_restore:		word/load "restore"
+			_fullscreen:	word/load "fullscreen"
+			_minimized:		word/load "minimized"
+			_maximized:		word/load "maximized"
 			_ratio:			word/load "ratio"
 
 			_vertical:		word/load "vertical"
@@ -459,6 +466,18 @@ system/view/platform: context [
 					EVT_MINIMIZE	 [_minimize]
 					EVT_MAXIMIZE	 [_maximize]
 					EVT_RESTORE		 [_restore]
+					EVT_FULLSCREEN	 [_fullscreen]
+				]
+			]
+			
+			append-window-state: func [						;-- a window's resize event: the word of the state it is in
+				evt		[red-event!]
+				blk		[red-block!]
+			][
+				if evt/type = EVT_SIZE [
+					if evt/flags and EVT_FLAG_MINIMIZED	 <> 0 [block/rs-append blk as red-value! _minimized]
+					if evt/flags and EVT_FLAG_MAXIMIZED	 <> 0 [block/rs-append blk as red-value! _maximized]
+					if evt/flags and EVT_FLAG_FULLSCREEN <> 0 [block/rs-append blk as red-value! _fullscreen]
 				]
 			]
 			
@@ -508,6 +527,7 @@ system/view/platform: context [
 					sym = _minimize/symbol		[sym: EVT_MINIMIZE]
 					sym = _maximize/symbol		[sym: EVT_MAXIMIZE]
 					sym = _restore/symbol		[sym: EVT_RESTORE]
+					sym = _fullscreen/symbol	[sym: EVT_FULLSCREEN]
 					true [
 						fire [TO_ERROR(script not-event-type) word]
 					]
@@ -645,6 +665,43 @@ system/view/platform: context [
 					word: word + 1
 				]
 				flags
+			]
+			
+			pending-facet?: func [							;-- yes if the face's change of that facet is not applied yet
+				values	[red-value!]
+				facet	[integer!]							;-- FACE_OBJ_* index
+				return: [logic!]
+				/local
+					state [red-block!]
+					int	  [red-integer!]
+			][
+				state: as red-block! values + FACE_OBJ_STATE
+				if TYPE_OF(state) <> TYPE_BLOCK [return no]
+				int: (as red-integer! block/rs-head state) + 1
+				int/value and (1 << facet) <> 0
+			]
+			
+			update-geometry: func [							;-- applies only the window's offset and size that waited for its
+				face	[red-object!]						;-- way back from full screen mode: other changes wait for SHOW
+				/local
+					obj	  [red-object! value]
+					state [red-block!]
+					int	  [red-integer!]
+					other [integer!]
+			][
+				copy-cell as red-value! face as red-value! :obj	;-- not a pointer into the references list: actors can move it
+				state: as red-block! (object/get-values :obj) + FACE_OBJ_STATE
+				if TYPE_OF(state) <> TYPE_BLOCK [exit]
+				int: (as red-integer! block/rs-head state) + 1
+				other: int/value and not (FACET_FLAG_OFFSET or FACET_FLAG_SIZE)
+				if other = int/value [exit]					;-- none of them waits
+				int/value: int/value xor other
+				OS-update-view :obj
+				state: as red-block! (object/get-values :obj) + FACE_OBJ_STATE
+				if TYPE_OF(state) = TYPE_BLOCK [				;-- not closed by an actor
+					int: (as red-integer! block/rs-head state) + 1
+					int/value: int/value or other
+				]
 			]
 			
 			reattach-window-face: func [

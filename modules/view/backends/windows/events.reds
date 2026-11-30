@@ -389,6 +389,7 @@ get-event-flags: func [
 	if evt/flags and EVT_FLAG_CTRL_DOWN	 <> 0 [block/rs-append blk as red-value! _control]
 	if evt/flags and EVT_FLAG_SHIFT_DOWN <> 0 [block/rs-append blk as red-value! _shift]
 	if evt/flags and EVT_FLAG_MENU_DOWN  <> 0 [block/rs-append blk as red-value! _alt]
+	append-window-state evt blk
 	as red-value! blk
 ]
 
@@ -536,6 +537,12 @@ make-event: func [
 		EVT_OVER [
 			gui-evt/flags: flags
 		]
+		EVT_SIZE [										;-- only windows get it: the state they are in
+			bits: GetWindowLong msg/hWnd GWL_STYLE
+			if bits and WS_MAXIMIZE <> 0 [gui-evt/flags: EVT_FLAG_MAXIMIZED]
+			if 0 <> GetWindowLong msg/hWnd OFFSET_FULLSCREEN [gui-evt/flags: EVT_FLAG_FULLSCREEN]
+			if bits and WS_MINIMIZE <> 0 [gui-evt/flags: EVT_FLAG_MINIMIZED]
+		]
 		EVT_KEY_DOWN [
 			key: msg/wParam and FFFFh
 			if key = VK_PROCESSKEY [					;-- IME-friendly exit
@@ -649,22 +656,54 @@ make-event: func [
 	state
 ]
 
-set-window-state: func [								;-- minimize, maximize or restore (normal size, in front, focused)
-	hWnd	[handle!]
+set-window-state: func [								;-- minimize, maximize, full screen or restore (normal size, in front,
+	hWnd	[handle!]									;-- focused)
 	type	[integer!]
 ][
+	if FULLSCREEN_SWITCH = GetWindowLong hWnd OFFSET_FULLSCREEN [	;-- asked by an actor of a switch: done after it
+		PostMessage hWnd WM_WINDOW_STATE type 0
+		exit
+	]
 	switch type [
 		EVT_MINIMIZE [SendMessage hWnd WM_SYSCOMMAND SC_MINIMIZE 0]
 		EVT_MAXIMIZE [SendMessage hWnd WM_SYSCOMMAND SC_MAXIMIZE 0]
+		EVT_FULLSCREEN [set-fullscreen hWnd yes]
 		default [
-			if (GetWindowLong hWnd GWL_STYLE) and (WS_MINIMIZE or WS_MAXIMIZE) <> 0 [
-				ShowWindow hWnd SW_SHOWNORMAL			;-- normal size, even if minimized from maximized
+			either 0 <> GetWindowLong hWnd OFFSET_FULLSCREEN [
+				set-fullscreen hWnd no					;-- normal size, out of full screen mode
+			][
+				if (GetWindowLong hWnd GWL_STYLE) and (WS_MINIMIZE or WS_MAXIMIZE) <> 0 [
+					ShowWindow hWnd SW_SHOWNORMAL		;-- normal size, even if minimized from maximized
+				]
 			]
 			unless face-set? hWnd [exit]				;-- closed by an actor of the restore
 			SetForegroundWindow hWnd
 			set-selected-focus hWnd
 		]
 	]
+]
+
+report-window-state: func [								;-- a window's resize event when its state changed while those events
+	hWnd	[handle!]									;-- were held back (a switch) or with no new size (minimized)
+	/local
+		rc	[RECT_STRUCT value]
+		sz	[red-pair!]
+		pt	[red-point2D!]
+		fx	[float32!]
+		fy	[float32!]
+][
+	unless all [face-set? hWnd IsWindowVisible hWnd][exit]	;-- closed or hidden by an actor
+	if null? current-msg [init-current-msg]
+	current-msg/hWnd: hWnd
+	either (GetWindowLong hWnd GWL_STYLE) and WS_MINIMIZE <> 0 [
+		sz: as red-pair! (get-face-values hWnd) + FACE_OBJ_SIZE	;-- the face keeps its size
+		GET_PAIR_XY(sz fx fy)
+		current-msg/lParam: (dpi-scale fy) << 16 or ((dpi-scale fx) and FFFFh)
+	][
+		GetClientRect hWnd rc
+		current-msg/lParam: set-geometry-facet hWnd get-face-values hWnd WM_SIZE rc/bottom << 16 or (rc/right and FFFFh)
+	]
+	make-event current-msg 0 EVT_SIZE
 ]
 
 set-geometry-facet: func [								;-- a window's face/offset (WM_MOVE) or face/size (WM_SIZE) from
@@ -697,6 +736,9 @@ set-geometry-facet: func [								;-- a window's face/offset (WM_MOVE) or face/s
 		xx: xx + x
 		yy: yy + y
 		type: FACE_OBJ_OFFSET
+	]
+	if all [0 <> GetWindowLong hWnd OFFSET_FULLSCREEN pending-facet? values type][
+		return yy << 16 or (xx and FFFFh)				;-- in full screen mode, a value the script set waits: kept
 	]
 	offset: as red-point2D! values + type
 	offset/header: TYPE_POINT2D
@@ -1462,8 +1504,6 @@ WndProc: func [
 		rt	   [ID2D1HwndRenderTarget]
 		handle [handle!]
 		rc	   [RECT_STRUCT]
-		rcv	   [RECT_STRUCT value]
-		ptv	   [tagPOINT value]
 		values [red-value!]
 		font   [red-object!]
 		parent [red-object!]
@@ -1514,27 +1554,31 @@ WndProc: func [
 				pt/y: winpos/y - pt/y - WIN32_HIWORD(pos)
 				update-layered-window hWnd null pt winpos -1
 			]
-			if all [type = window winpos/flags and SWP_STATECHANGED <> 0][	;-- reported before WM_SIZE and WM_MOVE
-				flags: GetWindowLong hWnd GWL_STYLE		;-- (DefWindowProc): their actors may change it again
-				res: EVT_MINIMIZE
-				if flags and WS_MINIMIZE = 0 [			;-- the face gets its new size and offset first
-					GetClientRect hWnd rcv
-					set-geometry-facet hWnd values WM_SIZE rcv/bottom << 16 or (rcv/right and FFFFh)
-					ptv/x: 0
-					ptv/y: 0
-					ClientToScreen hWnd ptv
-					set-geometry-facet hWnd values WM_MOVE ptv/y << 16 or (ptv/x and FFFFh)
-					res: EVT_RESTORE
-					if flags and WS_MAXIMIZE <> 0 [res: EVT_MAXIMIZE]
+			if all [
+				type = window
+				winpos/flags and SWP_STATECHANGED <> 0
+				(GetWindowLong hWnd GWL_STYLE) and (WS_MINIMIZE or WS_MAXIMIZE) = 0
+			][
+				pos: GetWindowLong hWnd OFFSET_FULLSCREEN
+				if all [pos <> 0 pos <> FULLSCREEN_SWITCH][	;-- in full screen mode, restored to its normal size by the system:
+					SetWindowLong hWnd OFFSET_FULLSCREEN FULLSCREEN_SWITCH	;-- it covers its monitor again
+					ShowWindow hWnd SW_SHOWMAXIMIZED
+					SetWindowLong hWnd OFFSET_FULLSCREEN pos
+					report-window-state hWnd
+					return 0							;-- not the size of that restore (DefWindowProc's WM_SIZE)
 				]
-				if null? current-msg [init-current-msg]
-				current-msg/hWnd: hWnd
-				make-event current-msg 0 res
 			]
 		]
 		WM_WINDOW_STATE [
 			set-window-state hWnd wParam
 			return 0
+		]
+		WM_SYSCOMMAND [
+			if all [									;-- the Restore command: full screen mode is left by `restore` only
+				wParam and FFF0h = SC_RESTORE
+				0 <> GetWindowLong hWnd OFFSET_FULLSCREEN
+				(GetWindowLong hWnd GWL_STYLE) and WS_MINIMIZE = 0
+			][return 0]
 		]
 		WM_MOVE
 		WM_SIZE [
@@ -1557,6 +1601,10 @@ WndProc: func [
 			]]
 			if type = window [
 				if null? current-msg [init-current-msg]
+				if all [msg = WM_SIZE wParam = SIZE_MINIMIZED][	;-- minimized: the face keeps its size
+					report-window-state hWnd
+					return 0
+				]
 				if wParam <> SIZE_MINIMIZED [
 					if all [							;@@ MINIMIZED window, @@ find a better way to detect it
 						msg = WM_MOVE
@@ -1567,6 +1615,7 @@ WndProc: func [
 					res: either msg = WM_MOVE [EVT_MOVE][EVT_SIZE]
 					current-msg/hWnd: hWnd
 					current-msg/lParam: set-geometry-facet hWnd values msg lParam
+					if all [res = EVT_SIZE FULLSCREEN_SWITCH = GetWindowLong hWnd OFFSET_FULLSCREEN][return 0]	;-- one resize event at the end of a switch
 					make-event current-msg 0 res
 
 					values: values + FACE_OBJ_STATE
@@ -1850,6 +1899,9 @@ WndProc: func [
 		WM_LBUTTONDOWN	 [SetCapture hWnd return 0]
 		WM_LBUTTONUP	 [ReleaseCapture return 0]
 		WM_GETMINMAXINFO [								;@@ send before WM_NCCREATE
+			if 0 <> GetWindowLong hWnd OFFSET_FULLSCREEN [	;-- in full screen mode or switching, the window covers its monitor
+				return 0								;-- or gets its placement back: the face's size does not limit it
+			]
 			if all [type = window set-window-info hWnd lParam][return 0]
 		]
 		WM_CLOSE [

@@ -13,6 +13,7 @@ Red/System [
 ;; ===== Extra slots usage in Window structs =====
 ;;
 ;;		-60  :							<- TOP
+;;		-52  : window: style before full screen mode (0: not in that mode, 1: switching)
 ;;		-48  : window: just revealed from hidden (balance capture once)
 ;;		-44  : owned cursor HICON (from an image cursor, 0 = none / shared)
 ;;		-40  : base: draw-ctx! pointer
@@ -38,6 +39,8 @@ Red/System [
 #define OFFSET_DRAW_CTX		[wc-offset - 40]
 #define OFFSET_CURSOR_ICON	[wc-offset - 44]		;-- owned HICON to DestroyIcon on replace
 #define OFFSET_REVEALED		[wc-offset - 48]		;-- window revealed from hidden: balance capture once
+#define OFFSET_FULLSCREEN	[wc-offset - 52]		;-- window style before full screen mode, 0: not in that mode
+#define FULLSCREEN_SWITCH	1						;-- its value while the window switches to or from that mode
 
 #define IS_D2D_FACE(sym) [
 	any [sym = base sym = rich-text sym = window sym = panel]
@@ -1678,10 +1681,43 @@ OS-redraw: func [hWnd [integer!]][
 
 OS-refresh-window: func [hWnd [integer!]][UpdateWindow as handle! hWnd]
 
+set-fullscreen: func [									;-- full screen mode on or off; that mode: a maximized window without
+	hWnd	[handle!]									;-- frame, Windows keeps the placement to come back to
+	on?		[logic!]
+	/local
+		style  [integer!]
+		saved  [integer!]
+][
+	saved: GetWindowLong hWnd OFFSET_FULLSCREEN
+	if on? = (saved <> 0) [exit]						;-- already in the mode asked
+	style: GetWindowLong hWnd GWL_STYLE
+	SetWindowLong hWnd wc-offset - 16 0					;-- the border size changes
+	SetWindowLong hWnd OFFSET_FULLSCREEN FULLSCREEN_SWITCH
+	either on? [
+		SetWindowLong hWnd GWL_STYLE style and (not (WS_CAPTION or WS_THICKFRAME))
+		if all [IsWindowVisible hWnd style and WS_MINIMIZE = 0][	;-- hidden or minimized: once shown (OS-show-window) or back (WndProc)
+			if style and WS_MAXIMIZE <> 0 [ShowWindow hWnd SW_SHOWNORMAL]	;-- else it keeps its maximized size
+			if all [face-set? hWnd IsWindowVisible hWnd][ShowWindow hWnd SW_SHOWMAXIMIZED]	;-- not closed or hidden by an actor
+		]
+		SetWindowLong hWnd OFFSET_FULLSCREEN style
+	][
+		SetWindowLong hWnd GWL_STYLE style or (saved and (WS_CAPTION or WS_THICKFRAME))
+		either IsWindowVisible hWnd [
+			ShowWindow hWnd SW_SHOWNORMAL				;-- normal size, also from minimized
+		][												;-- a hidden one gets its frame size back
+			SetWindowPos hWnd null 0 0 0 0 SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED
+		]
+		SetWindowLong hWnd OFFSET_FULLSCREEN 0
+		if face-set? hWnd [update-geometry get-face-obj hWnd]	;-- back: an offset or size that waited is applied
+	]
+	if (GetWindowLong hWnd GWL_STYLE) and WS_MINIMIZE = 0 [report-window-state hWnd]	;-- one resize event for the switch
+]
+
 OS-show-window: func [
 	hWnd [integer!]
 	/local
 		face	[red-object!]
+		saved	[integer!]
 ][
 	if all [										;-- an open window is refreshed, not raised (#5776)
 		IsWindowVisible as handle! hWnd
@@ -1699,7 +1735,15 @@ OS-show-window: func [
 		check-base-capture							;-- pending WM_LBUTTONUP (#5083). Re-showing an
 	]												;-- already-visible window (set-focus, any facet
 	SetWindowLong as handle! hWnd OFFSET_REVEALED 0	;-- write) must NOT unbalance the capture counter
-	ShowWindow as handle! hWnd SW_SHOWDEFAULT
+	saved: GetWindowLong as handle! hWnd OFFSET_FULLSCREEN
+	either any [0 = saved FULLSCREEN_SWITCH = saved][	;-- (switching: shown by an actor of its way back)
+		ShowWindow as handle! hWnd SW_SHOWDEFAULT
+	][												;-- full screen mode: shown in it, the end of its switch
+		SetWindowLong as handle! hWnd OFFSET_FULLSCREEN FULLSCREEN_SWITCH
+		ShowWindow as handle! hWnd SW_SHOWMAXIMIZED
+		SetWindowLong as handle! hWnd OFFSET_FULLSCREEN saved
+		report-window-state as handle! hWnd			;-- one resize event for the switch
+	]
 	UpdateWindow as handle! hWnd
 	unless win8+? [
 		update-layered-window as handle! hWnd null null null -1
@@ -2575,6 +2619,7 @@ change-visible: func [
 		not IsWindowVisible hWnd				;-- even though ShowWindow below flips visibility
 	][											;-- true before OS-show-window's own check runs
 		SetWindowLong hWnd OFFSET_REVEALED 1
+		if 0 <> GetWindowLong hWnd OFFSET_FULLSCREEN [exit]	;-- in full screen mode: shown maximized by OS-show-window
 	]
 	value: either show? [either type = base [SW_SHOWNA][SW_SHOW]][SW_HIDE]
 	either null? wp [ShowWindow hWnd value][
@@ -3131,6 +3176,9 @@ update-facets: func [
 	int: as red-integer! s/offset
 	hWnd: as handle! int/value
 	int: int + 1
+	if all [type = window 0 <> GetWindowLong hWnd OFFSET_FULLSCREEN][	;-- in full screen mode, a new offset or size
+		keep: keep or FACET_FLAG_OFFSET or FACET_FLAG_SIZE				;-- waits for the window back
+	]
 	either null? wp [
 		flags: int/value and (not keep)
 		int/value: int/value and keep					;-- first: a nested update must not apply them again
