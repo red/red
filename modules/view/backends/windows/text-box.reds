@@ -53,6 +53,14 @@ OS-text-box-color: func [
 	dl/SetDrawingEffect this as this! brush pos len
 ]
 
+txt-box-backdrops: func [						;-- the target's backdrop list, null: none yet
+	target	[render-target!]
+	return: [red-vector!]
+][
+	if zero? target/styles [return null]
+	as red-vector! references/get target/styles
+]
+
 OS-text-box-background: func [
 	target	[handle!]
 	layout	[handle!]
@@ -67,10 +75,10 @@ OS-text-box-background: func [
 		brush	[integer!]
 ][
 	rt: as render-target! target
-	cache: rt/styles
+	cache: txt-box-backdrops rt
 	if null? cache [
-		cache: vector/make-at ALLOC_TAIL(root) 128 TYPE_INTEGER 4
-		rt/styles: cache
+		rt/styles: references/store none-value			;-- removed by d2d-release-target
+		cache: vector/make-at references/get rt/styles 128 TYPE_INTEGER 4
 	]
 	brush: select-brush target + 1 color
 	if zero? brush [
@@ -406,7 +414,7 @@ OS-text-box-layout: func [
 		]
 		DT_WORDBREAK	;-- wrap by default
 	][5]	;-- base face
-	vec: target/styles
+	vec: txt-box-backdrops target
 	if vec <> null [vector/rs-clear vec]
 
 	set-text-format fmt as red-object! values + FACE_OBJ_PARA para sym
@@ -458,7 +466,7 @@ OS-text-box-layout: func [
 	][
 		catch RED_THROWN_ERROR [parse-text-styles as int-ptr! target as handle! layout styles str catch?]
 		if system/thrown <> 0 [							;-- a Draw error in the data: the backdrops it queued
-			vec: target/styles							;-- are dropped (the next text would draw them), a base
+			vec: txt-box-backdrops target				;-- are dropped (the next text would draw them), a base
 			if vec <> null [vector/rs-clear vec]		;-- face's layout is freed (its face keeps none), a
 			either null? pval [release-com-object as int-ptr! layout][	;-- rich-text's redone at its next use
 				bool: as red-logic! pval + 3
@@ -494,7 +502,7 @@ txt-box-draw-background: func [
 		rc			[RECT_F!]
 		pt			[red-point2d!]
 ][
-	styles: as red-vector! target/4
+	styles: txt-box-backdrops as render-target! target
 	if any [
 		null? styles
 		zero? vector/rs-length? styles

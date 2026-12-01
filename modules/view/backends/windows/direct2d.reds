@@ -1582,7 +1582,7 @@ render-target!: alias struct! [
 	dc				[this!]
 	brushes			[int-ptr!]
 	brushes-cnt		[uint!]
-	styles			[red-vector!]
+	styles			[integer!]		;-- `references` id of the backdrop list (vector!, text-box.reds), 0: none
 	bitmap			[this!]
 	swapchain		[this!]
 	flags			[integer!]
@@ -2093,6 +2093,8 @@ d2d-release-target: func [
 	#if draw-engine = 'GDI+ [
 		COM_SAFE_RELEASE(obj target/dc)
 	]
+	free as byte-ptr! target/brushes
+	references/remove target/styles					;-- the backdrop list is then left to the GC
 	free as byte-ptr! target
 ]
 

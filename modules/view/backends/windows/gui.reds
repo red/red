@@ -1052,6 +1052,7 @@ get-metrics: func [
 
 on-gc-mark: does [
 	collector/keep :flags-blk/node
+	if dwrite-str-cache <> null [collector/keep as int-ptr! :dwrite-str-cache]	;-- the GC moves nodes
 ]
 
 init: func [
