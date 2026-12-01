@@ -3188,6 +3188,11 @@ OS-update-facet: func [
 						sym = words/_clear/symbol
 					]
 				][0]										;-- rebuilt from `data` when notified after the removal
+				all [
+					any [type = drop-list type = drop-down]
+					TYPE_OF(value) <> TYPE_BLOCK
+					TYPE_OF(value) <> TYPE_STRING
+				][0]										;-- not an item: the widget holds only the strings
 				true [OS-update-view face]
 			]
 		]
