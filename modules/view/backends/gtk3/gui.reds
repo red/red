@@ -2801,6 +2801,8 @@ OS-make-view: func [
 			sym = drop-down
 		][
 			widget: either sym = drop-list [gtk_combo_box_text_new][gtk_combo_box_text_new_with_entry]
+			hMenu: g_list_nth_data gtk_menu_get_for_attach_widget widget 0
+			gobj_signal_connect(hMenu "notify::anchor-hints" :combo-menu-hints widget)
 			init-combo-box widget data caption sym = drop-list selected
 			if sym = drop-down [
 				if sx > 64 [value: sx - 64]

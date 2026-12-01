@@ -342,6 +342,10 @@ window-move!: alias struct! [
 	GDK_WINDOW_STATE_FOCUSED:		128
 ]
 
+#enum GdkAnchorHints! [
+	GDK_ANCHOR_RESIZE_Y:			32
+]
+
 GtkAllocation!: alias struct! [
 	x			[integer!]
 	y			[integer!]
@@ -1332,6 +1336,10 @@ GPtrArray!: alias struct! [
 		gtk_menu_popup_at_pointer: "gtk_menu_popup_at_pointer" [
 			menu		[handle!]
 			event		[handle!]
+		]
+		gtk_menu_get_for_attach_widget: "gtk_menu_get_for_attach_widget" [
+			widget		[handle!]
+			return:		[GList!]
 		]
 		gtk_menu_shell_append: "gtk_menu_shell_append" [
 			menu		[handle!]
