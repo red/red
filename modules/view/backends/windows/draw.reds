@@ -417,6 +417,9 @@ draw-end: func [
 		rt		[render-target!]
 		hr		[integer!]
 		flags	[integer!]
+		color	[integer!]
+		clr		[red-tuple!]
+		rc		[RECT_STRUCT value]
 		hWnd?	[logic!]
 ][
 	if ctx/dpi-binding <> -1 [unbind-window-dpi ctx/dpi-binding]
@@ -427,6 +430,14 @@ draw-end: func [
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	if ctx/image <> null [dc/PopAxisAlignedClip this]
+	if hWnd? [
+		GetClientRect hWnd :rc
+		if oversized? rc/right rc/bottom [			;-- its picture is 1x1 (#5683): whatever was drawn in it,
+			clr: as red-tuple! (get-face-values hWnd) + FACE_OBJ_COLOR	;-- the face shows only its color
+			color: either TYPE_OF(clr) = TYPE_TUPLE [get-tuple-color clr][-1]
+			dc/Clear this to-dx-color color null
+		]
+	]
 	dc/EndDraw this null null
 	if hWnd? [dc/SetTarget this null]
 

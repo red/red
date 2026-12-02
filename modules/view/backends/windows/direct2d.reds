@@ -1097,7 +1097,7 @@ ID3D11DeviceContext: alias struct! [
 	GetDpi							[integer!]
 	GetSize							[integer!]
 	GetPixelSize					[integer!]
-	GetMaximumBitmapSize			[integer!]
+	GetMaximumBitmapSize			[function! [this [this!] return: [integer!]]]
 	IsSupported						[integer!]
 ]
 
@@ -1773,6 +1773,19 @@ DX-resize-rt: func [
 	]
 ]
 
+oversized?: func [									;-- yes: the GPU cannot hold a picture that size (#5683)
+	width		[integer!]
+	height		[integer!]
+	return:		[logic!]
+	/local
+		dc		[ID2D1DeviceContext]
+		limit	[integer!]
+][
+	dc: as ID2D1DeviceContext d2d-ctx/vtbl
+	limit: dc/GetMaximumBitmapSize d2d-ctx
+	any [width > limit height > limit]
+]
+
 DX-resize-buffer: func [
 	rt				[render-target!]
 	width			[uint!]
@@ -1791,6 +1804,7 @@ DX-resize-buffer: func [
 		rt/bitmap: create-d2d-bitmap d2d-ctx width height 9
 	][
 		sc: as IDXGISwapChain1 this/vtbl
+		if oversized? width height [width: 1 height: 1]	;-- see create-render-target (#5683)
 		hr: sc/ResizeBuffers this 0 width height 87 rt/flags
 		if hr <> 0 [probe "resizing failed" exit]
 		DX-create-buffer rt this
@@ -2011,6 +2025,10 @@ create-render-target: func [
 
 	desc/Width: rc/right - rc/left
 	desc/Height: rc/bottom - rc/top
+	if oversized? desc/Width desc/Height [		;-- past the GPU's largest picture (#5683): 1x1, stretched over the
+		desc/Width: 1							;-- face by Present, holding only the face's color (draw-end)
+		desc/Height: 1
+	]
 	desc/Format: 87			;-- DXGI_FORMAT_B8G8R8A8_UNORM
 	desc/SampleCount: 1
 	desc/BufferUsage: 20h	;-- DXGI_USAGE_RENDER_TARGET_OUTPUT
@@ -2024,6 +2042,7 @@ create-render-target: func [
 	dxgi: as IDXGIFactory2 dxgi-factory/vtbl
 	hr: dxgi/CreateSwapChainForHwnd dxgi-factory d3d-device hWnd desc null null :int
 	if hr <> 0 [
+		free as byte-ptr! rt						;-- allocated by get-hwnd-render-target, not stored yet
 		report TO_ERROR(access no-create) as red-value! get-face-obj hwnd null null
 		throw RED_THROWN_ERROR
 	]
