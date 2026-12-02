@@ -1024,13 +1024,11 @@ combo-selection-changed: func [
 	]
 ]
 
-combo-menu-hints: func [								;-- notify::anchor-hints of a drop-list/drop-down's menu
+combo-menu-show: func [								;-- "show" of a drop-list/drop-down's menu, right before GTK places it
 	[cdecl]
 	menu		[handle!]
-	pspec		[handle!]
 	combo		[handle!]
 	/local
-		items	[GList!]
 		hints	[integer!]
 		h		[integer!]
 ][
@@ -1039,15 +1037,11 @@ combo-menu-hints: func [								;-- notify::anchor-hints of a drop-list/drop-dow
 	;-- RESIZE_Y is dropped, so that GTK caps the menu at the screen's height itself.
 	hints: 0
 	g_object_get [menu "anchor-hints" :hints null]
-	if hints and GDK_ANCHOR_RESIZE_Y = 0 [exit]
-	items: gtk_container_get_children menu
-	if null? items [exit]
 	h: 0
-	gtk_widget_get_preferred_height g_list_nth_data items 0 null :h		;-- one row
-	if (g_list_length items) * h * (gtk_widget_get_scale_factor combo) > 32000 [	;-- room left for padding and shadow
+	gtk_widget_get_preferred_height menu null :h				;-- all its rows (heights differ: multi-line strings)
+	if h * (gtk_widget_get_scale_factor combo) > 32000 [		;-- room left for the window's shadow
 		g_object_set [menu "anchor-hints" hints and not GDK_ANCHOR_RESIZE_Y null]
 	]
-	g_list_free items
 ]
 
 text-list-selected-rows-changed: func [
