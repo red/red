@@ -187,6 +187,7 @@ OS-draw-line: func [
 		pt [red-point2D!]
 		x0 y0 x1 y1 [integer!]
 ][
+	if null? ctx/dc [exit]								;-- no target (pattern block)
 	until [
 		p: point + 1
 		GET_PAIR_XY_INT(point x0 y0)
@@ -264,6 +265,7 @@ OS-draw-box: func [
 		fill?	[logic!]
 		pen?	[logic!]
 ][
+	if null? ctx/dc [exit]								;-- no target (pattern block)
 	radius: null
 	if upper + 2 = lower [
 		radius: as red-integer! lower
@@ -351,6 +353,7 @@ OS-draw-triangle: func [
 		a b		[float!]
 		half?	[logic!]
 ][
+	if null? ctx/dc [exit]								;-- no target (pattern block)
 	edges: [0 0 0 0 0 0]
 	p: edges
 	loop 3 [
@@ -433,6 +436,7 @@ draw-ellipse: func [									;-- using Brensenham's algorithm for ellipses (cent
 		plot [subroutine!]
 		pen? fill? [logic!]
 ][
+	if null? ctx/dc [exit]								;-- no target (pattern block)
 	plot: [
 		if all [pen? x' < w  y' < h x' >= 0 y' >= 0][
 			p: screen/buffer + (w * y' + x')
@@ -557,6 +561,7 @@ OS-draw-text: func [
 		para	[red-object!]
 		free?	[logic!]
 ][
+	if null? ctx/dc [return true]						;-- no target (pattern block)
 	GET_PAIR_XY_INT(pos x y)
 	zero-memory as byte-ptr! :config size? render-config!
 	config/align: TEXT_WRAP_FLAG
@@ -641,7 +646,7 @@ OS-draw-brush-bitmap: func [
 
 ]
 
-OS-draw-brush-pattern: func [
+OS-draw-brush-pattern: func [							;-- the block runs for its errors only: draws nothing, pen kept
 	ctx		[draw-ctx!]
 	size	[red-pair!]
 	crop-1	[red-pair!]
@@ -650,8 +655,14 @@ OS-draw-brush-pattern: func [
 	block	[red-block!]
 	brush?	[logic!]
 	catch?	[logic!]
+	/local
+		pdc	[draw-ctx! value]
 ][
-
+	draw-begin :pdc null null no yes
+	pdc/dc: null										;-- no target: shapes draw nothing
+	catch RED_THROWN_ERROR [parse-draw :pdc block catch?]
+	draw-end :pdc null no no yes
+	if system/thrown <> 0 [re-throw]					;-- an error inside the block: pass it on, context ended
 ]
 
 
