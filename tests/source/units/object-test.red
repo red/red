@@ -2491,6 +2491,29 @@ Red [
 		--assert oodc-log = [put 2 0 put-ed 2 2]
 		--assert oodc5/b = ["k1" "v1" "k2" "v2"]
 		
+	--test-- "oodc6"
+		oodc-log: copy []
+		oodc6: make object! [
+			on-deep-change*: func [owner word target action new index part][
+				append oodc-log reduce [word action index part]
+			]
+			a: [1 2 3 4]
+			b: [x y]
+			s: "ab"
+			t: "€"
+		]
+		move/part next oodc6/a tail oodc6/b 2
+		--assert oodc-log = [a move 1 2 b moved 2 2 a moved 1 0]
+		--assert oodc6/b = [x y 2 3]
+		clear oodc-log
+		move oodc6/a copy []
+		--assert oodc-log = [a move 0 1 a moved 0 0]
+		--assert oodc6/a = [4]
+		clear oodc-log
+		move oodc6/t oodc6/s
+		--assert oodc-log = [t move 0 1 s moved 0 1 t moved 0 0]
+		--assert oodc6/s = "€ab"
+		
 ===end-group===
 
 ===start-group=== "construct"

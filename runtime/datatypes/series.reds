@@ -499,7 +499,7 @@ _series: context [
 			][
 				fire [TO_ERROR(script move-bad) datatype/push type1 datatype/push type2]
 			]
-			ownership/check as red-value! target words/_move as red-value! origin origin/head items
+			ownership/check as red-value! origin words/_move as red-value! origin origin/head items	;-- the values leaving; the target gets `moved`
 			s: GET_BUFFER(origin)						;-- the owner's handler may have changed it
 			unit: GET_UNIT(s)
 			src: (as byte-ptr! s/offset) + (origin/head << (log-b unit))
@@ -521,6 +521,8 @@ _series: context [
 					fire [TO_ERROR(script move-bad) datatype/push type1 datatype/push type2]
 				]
 				string/move-chars as red-string! origin as red-string! target part
+				ownership/check as red-value! target words/_moved null target/head items
+				ownership/check as red-value! origin words/_moved null origin/head 0
 				return as red-value! target
 			]
 			;-- make enough space in target
@@ -564,6 +566,7 @@ _series: context [
 			index: target/head
 		]
 		ownership/check as red-value! target words/_moved null index items
+		if origin/node <> target/node [ownership/check as red-value! origin words/_moved null origin/head 0]	;-- its values left, after the target took them
 		as red-value! target
 	]
 	

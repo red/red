@@ -265,6 +265,30 @@ on-face-deep-change*: function ["Internal use only" owner word target action new
 		]
 	]
 	if all [state word <> 'state word <> 'extra][
+		if word = 'pane [								;-- MOVE: faces leaving a pane keep their widget if a pane takes them
+			leaving: []									;-- the origin pane's owner + the faces its MOVE takes out
+			switch action [
+				move [									;-- before the MOVE: nothing moved yet
+					reduce/into [owner copy/part skip head target index part] clear leaving
+					exit
+				]
+				moved [
+					either positive? part [
+						clear leaving					;-- a pane took them
+					][
+						unless same? owner leaving/1 [	;-- the origin, after a MOVE a pane took the faces of:
+							system/reactivity/check/only owner word	;-- their widgets went with them, only its reactions run
+							exit
+						]
+						part: length? last leaving		;-- no pane took them: removed, as REMOVE does,
+						target: copy head target		;-- from the pane as it was (a modal window's
+						insert skip target index last leaving	;-- REMOVE enables the windows before it)
+						clear leaving
+						action: 'remove
+					]
+				]
+			]
+		]
 		either any [
 			forced?
 			system/view/auto-sync?

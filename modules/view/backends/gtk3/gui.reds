@@ -260,6 +260,8 @@ set-widget-child: func [
 		clayout	[handle!]
 		playout	[handle!]
 		pt		[red-point2D!]
+		old		[handle!]
+		done?	[logic!]
 ][
 	sym: get-widget-symbol parent
 	either TYPE_OF(offset) = TYPE_NONE [
@@ -271,7 +273,12 @@ set-widget-child: func [
 	ctype: as red-word! cvalues + FACE_OBJ_TYPE
 	csym: symbol/resolve ctype/symbol
 	clayout: get-face-layout widget csym
-	case [
+	old: gtk_widget_get_parent clayout					;-- MOVEd from another pane: out of its container first
+	unless null? old [
+		g_object_ref clayout
+		gtk_container_remove old clayout
+	]
+	done?: case [
 		sym = window [
 			playout: GET-CONTAINER(parent)
 			gtk_layout_put playout clayout x y
@@ -297,6 +304,8 @@ set-widget-child: func [
 			false
 		]
 	]
+	unless null? old [g_object_unref clayout]
+	done?
 ]
 
 update-caret: func [
@@ -3164,6 +3173,9 @@ OS-update-facet: func [
 					g_signal_handlers_unblock_by_func(widget :tab-panel-switch-page widget)
 				]
 				set-tabs widget get-face-values widget
+			]
+			if all [type <> tab-panel action/symbol = words/_moved/symbol][	;-- faces MOVEd in from another pane: re-parented
+				change-pane get-face-handle face as red-block! get-node-facet face/ctx FACE_OBJ_PANE type
 			]
 		]
 		sym = facets/data [

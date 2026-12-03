@@ -3999,7 +3999,7 @@ comment {
 		o5740-4: make object! [
 			mutated?: false
 			on-deep-change*: func [owner word target action new index part][
-				if all [word = 'b not mutated?][
+				if all [word = 'a not mutated?][
 					mutated?: true
 					clear a
 					append/dup a 0 250000
