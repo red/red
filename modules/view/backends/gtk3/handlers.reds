@@ -886,8 +886,6 @@ window-size-allocate: func [
 	cont: GET-CONTAINER(widget)
 	w: gtk_widget_get_allocated_width cont
 	h: gtk_widget_get_allocated_height cont
-	SET-CONTAINER-W(widget w)
-	SET-CONTAINER-H(widget h)
 	extra: 0
 	hMenu: GET-HMENU(widget)
 	unless null? hMenu [
@@ -898,6 +896,8 @@ window-size-allocate: func [
 		]
 	]
 	h: h + extra
+	SET-CONTAINER-W(widget w)
+	SET-CONTAINER-H(widget h)
 
 	if all [fullscreen? widget pending-facet? get-face-values widget FACE_OBJ_SIZE][	;-- the script's size waits: kept
 		window-ready?: yes
