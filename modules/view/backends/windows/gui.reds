@@ -3423,6 +3423,7 @@ OS-to-image: func [
 		GetWindowRect hWnd rc
 		width: rc/right - rc/left
 		height: rc/bottom - rc/top
+		if any [zero? width zero? height][return image/make null as red-value! pair/push 0 0 TYPE_IMAGE]	;-- no pixel: empty image
 		dc: GetDC hWnd
 	]
 
