@@ -161,6 +161,7 @@ image: context [
 	][
 		w: IMAGE_WIDTH(src/size)
 		h: IMAGE_HEIGHT(src/size)
+		if any [zero? w zero? h][dst/header: TYPE_NONE exit]	;-- empty image: no pixel to draw (nor to lock)
 
 		either null? start [
 			vertex/v1x: as float32! 0.0
@@ -180,6 +181,7 @@ image: context [
 			if crop.y + crop.h > h [
 				crop.h: h - crop.y
 			]
+			if any [crop.w <= 0 crop.h <= 0][dst/header: TYPE_NONE exit]	;-- crop outside the image
 		]
 		case [
 			start = end [

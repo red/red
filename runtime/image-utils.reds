@@ -200,6 +200,7 @@ image-utils: context [
 		rect.y: as integer! ymin
 		rect.w: as integer! xmax - xmin
 		rect.h: as integer! ymax - ymin
+		if any [rect.w <= 0 rect.h <= 0][return null]		;-- no area: no pixel to draw
 
 		dx/1: rect.x
 		dy/1: rect.y
