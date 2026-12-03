@@ -1109,6 +1109,7 @@ image: context [
 				h1: IMAGE_HEIGHT(img/size)
 
 				if w1 * h1 <= head [return img]	;-- at the tail, change nothing
+				if IMAGE_WIDTH(img2/size) * IMAGE_HEIGHT(img2/size) = 0 [return img]	;-- empty image: nothing to change (nor to lock)
 
 				ownership/check as red-value! img words/_change null head 1
 
