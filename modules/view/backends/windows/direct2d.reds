@@ -2187,6 +2187,8 @@ get-layered-dc: func [
 		unk		[IUnknown]
 		src		[byte-ptr!]
 		dst		[byte-ptr!]
+		p		[int-ptr!]
+		q		[int-ptr!]
 		this	[this!]
 		buf		[ptr-value!]
 		bits	[ptr-value!]
@@ -2198,6 +2200,7 @@ get-layered-dc: func [
 		height	[integer!]
 		stride	[integer!]
 		hr		[integer!]
+		big?	[logic!]
 ][
 	if null? d3d-device [return null]
 	target: as render-target! GetWindowLong hWnd wc-offset - 36
@@ -2208,6 +2211,7 @@ get-layered-dc: func [
 	width: rc/right - rc/left
 	height: rc/bottom - rc/top
 	if any [width <= 0 height <= 0][return null]
+	big?: oversized? width height					;-- the back buffer is 1x1 then (#5683)
 
 	if any [										;-- (re)create the CPU-side copy on first use or resize
 		null? target/staging
@@ -2227,6 +2231,7 @@ get-layered-dc: func [
 		zero-memory as byte-ptr! :desc size? D3D11_TEXTURE2D_DESC
 		desc/Width: width
 		desc/Height: height
+		if big? [desc/Width: 1 desc/Height: 1]
 		desc/MipLevels: 1
 		desc/ArraySize: 1
 		desc/Format: 87								;-- DXGI_FORMAT_B8G8R8A8_UNORM
@@ -2274,10 +2279,19 @@ get-layered-dc: func [
 	stride: width * 4
 	src: mapped/pData
 	dst: target/mem-bits
-	loop height [
-		copy-memory dst src stride
-		dst: dst + stride
-		src: src + mapped/RowPitch
+	either big? [									;-- its only pixel, the face's color, fills the whole copy
+		p: as int-ptr! dst
+		q: as int-ptr! src
+		loop width * height [
+			p/value: q/value
+			p: p + 1
+		]
+	][
+		loop height [
+			copy-memory dst src stride
+			dst: dst + stride
+			src: src + mapped/RowPitch
+		]
 	]
 	ctx/Unmap d3d-ctx target/staging 0
 	target/mem-dc

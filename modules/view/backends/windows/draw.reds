@@ -218,6 +218,7 @@ start-draw: func [
 		props	[D2D1_RENDER_TARGET_PROPERTIES value]
 		factory [ID2D1Factory]
 		rc		[RECT_F! value]
+		wrc		[RECT_STRUCT value]
 		sym		[integer!]
 		font-clr? [logic!]
 		on-image? [logic!]
@@ -302,6 +303,8 @@ start-draw: func [
 		clr: as red-tuple! values + FACE_OBJ_COLOR
 		bg-clr: either TYPE_OF(clr) = TYPE_TUPLE [get-tuple-color clr][-1]
 		dc/Clear this to-dx-color bg-clr null
+		GetClientRect hWnd :wrc
+		if all [not on-image? oversized? wrc/right wrc/bottom][return ctx]	;-- its picture is 1x1 (#5683): only that color
 
 		red-img: as red-image! values + FACE_OBJ_IMAGE
 		if TYPE_OF(red-img) = TYPE_IMAGE [
