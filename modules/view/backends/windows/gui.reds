@@ -3429,6 +3429,16 @@ OS-to-image: func [
 
 	if sym = base [
 		ReleaseDC hWnd dc
+		#if draw-engine = 'GDI+ [							;-- GDI+ draws a face on a DC, not on an image
+			mdc: CreateCompatibleDC hScreen
+			bmp: CreateCompatibleBitmap hScreen width height
+			SelectObject mdc bmp
+			draw: as red-block! (object/get-values face) + FACE_OBJ_DRAW
+			do-draw hWnd as red-image! mdc draw no no no yes	;-- as imprint-layers-deep does, deletes mdc
+			img: OS-image/from-HBITMAP as integer! bmp 0
+			DeleteObject bmp
+			return img
+		]
 		bmp: OS-image/make-image width height null null null
 		ret: image/init-image as red-image! stack/push* bmp
 
