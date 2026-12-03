@@ -781,8 +781,7 @@ window-configure-event: func [
 	if values <> null [
 		x: 0 y: 0
 		if wayland-display? [return EVT_DISPATCH]
-		x: event/x
-		y: event/y
+		gtk_window_get_position widget :x :y			;-- the frame's corner, as gtk_window_move takes it
 		unless valid-window-offset? x y [return EVT_DISPATCH]
 		offset: as red-pair! values + FACE_OBJ_OFFSET
 		fx: dpi-unscale as float32! x
