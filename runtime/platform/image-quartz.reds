@@ -308,6 +308,8 @@ OS-image: context [
 		inode: as img-node! (as series! node/value) + 1
 		if inode/handle <> null [CGImageRelease as-integer inode/handle]
 		if inode/buffer <> null [free as byte-ptr! inode/buffer]
+		inode/handle: null
+		inode/buffer: null
 	]
 
 	resize: func [
