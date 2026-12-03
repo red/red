@@ -1945,6 +1945,7 @@ create-4p-matrix: func [
 	ll			[POINT_2F]
 	lr			[POINT_2F]
 	m			[MATRIX_4x4_F!]
+	return:		[logic!]
 	/local
 		s		[MATRIX_4x4_F! value]
 		a		[MATRIX_4x4_F! value]
@@ -1972,6 +1973,7 @@ create-4p-matrix: func [
 	t1: t1 / den
 	t2: a/_11 * lr/y - (a/_12 * lr/x) + (a/_12 * a/_41) - (a/_11 * a/_42)
 	t2: t2 / den
+	if any [t1 <= F32_0 t2 <= F32_0 t1 + t2 <= F32_1][return false]	;-- crossed or concave: no perspective fits it
 	b/_11: t1 / (t1 + t2 - as float32! 1.0)
 	b/_22: t2 / (t1 + t2 - as float32! 1.0)
 	b/_14: b/_11 - as float32! 1.0
@@ -1980,6 +1982,7 @@ create-4p-matrix: func [
 	matrix4x4/identity c
 	matrix4x4/mul s b c
 	matrix4x4/mul c a m
+	true
 ]
 
 OS-draw-image: func [
@@ -2020,6 +2023,7 @@ OS-draw-image: func [
 		same-img? [logic!]
 		pt		[red-point2D!]
 		window?	[logic!]
+		imode	[integer!]
 ][
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
@@ -2112,22 +2116,23 @@ OS-draw-image: func [
 			pair: start + 1
 			GET_PAIR_XY(pair ur/x ur/y)
 			pair: start + 2
-			GET_PAIR_XY(pair lr/x lr/y)
+			GET_PAIR_XY(pair ll/x ll/y)
 			either pair = end [
-				ll/x: ul/x
-				ll/y: lr/y
+				lr/x: ur/x + ll/x - ul/x
+				lr/y: ur/y + ll/y - ul/y
 			][
 				pair: start + 3
-				GET_PAIR_XY(pair ll/x ll/y)
+				GET_PAIR_XY(pair lr/x lr/y)
 			]
-			create-4p-matrix size ul ur ll lr m
+			unless create-4p-matrix size ul ur ll lr m [d2db/Release bthis return 0]
 			trans: as int-ptr! :m
 		]
 		true [0]
 	]
 
 	;-- D2D1_INTERPOLATION_MODE_DEFINITION_HIGH_QUALITY_CUBIC: 5
-	dc/DrawBitmap2 this as int-ptr! bthis dst as float32! 1.0 5 src trans
+	imode: either null? trans [5][2]			;-- CUBIC: HIGH_QUALITY_CUBIC with a perspective transform fails the draw
+	dc/DrawBitmap2 this as int-ptr! bthis dst as float32! 1.0 imode src trans
 
 	d2db/Release bthis
 	0
