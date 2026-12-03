@@ -175,6 +175,8 @@ image: context [
 			crop.y: crop1/y
 			crop.w: crop2/x
 			crop.h: crop2/y
+			if crop.x < 0 [crop.w: crop.w + crop.x crop.x: 0]	;-- the part inside the image only, as on the right and bottom
+			if crop.y < 0 [crop.h: crop.h + crop.y crop.y: 0]
 			if crop.x + crop.w > w [
 				crop.w: w - crop.x
 			]
