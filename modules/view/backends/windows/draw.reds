@@ -308,7 +308,6 @@ start-draw: func [
 			pos2: as red-pair! values + FACE_OBJ_SIZE
 			if 0 <> OS-draw-image ctx red-img null pos2 null no null null [
 				report TO_ERROR(internal no-memory) null null null
-				throw RED_THROWN_ERROR
 			]
 		]
 		type: as red-word! values + FACE_OBJ_TYPE
