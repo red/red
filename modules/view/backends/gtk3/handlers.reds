@@ -1221,7 +1221,7 @@ key-press-event: func [
 			special-key: 0
 			return make-event widget key2 or flags EVT_KEY
 		]
-		if key <> 0 [
+		if all [key <> 0 zero? special-key-to-flags key][	;-- control, shift and alt keys: no key event (as on Windows and macOS)
 			res: make-event widget key or flags EVT_KEY
 		]
 	]
@@ -1308,7 +1308,7 @@ drop-down-entry-key-press-event: func [
 			g_object_unref widget
 			return res
 		]
-		if key <> 0 [
+		if all [key <> 0 zero? special-key-to-flags key][	;-- control, shift and alt keys: no key event (as on Windows and macOS)
 			res: make-event widget key or flags EVT_KEY
 		]
 	]
