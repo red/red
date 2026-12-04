@@ -1102,6 +1102,7 @@ binary: context [
 			TYPE_CHAR [
 				int: as red-integer! spec
 				p: as byte-ptr! "0000"
+				if int/value > 10FFFFh [fire [TO_ERROR(math overflow)]]
 				len: unicode/cp-to-utf8 int/value p
 				proto: load p len
 			]

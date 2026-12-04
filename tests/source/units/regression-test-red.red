@@ -3857,6 +3857,10 @@ comment {
 		spec: next spec-of :f5633
 		g5633: func spec [1 + y]
 		--assert [y] == spec-of :g5633
+
+	--test-- "#5634"
+		--assert error? try [transcode/one {#"^^(110000)"}]
+		--assert error? try [to binary! #"^(10FFFF)" + 1]
 		
 	--test-- "#5649"
 		x5649: make object! [a: 22]
