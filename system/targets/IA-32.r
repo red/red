@@ -2330,7 +2330,7 @@ make-profilable make target-class [
 				set-width args/1
 			]
 			ref [
-				type: load-float-variable left
+				type: load-float-variable either keep-bits? args/1 [args/1][left]
 				all [
 					object? args/1
 					not find [float32! integer!] type
@@ -2363,7 +2363,7 @@ make-profilable make target-class [
 				emit-reloc-addr spec/2
 			]
 			ref [
-				type: load-float-variable right
+				type: load-float-variable either keep-bits? args/2 [args/2][right]
 				all [
 					object? args/2
 					not find [float32! integer!] type

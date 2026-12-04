@@ -290,6 +290,7 @@ emitter: make-profilable context [
 			float! float64! float32! [
 				pad-data-buf either type = 'float32! [target/default-align][8] ;-- align 64-bit floats on 64-bit
 				ptr: tail data-buf
+				if all [object? value value/keep?][value: compiler/cast/quiet value] ;-- operand literal
 				either binary? value [append ptr value][ ;-- `as float32! keep` case
 					value: compiler/unbox value
 					if integer? value [value: to decimal! value]

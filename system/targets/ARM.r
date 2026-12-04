@@ -2739,7 +2739,7 @@ make-profilable make target-class [
 					emit-i32 #{eeb80bc0}			;-- FSITOD d0, s0
 				]
 			]
-			all [value/type/1 = 'float32! type/1 = 'integer!][
+			all [value/type/1 = 'float32! type/1 = 'integer! not value/keep?][
 				either right [
 					emit-i32 #{eeb81ac1}			;-- FSITOS s2, s2
 				][
@@ -2777,7 +2777,7 @@ make-profilable make target-class [
 		switch a [									;-- load left operand in d0 or s0
 			imm [
 				either width = 4 [
-					emit-load-imm32/reg to integer! IEEE-754/to-binary32 left 3
+					emit-load-imm32/reg to integer! either keep-bits? args/1 [head reverse compiler/cast/quiet args/1][IEEE-754/to-binary32 left] 3
 					emit-i32 #{ee003a10}			;-- FMSR s0, r3
 				][
 					spec: emitter/store-value none args/1 compiler/get-type args/1
@@ -2832,7 +2832,7 @@ make-profilable make target-class [
 			imm [
 				set-width args/2
 				either width = 4 [
-					emit-load-imm32/reg to integer! IEEE-754/to-binary32 right 3
+					emit-load-imm32/reg to integer! either keep-bits? args/2 [head reverse compiler/cast/quiet args/2][IEEE-754/to-binary32 right] 3
 					emit-i32 #{ee013a10}			;-- FMSR s2, r3
 				][
 					spec: emitter/store-value none args/2 compiler/get-type args/2

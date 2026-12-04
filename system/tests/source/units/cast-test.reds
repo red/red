@@ -857,6 +857,26 @@ Red/System [
 		f4926: either true [as-float thru4926 i][3.1415]
 		--assert 420.0 = f4926
 
+	--test-- "#5346-1"
+		f5346: as-float32 keep 40800000h
+		--assert f5346 = as float32! 4.0
+		i5346: 40A00000h
+		f5346: as-float32 keep i5346
+		--assert f5346 = as float32! 5.0
+
+	--test-- "#5346-2"								;-- as an operand of float operators
+		f5346: as float32! 10.0
+		--assert f5346 > as-float32 keep i5346
+		--assert (as-float32 keep i5346) < f5346
+		--assert (as float32! 15.0) = (f5346 + as-float32 keep i5346)
+		--assert (as float32! -5.0) = ((as-float32 keep i5346) - f5346)
+		--assert (as-float32 keep 40A00000h) = as float32! 5.0
+		--assert f5346 > as-float32 keep 40A00000h
+		--assert (as float32! 50.0) = (f5346 * as-float32 keep 40A00000h)
+		--assert (as float32! 0.5) = ((as-float32 keep 40A00000h) / f5346)
+		keep5346: func [i [integer!] return: [float32!]][(as-float32 keep i) + as float32! 1.0]
+		--assert (as float32! 6.0) = keep5346 i5346
+
 	--test-- "#5572"
 		x5572: as float32! 2
 		--assert 2.0 = as-float x5572

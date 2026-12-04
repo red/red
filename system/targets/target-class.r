@@ -163,6 +163,10 @@ target-class: context [
 		total
 	]
 	
+	keep-bits?: func [arg][							;-- `as float32! keep <integer>`: the bits are the value
+		all [object? arg arg/keep? arg/type/1 = 'float32! 'integer! = first compiler/get-type arg/data]
+	]
+	
 	get-arguments-class: func [args [block!] /local c a b arg][
 		c: 1
 		foreach op [a b][
@@ -176,6 +180,7 @@ target-class: context [
 					integer!  ['imm]
 					decimal!  ['imm]
 					issue!    ['imm]
+					binary!   ['imm]				;-- folded `as float32! keep` literal
 					word! 	  ['ref] 				;-- value needs to be fetched
 					get-word! ['ref]
 					block!    ['reg] 				;-- value in accumulator (or in alt-acc)
