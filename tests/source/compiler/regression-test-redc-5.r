@@ -245,6 +245,47 @@ test
 
 ===start-group=== "Red regressions #4501 - #5000"
 
+	--test-- "#4508"
+		--compile-and-run-this {
+			Red []
+
+			recycle/off
+
+			reactor2!: context [
+				on-change*: function [word old new][
+					reactivity2/check/only self word
+				]
+			]
+
+			reactivity2: context [
+				relations: []
+
+				check: function [reactor /only field][
+					if empty? pos: relations [exit]
+					while [pos: find/same/skip pos reactor 4][
+						word: pos/2
+						pos: skip pos 4
+						if yes [continue]
+						until [head? []]
+					]
+				]
+
+				set 'is2 function ['field reaction][
+					obj: context? field
+					repend relations [obj 'x [] none]
+					set field 1
+				]
+			]
+
+			do [
+				r: make reactor2! [x: 1 is2 y: [x + 1]]
+			]
+			probe r/y
+		}
+		--assert compiled?
+		--assert not crashed?
+		--assert equal? "1" trim/tail qt/output
+
 	--test-- "#4526"
 		--compile-and-run-this {
 			Red []
