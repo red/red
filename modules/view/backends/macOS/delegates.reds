@@ -1157,11 +1157,11 @@ win-will-enter-fullscreen: func [						;-- no zoom report until back from full s
 win-did-enter-fullscreen: func [						;-- the switch is over: a resize event tells the new state, then a switch
 	[cdecl]												;-- asked meanwhile is done. AppKit can refuse a switch asked from its
 	self	[integer!]									;-- notifications, so this is called again from the queue for that;
-	cmd		[integer!]									;-- queued with the window itself as argument, no switch ended
-	notif	[integer!]									;-- (deminiaturized, unhidden)
+	cmd		[integer!]									;-- queued with NSApp as argument, no switch ended (deminiaturized,
+	notif	[integer!]									;-- unhidden). A failed switch passes the window: over too
 ][
 	case [
-		notif = self [set-fullscreen self]
+		notif = NSApp [set-fullscreen self]
 		notif <> 0 [objc_msgSend [self sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" cmd 0 no]]
 		true [
 			objc_setAssociatedObject self RedSwitchKey 0 OBJC_ASSOCIATION_ASSIGN
@@ -1227,7 +1227,7 @@ win-did-deminiaturize: func [
 	z: win-zoomed? self
 	objc_setAssociatedObject self RedZoomedKey as-integer z OBJC_ASSOCIATION_ASSIGN	;-- not tracked while minimized
 	make-event self 0 EVT_SIZE							;-- with the new state (make-event)
-	objc_msgSend [self sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" sel_getUid "windowDidEnterFullScreen:" self no]	;-- a full screen switch asked while minimized
+	objc_msgSend [self sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" sel_getUid "windowDidEnterFullScreen:" NSApp no]	;-- a full screen switch asked while minimized
 ]
 
 app-did-unhide: func [									;-- a full screen switch asked while the app was hidden
@@ -1248,7 +1248,7 @@ app-did-unhide: func [									;-- a full screen switch asked while the app was 
 		i: i - 1
 		w: objc_msgSend [wins sel_getUid "objectAtIndex:" i]
 		if 0 <> (FFh and objc_msgSend [w sel_getUid "respondsToSelector:" sel]) [	;-- a Red window
-			objc_msgSend [w sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" sel w no]
+			objc_msgSend [w sel_getUid "performSelectorOnMainThread:withObject:waitUntilDone:" sel NSApp no]
 		]
 	]
 ]
