@@ -802,8 +802,6 @@ free-faces: func [
 		hFont: as handle! GetWindowLong handle wc-offset - 32	;-- default font
 		if hFont <> null [DeleteObject hFont]
 
-		state: values + FACE_OBJ_SELECTED
-		state/header: TYPE_NONE
 		SetWindowLong handle wc-offset - 4 -1
 	]
 
