@@ -1099,7 +1099,7 @@ change-size: func [
 	either type = window [
 		suspend-window-size-events widget
 		gtk_window_set_default_size widget sx sy			;-- a fixed size window comes back to it from full screen mode
-		if gtk_widget_get_mapped widget [gtk_window_resize widget sx sy]
+		gtk_window_resize widget sx sy						;-- hidden too: GTK uses the default size for the first show only
 		gtk_widget_queue_draw widget
 	][
 		values: get-face-values widget
