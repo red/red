@@ -967,14 +967,14 @@ object [
 			#"^L"	[clean]
 			#"^K"	[clear line pos: 0]				;-- delete the whole line
 		][
-			unless empty? selects [delete-selected]
 			if all [char? char char > 31][
+				unless empty? selects [delete-selected]
 				insert skip line pos char
 				reduce/into [pos 1] undo-stack
 				clear redo-stack
 				pos: pos + 1
+				clear selects
 			]
-			clear selects
 		]
 
 		if caret/rate [caret/rate: none caret/color: caret-clr]
