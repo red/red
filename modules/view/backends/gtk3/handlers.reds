@@ -1217,6 +1217,7 @@ key-press-event: func [
 		if all [
 			key2 > 0
 			key2 <= FFFFh
+			key2 <> 7Fh								;-- DEL = the Delete key: its key event is `delete` (as on Windows and macOS)
 		][
 			special-key: 0
 			return make-event widget key2 or flags EVT_KEY
@@ -1302,6 +1303,7 @@ drop-down-entry-key-press-event: func [
 		if all [
 			key2 > 0
 			key2 <= FFFFh
+			key2 <> 7Fh								;-- DEL = the Delete key: its key event is `delete` (as on Windows and macOS)
 		][
 			special-key: 0
 			res: make-event widget key2 or flags EVT_KEY
