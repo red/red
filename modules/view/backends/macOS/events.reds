@@ -827,7 +827,8 @@ close-pending-windows: func [/local n [integer!] p [int-ptr!]][
 	close-window?: no
 ]
 
-post-quit-msg: func [
+post-app-event: func [
+	data	[integer!]									;-- QuitMsgData: ends the event loop; 0: only wakes it up
 	/local
 		e	[integer!]
 		tm	[float!]
@@ -846,11 +847,13 @@ post-quit-msg: func [
 		0
 		objc_msgSend [objc_getClass "NSGraphicsContext" sel_getUid "currentContext"]
 		0
-		QuitMsgData
+		data
 		0
 	]
 	objc_msgSend [NSApp sel_getUid "postEvent:atStart:" e no]
 ]
+
+post-quit-msg: does [post-app-event QuitMsgData]
 
 do-events: func [
 	no-wait? [logic!]
@@ -882,6 +885,7 @@ do-events: func [
 			]
 		    objc_msgSend [pool sel_getUid "drain"]
 	    ]
+	    if close-window? [post-app-event 0]				;-- the wake-up event of a queued close was dropped above
 	    unless loop-started? [
 		    objc_msgSend [NSApp sel_getUid "activateIgnoringOtherApps:" 1]
 			objc_msgSend [NSApp sel_getUid "finishLaunching"]

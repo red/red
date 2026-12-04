@@ -232,6 +232,7 @@ free-handles: func [
 	sym: symbol/resolve type/symbol
 
 	if all [sym = window not force?][
+		unless close-window? [post-app-event 0]			;-- wakes the event loop up: the close runs at the end of that event
 		close-window?: yes
 		vector/rs-append-int win-array hWnd
 		exit
