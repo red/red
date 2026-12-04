@@ -1761,6 +1761,13 @@ Red [
 		--assert 1/Jan/0000  == transcode/one "1/1/-000"
 		--assert 1/Jan/2001  == transcode/one "1/1/1"
 
+	--test-- "#5634"
+		--assert error? try [transcode/one {"^^(110000)"}]
+		--assert error? try [transcode/one "{^^(110000)}"]
+		--assert error? try [transcode/one {%"^^(110000)"}]
+		--assert error? try [transcode/one {#"^^(110000)"}]
+		--assert 10FFFFh = to-integer first transcode/one {"^^(10FFFF)"}
+
 ===end-group===
 	
 ~~~end-file~~~

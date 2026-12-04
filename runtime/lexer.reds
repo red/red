@@ -1109,7 +1109,7 @@ lexer: context [
 							c: c << 4 + as-integer cb
 							p: p + 1
 						]
-						if any [p = e p/1 <> #")" (as-integer p - s) > 7][ ;-- limit of 6 hexa characters
+						if any [p = e p/1 <> #")" (as-integer p - s) > 7 c > max-char-codepoint][ ;-- limit of 6 hexa characters, and of the Unicode range
 							cp/value: -1 return s
 						]
 						p: p + 1						;-- skip )
