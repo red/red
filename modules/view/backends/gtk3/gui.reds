@@ -2945,7 +2945,10 @@ set-fullscreen: func [									;-- full screen mode on or off
 	][
 		SET-FULLSCREEN(widget null)
 		gtk_window_unfullscreen widget					;-- window-state-event fixes its size again,
-		if all [gtk_widget_get_mapped widget not fullscreen? widget][fix-size-again widget]	;-- or now, shown and not in the mode: no report comes
+		if all [gtk_widget_get_mapped widget not fullscreen? widget][	;-- or now, shown and not in the mode: no report comes
+			fix-size-again widget
+			update-geometry get-face-obj widget			;-- an offset or size that waited is applied
+		]
 	]
 ]
 

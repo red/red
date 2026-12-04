@@ -852,14 +852,19 @@ window-state-event: func [								;-- minimized, maximized or in full screen mod
 		not fullscreen? widget
 	][fix-size-again widget]
 	if GDK_WINDOW_STATE_FULLSCREEN and event/changed and (not event/state) <> 0 [
+		unless gtk_window_get_resizable widget [gtk_window_resize widget 1 1]	;-- a fixed size window takes its size back
 		update-geometry get-face-obj widget					;-- back: an offset or size that waited is applied
 	]
 	if all [
 		event/changed and (GDK_WINDOW_STATE_ICONIFIED or GDK_WINDOW_STATE_MAXIMIZED or GDK_WINDOW_STATE_FULLSCREEN) <> 0
 		event/state and GDK_WINDOW_STATE_WITHDRAWN = 0		;-- shown (or mapped in that state)
 	][
-		SET-STATE-CHANGED(widget widget)				;-- the size the window manager gives next comes as a resize
-		make-event widget 0 EVT_SIZE					;-- with the state it is in now (make-event)
+		either event/changed and GDK_WINDOW_STATE_ICONIFIED = 0 [
+			SET-STATE-CHANGED(widget widget)			;-- reported by GTK's next layout, with the size the window
+		][												;-- manager gives (window-size-allocate)
+			SET-STATE-CHANGED(widget null)
+			make-event widget 0 EVT_SIZE				;-- minimized or back: same size, reported now
+		]
 	]
 	EVT_DISPATCH
 ]
@@ -899,13 +904,14 @@ window-size-allocate: func [
 	SET-CONTAINER-W(widget w)
 	SET-CONTAINER-H(widget h)
 
-	if all [fullscreen? widget pending-facet? get-face-values widget FACE_OBJ_SIZE][	;-- the script's size waits: kept
-		window-ready?: yes
-		exit
-	]
-	if any [
-		sz/x <> w
-		sz/y <> h
+	either any [
+		all [fullscreen? widget pending-facet? get-face-values widget FACE_OBJ_SIZE]	;-- the script's size waits: kept
+		all [sz/x = w sz/y = h]
+	][
+		unless null? GET-STATE-CHANGED(widget) [		;-- a new state with no new size is reported too
+			SET-STATE-CHANGED(widget null)
+			make-event widget 0 EVT_SIZE
+		]
 	][
 		unless null? GET-SIZE-SUSPEND(widget) [
 			SET-SIZE-SUSPEND(widget null)

@@ -4017,8 +4017,8 @@ scroll-y-id:		g_quark_from_string "scroll-y-id"
 #define GET-FULLSCREEN(s)		[g_object_get_qdata s g_quark_from_string "red-fullscreen"]		;-- itself), 2: and seen in it since
 #define SET-FIXED-SIZE(s d)		[g_object_set_qdata s g_quark_from_string "red-fixed-size" d]	;-- not null: made resizable for full
 #define GET-FIXED-SIZE(s)		[g_object_get_qdata s g_quark_from_string "red-fixed-size"]		;-- screen mode only
-#define SET-STATE-CHANGED(s d)	[g_object_set_qdata s g_quark_from_string "red-state-changed" d]	;-- not null: the next size change
-#define GET-STATE-CHANGED(s)	[g_object_get_qdata s g_quark_from_string "red-state-changed"]		;-- gets a resize event
+#define SET-STATE-CHANGED(s d)	[g_object_set_qdata s g_quark_from_string "red-state-changed" d]	;-- not null: a new state, reported by
+#define GET-STATE-CHANGED(s)	[g_object_get_qdata s g_quark_from_string "red-state-changed"]		;-- the next layout (resize event)
 #define SET-HMENU(s d)			[g_object_set_qdata s hmenu-id d]
 #define GET-HMENU(s)			[g_object_get_qdata s hmenu-id]
 #define SET-CONTAINER-W(s d)	[g_object_set_qdata s container-w as int-ptr! d]
