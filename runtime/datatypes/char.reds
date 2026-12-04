@@ -98,24 +98,22 @@ char: context [
 
 		switch TYPE_OF(spec) [
 			TYPE_INTEGER
-			TYPE_CHAR [
-				if ANY [spec/data2 > max-char-codepoint spec/data2 < 0] [
-					fire [TO_ERROR(script out-of-range) spec]
-				]
-				proto/value: spec/data2
-			]
+			TYPE_CHAR [proto/value: spec/data2]
 			TYPE_FLOAT
 			TYPE_PERCENT [
 				fl: as red-float! spec
 				proto/value: as-integer fl/value
-				if ANY [proto/value > 0010FFFFh proto/value < 0] [
-					fire [TO_ERROR(script out-of-range) spec]
-				]
 			]
 			TYPE_BINARY [							;-- first character in UTF-8 encoding
+				unit: binary/rs-length? as red-binary! spec ;-- bytes available
+				if zero? unit [
+					fire [TO_ERROR(script bad-to-arg) datatype/push TYPE_CHAR spec]
+				]
 				p: binary/rs-head as red-binary! spec
-				unit: unicode/utf8-char-size? as-integer p/value
 				proto/value: unicode/decode-utf8-char as c-string! p :unit
+				if proto/value = -1 [					;-- incomplete sequence
+					fire [TO_ERROR(access invalid-utf8) spec]
+				]
 			]
 			TYPE_ANY_STRING [						;-- to char! FIRST series!
 				ser: as red-series! spec
@@ -128,6 +126,13 @@ char: context [
 				proto/value: either unit = 1 [as-integer p/value][string/get-char p unit]
 			]
 			default [fire [TO_ERROR(script bad-to-arg) datatype/push TYPE_CHAR spec]]
+		]
+		if any [
+			proto/value < 0
+			proto/value > max-char-codepoint
+			all [proto/value >= D800h proto/value <= DFFFh] ;-- UTF-16 surrogates
+		][
+			fire [TO_ERROR(script out-of-range) spec]
 		]
 
 		proto/header: TYPE_CHAR

@@ -82,6 +82,21 @@ Red [
 	--test-- "110000h"			--assert error? try [do [to-char 110000h]]
 	--test-- "negative-char1"	--assert error? try [do [to-char -1]]
 	--test-- "negative-char2"	--assert error? try [do [to-char 80000000h]]
+	--test-- "surrogate1"		--assert error? try [do [to-char D800h]]
+	--test-- "surrogate2"		--assert error? try [do [to-char DFFFh]]
+	--test-- "surrogate3"		--assert error? try [do [make char! 55348]]
+	--test-- "surrogate4"		--assert error? try [do [to char! 55296.0]]
+	--test-- "surrogate5"		--assert error? try [do [to char! #"^(DC00)"]]
+	--test-- "surrogate6"		--assert error? try [do [to char! append copy "" #"^(DBFF)"]]
+	--test-- "surrogate7"		--assert error? try [do [to char! #{EDA080}]]
+	--test-- "surrogate8"		--assert #"^(D7FF)" = to-char D7FFh
+	--test-- "surrogate9"		--assert #"^(E000)" = to-char E000h
+	--test-- "empty-binary"		--assert error? try [do [to char! #{}]]
+	--test-- "incomplete-binary"
+		char-ib: copy #{E282AC}
+		clear next char-ib
+		--assert error? try [do [to char! char-ib]]
+		unset 'char-ib
 ===end-group===
 
 ===start-group=== "overflows"
