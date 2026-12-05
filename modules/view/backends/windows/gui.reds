@@ -3432,7 +3432,7 @@ OS-to-image: func [
 			bmp: CreateCompatibleBitmap hScreen width height
 			SelectObject mdc bmp
 			draw: as red-block! (object/get-values face) + FACE_OBJ_DRAW
-			do-draw hWnd as red-image! mdc draw no no no yes	;-- as imprint-layers-deep does, deletes mdc
+			do-draw hWnd as red-image! mdc draw no no no yes	;-- draw-end deletes mdc
 			img: OS-image/from-HBITMAP as integer! bmp 0
 			DeleteObject bmp
 			return img

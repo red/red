@@ -777,18 +777,40 @@ transparent-base?: func [
 ]
 
 #either draw-engine = 'GDI+ [
+render-layered-base: func [						;-- paints a layered base on a 32-bit DC, alpha premultiplied
+	hWnd	[handle!]
+	dc		[handle!]
+	values	[red-value!]
+	width	[integer!]
+	height	[integer!]
+	/local
+		color	[red-tuple!]
+		graphic [integer!]
+][
+	color: as red-tuple! values + FACE_OBJ_COLOR
+	graphic: 0
+	GdipCreateFromHDC dc :graphic
+	if TYPE_OF(color) = TYPE_TUPLE [				;-- update background
+		update-base-background graphic color width height
+	]
+	GdipSetSmoothingMode graphic GDIPLUS_ANTIALIAS
+	update-base-image graphic as red-image! values + FACE_OBJ_IMAGE width height
+	update-base-text
+		hWnd graphic dc
+		as red-string! values + FACE_OBJ_TEXT
+		as red-object! values + FACE_OBJ_FONT
+		as red-object! values + FACE_OBJ_PARA
+		width height null
+	do-draw null as red-image! graphic as red-block! values + FACE_OBJ_DRAW yes no no yes
+	GdipDeleteGraphics graphic
+]
+
 update-base: func [
 	hWnd	[handle!]
 	parent	[handle!]
 	ptDst	[tagPOINT]
 	values	[red-value!]
 	/local
-		img		[red-image!]
-		color	[red-tuple!]
-		cmds	[red-block!]
-		text	[red-string!]
-		font	[red-object!]
-		para	[red-object!]
 		sz		[red-pair!]
 		pt		[red-point2D!]
 		hBitmap [handle!]
@@ -816,14 +838,7 @@ update-base: func [
 		exit
 	]
 
-	img:	as red-image!  values + FACE_OBJ_IMAGE
-	color:	as red-tuple!  values + FACE_OBJ_COLOR
-	cmds:	as red-block!  values + FACE_OBJ_DRAW
-	text:	as red-string! values + FACE_OBJ_TEXT
-	font:	as red-object! values + FACE_OBJ_FONT
-	para:	as red-object! values + FACE_OBJ_PARA
 	sz:		as red-pair!   values + FACE_OBJ_SIZE
-	graphic: 0
 
 	GET_PAIR_XY(sz x y)
 	width: dpi-scale x
@@ -831,14 +846,7 @@ update-base: func [
 	hBackDC: CreateCompatibleDC hScreen
 	hBitmap: CreateCompatibleBitmap hScreen width height
 	SelectObject hBackDC hBitmap
-	GdipCreateFromHDC hBackDC :graphic
-	if TYPE_OF(color) = TYPE_TUPLE [				;-- update background
-		update-base-background graphic color width height
-	]
-	GdipSetSmoothingMode graphic GDIPLUS_ANTIALIAS
-	update-base-image graphic img width height
-	update-base-text hWnd graphic hBackDC text font para width height null
-	do-draw null as red-image! graphic cmds yes no no yes
+	render-layered-base hWnd hBackDC values width height
 
 	ptSrc/x: 0
 	ptSrc/y: 0
@@ -850,7 +858,6 @@ update-base: func [
 	flags: 2
 	UpdateLayeredWindow hWnd null ptDst size hBackDC :ptSrc 0 :bf flags
 
-	GdipDeleteGraphics graphic
 	DeleteObject hBitmap
 	DeleteDC hBackDC
 ]][
@@ -981,6 +988,10 @@ imprint-layers-deep: func [
 	chwnd 		[handle!]
 	cvalues		[red-value!]
 	mdc			[handle!]
+	bmp			[handle!]
+	rc			[RECT_STRUCT value]
+	bi			[BITMAPINFO32 value]
+	bits		[ptr-value!]
 ][
 	if null = values [values: get-face-values hwnd]
 
@@ -990,13 +1001,19 @@ imprint-layers-deep: func [
 	if all [sym = base  layered-win? hwnd][
 		draw: as red-block! values + FACE_OBJ_DRAW
 #either draw-engine = 'GDI+ [
-		either all [bx = 0 by = 0] [
-			;-- paint directly to DC
-			do-draw hwnd as red-image! dc draw no no no yes
-		][
-			do-draw hwnd null draw no yes no yes 		;-- paint into RAM
-			bitblt-memory-dc hwnd yes dc bx by null		;-- blend back
-		]
+		GetClientRect hwnd :rc
+		zero-memory as byte-ptr! :bi size? BITMAPINFO32
+		bi/biSize: 40
+		bi/biWidth: rc/right
+		bi/biHeight: rc/bottom
+		bi/biPlanesBitCnt: 00200001h					;-- 32-bit whatever the display: AlphaBlend's per-pixel alpha needs it
+		mdc: CreateCompatibleDC hScreen
+		bmp: CreateDIBSection mdc bi 0 :bits null 0
+		SelectObject mdc bmp
+		render-layered-base hwnd mdc values rc/right rc/bottom	;-- paint into RAM
+		bitblt-memory-dc hwnd yes dc bx by mdc			;-- blend back
+		DeleteDC mdc
+		DeleteObject bmp
 ][	;-- Direct2D backend
 		do-draw hwnd null draw yes no no yes
 		mdc: get-layered-dc hwnd						;-- staging-texture readback, see #5764
