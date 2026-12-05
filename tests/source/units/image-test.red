@@ -202,6 +202,24 @@ img: make image! 2x2
 
 ===end-group===
 
+===start-group=== "image save to binary"
+	--test-- "save/as encodes PNG, JPEG, BMP and TIFF to a binary"
+		img: make image! reduce [2x2 #{FF000000FF000000FFFFFFFF}]
+		foreach [img-fmt img-magic] [
+			png		[#{89504E470D0A1A0A}]
+			jpeg	[#{FFD8FF}]
+			bmp		[#{424D}]
+			tiff	[#{49492A00} #{4D4D002A}]				;-- little or big-endian
+		][
+			img-bin: try [save/as make binary! 0 img img-fmt]
+			--assert to logic! all [binary? img-bin find img-magic copy/part img-bin length? img-magic/1]
+			img2: try [load/as img-bin img-fmt]
+			--assert to logic! all [image? img2 img2/size = 2x2]
+		]
+		img2: try [load/as save/as make binary! 0 img 'png 'png]
+		--assert to logic! all [image? img2 img2/rgb = img/rgb]
+===end-group===
+
 ===start-group=== "image issues"
 	--test-- "image issue 3651"
 		img: make image! 2x2

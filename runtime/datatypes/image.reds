@@ -327,7 +327,7 @@ image: context [
 		w: IMAGE_WIDTH(image/size)
 		h: IMAGE_HEIGHT(image/size)
 		if any [zero? w zero? h][fire [TO_ERROR(access bad-media)]]
-		if TYPE_OF(dst) = TYPE_NONE [dst: stack/push*]
+		if TYPE_OF(dst) = TYPE_NONE [dst: none/push]	;-- encoders pick file or binary output by its type
 		OS-image/encode image dst format
 	]
 

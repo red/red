@@ -39,6 +39,13 @@ OS-image: context [
 				options		[integer!]
 				return:		[integer!]
 			]
+			CGImageDestinationCreateWithData: "CGImageDestinationCreateWithData" [
+				data		[integer!]
+				type		[integer!]
+				count		[integer!]
+				options		[integer!]
+				return:		[integer!]
+			]
 			CGImageDestinationAddImage: "CGImageDestinationAddImage" [
 				dst			[integer!]
 				image		[integer!]
@@ -170,6 +177,19 @@ OS-image: context [
 				data		[byte-ptr!]
 				length		[integer!]
 				return:		[integer!]
+			]
+			CFDataCreateMutable: "CFDataCreateMutable" [
+				allocator	[integer!]
+				capacity	[integer!]
+				return:		[integer!]
+			]
+			CFDataGetLength: "CFDataGetLength" [
+				data		[integer!]
+				return:		[integer!]
+			]
+			CFDataGetBytePtr: "CFDataGetBytePtr" [
+				data		[integer!]
+				return:		[byte-ptr!]
 			]
 			CFDataCreateWithBytesNoCopy: "CFDataCreateWithBytesNoCopy" [
 				allocator	[integer!]
@@ -720,6 +740,11 @@ OS-image: context [
 			path		[integer!]
 			dst			[integer!]
 			img			[integer!]
+			data		[integer!]
+			len			[integer!]
+			ok			[integer!]
+			bin			[red-binary!]
+			s			[series!]
 	][
 		switch format [
 			IMAGE_BMP  [type: kUTTypeBMP]
@@ -744,7 +769,27 @@ OS-image: context [
 				CFRelease path
 				CFRelease dst
 			]
-			default [0]
+			default [
+				data: CFDataCreateMutable 0 0
+				dst: CGImageDestinationCreateWithData data type 1 0
+				if zero? dst [
+					CFRelease data
+					fire [TO_ERROR(access bad-media)]
+				]
+				CGImageDestinationAddImage dst img 0
+				ok: (as integer! CGImageDestinationFinalize dst) and FFh	;-- C bool: only AL is set
+				CFRelease dst
+				if zero? ok [
+					CFRelease data
+					fire [TO_ERROR(access bad-media)]
+				]
+				len: CFDataGetLength data
+				bin: binary/make-at slot len
+				s: GET_BUFFER(bin)
+				copy-memory as byte-ptr! s/offset CFDataGetBytePtr data len
+				s/tail: as cell! (as byte-ptr! s/offset) + len
+				CFRelease data
+			]
 		]
 		slot
 	]

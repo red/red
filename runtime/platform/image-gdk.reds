@@ -141,6 +141,10 @@ OS-image: context [
 				[variadic]
 				return: 	[logic!]
 			]
+			gdk_pixbuf_save_to_buffer: "gdk_pixbuf_save_to_buffer" [
+				[variadic]
+				return: 	[logic!]
+			]
 			gdk_pixbuf_scale_simple: "gdk_pixbuf_scale_simple"  [
 				src			[handle!]
 				dest_width	[integer!]
@@ -150,6 +154,12 @@ OS-image: context [
 			]
 			g_object_unref: "g_object_unref" [
 				obj 	[handle!]
+			]
+			g_free: "g_free" [
+				mem 	[byte-ptr!]
+			]
+			g_error_free: "g_error_free" [
+				error 	[GError!]
 			]
 		]
 	]
@@ -521,6 +531,10 @@ OS-image: context [
 			bitmap		[integer!]
 			stride		[integer!]
 			bin			[red-binary!]
+			gerr		[integer!]
+			buf			[byte-ptr!]
+			len			[integer!]
+			s			[series!]
 	][
 		if format = IMAGE_GIF [							;-- gdk-pixbuf has no GIF encoder
 			bitmap: lock-bitmap image no
@@ -552,7 +566,21 @@ OS-image: context [
 					probe ["OS-image/encode error: " err/domain " " err/code " " err/message]
 				]
 			]
-			default [0]
+			default [
+				gerr: 0
+				buf: null
+				len: 0
+				either gdk_pixbuf_save_to_buffer [pixbuf :buf :len type :gerr null][
+					bin: binary/make-at slot len
+					s: GET_BUFFER(bin)
+					copy-memory as byte-ptr! s/offset buf len
+					s/tail: as cell! (as byte-ptr! s/offset) + len
+					g_free buf
+				][
+					g_error_free as GError! gerr
+					fire [TO_ERROR(access bad-media)]
+				]
+			]
 		]
 		slot
 	]
