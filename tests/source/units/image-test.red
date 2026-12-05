@@ -494,4 +494,22 @@ img: make image! 2x2
 	]
 ===end-group===
 
+===start-group=== "image load from file"
+	img: make image! reduce [2x2 #{FF000000FF000000FFFFFFFF}]
+	img-file: qt-tmp-dir/img-file-test.png
+
+	--test-- "image loaded from a file keeps its pixels when the file is deleted"
+		save img-file img
+		img2: load img-file
+		delete img-file
+		--assert to logic! all [image? img2 img2/rgb = img/rgb]
+
+	--test-- "image loaded from a file keeps its pixels when the file is overwritten"
+		save img-file img
+		img2: load img-file
+		save img-file make image! 2x2
+		--assert to logic! all [image? img2 img2/rgb = img/rgb]
+		delete img-file
+===end-group===
+
 ~~~end-file~~~

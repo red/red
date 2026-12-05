@@ -55,11 +55,6 @@ OS-image: context [
 				dst			[integer!]
 				return:		[logic!]
 			]
-			CGImageSourceCreateWithURL: "CGImageSourceCreateWithURL" [
-				url			[integer!]
-				options		[integer!]
-				return:		[integer!]
-			]
 			CGColorSpaceCreateDeviceRGB: "CGColorSpaceCreateDeviceRGB" [
 				return:		[integer!]
 			]
@@ -169,6 +164,14 @@ OS-image: context [
 			]
 			CGDataProviderRelease: "CGDataProviderRelease" [
 				provider	[integer!]
+			]
+			CGDataProviderCreateWithURL: "CGDataProviderCreateWithURL" [
+				url			[integer!]
+				return:		[integer!]
+			]
+			CGDataProviderCopyData: "CGDataProviderCopyData" [
+				provider	[integer!]
+				return:		[integer!]
 			]
 		]
 		"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" cdecl [
@@ -566,11 +569,19 @@ OS-image: context [
 		/local
 			img-data [integer!]
 			path	 [integer!]
+			provider [integer!]
+			data	 [integer!]
 			h		 [int-ptr!]
 	][
 		path: simple-io/to-NSURL src yes
-		img-data: CGImageSourceCreateWithURL path 0
+		provider: CGDataProviderCreateWithURL path
 		CFRelease path
+		if zero? provider [return null]
+		data: CGDataProviderCopyData provider			;-- the image decodes this copy, never the file
+		CGDataProviderRelease provider
+		if zero? data [return null]
+		img-data: CGImageSourceCreateWithData as int-ptr! data 0
+		CFRelease data
 		if zero? img-data [return null]
 		h: as int-ptr! CGImageSourceCreateImageAtIndex img-data 0 0
 		CFRelease img-data
