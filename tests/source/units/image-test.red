@@ -220,6 +220,16 @@ img: make image! 2x2
 		--assert to logic! all [image? img2 img2/rgb = img/rgb]
 ===end-group===
 
+===start-group=== "image save errors"
+	img: make image! reduce [2x2 #{FF000000FF000000FFFFFFFF}]
+
+	--test-- "save of an image onto a directory raises cannot-open"
+		img-dir: make-dir qt-tmp-dir/img-dir-test.png
+		set/any 'img-err try [save qt-tmp-dir/img-dir-test.png img]
+		--assert to logic! all [error? :img-err img-err/id = 'cannot-open]
+		delete img-dir
+===end-group===
+
 ===start-group=== "image issues"
 	--test-- "image issue 3651"
 		img: make image! 2x2

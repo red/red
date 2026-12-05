@@ -32,13 +32,6 @@ OS-image: context [
 
 	#import [
 		"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices" cdecl [
-			CGImageDestinationCreateWithURL: "CGImageDestinationCreateWithURL" [
-				url			[integer!]
-				type		[integer!]
-				count		[integer!]
-				options		[integer!]
-				return:		[integer!]
-			]
 			CGImageDestinationCreateWithData: "CGImageDestinationCreateWithData" [
 				data		[integer!]
 				type		[integer!]
@@ -748,7 +741,6 @@ OS-image: context [
 		return: [red-value!]
 		/local
 			type		[integer!]
-			path		[integer!]
 			dst			[integer!]
 			img			[integer!]
 			data		[integer!]
@@ -767,41 +759,25 @@ OS-image: context [
 		]
 
 		img: to-cgimage image
-		switch TYPE_OF(slot) [
-			TYPE_URL
-			TYPE_FILE [
-				path: simple-io/to-NSURL as red-string! slot yes
-				dst: CGImageDestinationCreateWithURL path type 1 0
-				;if zero? dst []				;-- error
-				CGImageDestinationAddImage dst img 0
-				unless CGImageDestinationFinalize dst [
-					0 ;-- error
-				]
-				CFRelease path
-				CFRelease dst
-			]
-			default [
-				data: CFDataCreateMutable 0 0
-				dst: CGImageDestinationCreateWithData data type 1 0
-				if zero? dst [
-					CFRelease data
-					fire [TO_ERROR(access bad-media)]
-				]
-				CGImageDestinationAddImage dst img 0
-				ok: (as integer! CGImageDestinationFinalize dst) and FFh	;-- C bool: only AL is set
-				CFRelease dst
-				if zero? ok [
-					CFRelease data
-					fire [TO_ERROR(access bad-media)]
-				]
-				len: CFDataGetLength data
-				bin: binary/make-at slot len
-				s: GET_BUFFER(bin)
-				copy-memory as byte-ptr! s/offset CFDataGetBytePtr data len
-				s/tail: as cell! (as byte-ptr! s/offset) + len
-				CFRelease data
-			]
+		data: CFDataCreateMutable 0 0					;-- for any target: SAVE writes the file
+		dst: CGImageDestinationCreateWithData data type 1 0
+		if zero? dst [
+			CFRelease data
+			fire [TO_ERROR(access bad-media)]
 		]
+		CGImageDestinationAddImage dst img 0
+		ok: (as integer! CGImageDestinationFinalize dst) and FFh	;-- C bool: only AL is set
+		CFRelease dst
+		if zero? ok [
+			CFRelease data
+			fire [TO_ERROR(access bad-media)]
+		]
+		len: CFDataGetLength data
+		bin: binary/make-at slot len
+		s: GET_BUFFER(bin)
+		copy-memory as byte-ptr! s/offset CFDataGetBytePtr data len
+		s/tail: as cell! (as byte-ptr! s/offset) + len
+		CFRelease data
 		slot
 	]
 
