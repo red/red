@@ -200,6 +200,14 @@ img: make image! 2x2
 		im3: make image! [2x2 #{0B00000C00000F0000100000}]
 		--assert im2 = im3
 
+	img-copy-rgb: #{FF000000FF000000FFFFFFFF}
+
+	--test-- "copy keeps its pixels when the image changes"
+		img: make image! reduce [2x2 img-copy-rgb]
+		img2: copy img
+		img/1: 0.0.0
+		--assert img2/rgb = img-copy-rgb
+
 ===end-group===
 
 ===start-group=== "image save to binary"

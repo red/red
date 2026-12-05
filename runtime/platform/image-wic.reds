@@ -1115,7 +1115,7 @@ OS-image: context [
 	][
 		this: get-handle src no
 		IFAC: as IWICImagingFactory wic-factory/vtbl
-		IFAC/CreateBitmapFromSource wic-factory this WICBitmapCacheOnDemand :bitmap
+		IFAC/CreateBitmapFromSource wic-factory this WICBitmapCacheOnLoad :bitmap	;-- copies now: the source can change before first use
 		dst/size: src/size
 		dst/header: TYPE_IMAGE
 		dst/head: 0
