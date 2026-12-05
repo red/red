@@ -55,14 +55,6 @@ OS-image: context [
 				pixbuf 		[handle!]
 				pixel 		[integer!]
 			]
-			gdk_pixbuf_new_subpixbuf: "gdk_pixbuf_new_subpixbuf" [
-				pixbuf 		[handle!]
-				x			[integer!]
-				y			[integer!]
-				width		[integer!]
-				height		[integer!]
-				return:		[handle!]
-			]
 			gdk_pixbuf_new_from_bytes: "gdk_pixbuf_new_from_bytes" [
 				data 		[handle!]
 				colorsp 	[integer!]
@@ -638,6 +630,9 @@ OS-image: context [
 			handle0	[int-ptr!]
 			handle	[int-ptr!]
 			scan0	[int-ptr!]
+			chs		[integer!]
+			ss		[integer!]
+			ds		[integer!]
 	][
 		inode0: as img-node! (as series! src/node/value) + 1
 		handle0: inode0/handle
@@ -650,7 +645,17 @@ OS-image: context [
 			src-buf: as byte-ptr! inode0/buffer
 			copy-rect dst-buf w * 4 src-buf width * 4 x y h
 		][
-			handle: gdk_pixbuf_new_subpixbuf gdk_pixbuf_copy handle0 x y w h
+			handle: gdk_pixbuf_new 0 gdk_pixbuf_get_has_alpha handle0 8 w h	;-- a sub-pixbuf would keep its whole parent
+			chs: gdk_pixbuf_get_n_channels handle0
+			ss: gdk_pixbuf_get_rowstride handle0
+			ds: gdk_pixbuf_get_rowstride handle
+			src-buf: (gdk_pixbuf_get_pixels handle0) + (y * ss) + (x * chs)
+			dst-buf: gdk_pixbuf_get_pixels handle
+			loop h [
+				copy-memory dst-buf src-buf w * chs
+				src-buf: src-buf + ss
+				dst-buf: dst-buf + ds
+			]
 			dst/node: make-node handle null 0 w h
 		]
 		dst/size: h << 16 or w
