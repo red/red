@@ -228,6 +228,12 @@ img: make image! 2x2
 		set/any 'img-err try [save qt-tmp-dir/img-dir-test.png img]
 		--assert to logic! all [error? :img-err img-err/id = 'cannot-open]
 		delete img-dir
+
+	--test-- "save of an image into a missing directory raises cannot-open"
+		set/any 'img-err try [save qt-tmp-dir/no-such-dir/img-file-test.png img]
+		--assert to logic! all [error? :img-err img-err/id = 'cannot-open]
+		set/any 'img-err try [save/as qt-tmp-dir/no-such-dir/img-file-test.bin img 'png]
+		--assert to logic! all [error? :img-err img-err/id = 'cannot-open]
 ===end-group===
 
 ===start-group=== "image issues"

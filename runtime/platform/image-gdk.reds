@@ -137,10 +137,6 @@ OS-image: context [
 				err 		[handle!]
 				return: 	[logic!]
 			]
-			gdk_pixbuf_save: "gdk_pixbuf_save" [
-				[variadic]
-				return: 	[logic!]
-			]
 			gdk_pixbuf_save_to_buffer: "gdk_pixbuf_save_to_buffer" [
 				[variadic]
 				return: 	[logic!]
@@ -524,10 +520,7 @@ OS-image: context [
 		return: [red-value!]
 		/local
 			type		[c-string!]
-			path		[c-string!]
 			pixbuf		[handle!]
-			err 		[GError!]
-			perr		[ptr-value!]
 			bitmap		[integer!]
 			stride		[integer!]
 			bin			[red-binary!]
@@ -556,31 +549,18 @@ OS-image: context [
 		]
 
 		pixbuf: to-pixbuf image
-		switch TYPE_OF(slot) [
-			TYPE_URL
-			TYPE_FILE [
-				perr/value: null
-				path: file/to-OS-path as red-string! slot
-				unless gdk_pixbuf_save [pixbuf path type :perr null] [
-					err: as GError! perr/value
-					probe ["OS-image/encode error: " err/domain " " err/code " " err/message]
-				]
-			]
-			default [
-				gerr: 0
-				buf: null
-				len: 0
-				either gdk_pixbuf_save_to_buffer [pixbuf :buf :len type :gerr null][
-					bin: binary/make-at slot len
-					s: GET_BUFFER(bin)
-					copy-memory as byte-ptr! s/offset buf len
-					s/tail: as cell! (as byte-ptr! s/offset) + len
-					g_free buf
-				][
-					g_error_free as GError! gerr
-					fire [TO_ERROR(access bad-media)]
-				]
-			]
+		gerr: 0
+		buf: null										;-- for any target: SAVE writes the file
+		len: 0
+		either gdk_pixbuf_save_to_buffer [pixbuf :buf :len type :gerr null][
+			bin: binary/make-at slot len
+			s: GET_BUFFER(bin)
+			copy-memory as byte-ptr! s/offset buf len
+			s/tail: as cell! (as byte-ptr! s/offset) + len
+			g_free buf
+		][
+			g_error_free as GError! gerr
+			fire [TO_ERROR(access bad-media)]
 		]
 		slot
 	]
