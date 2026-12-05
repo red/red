@@ -864,22 +864,9 @@ do-events: func [
 		timeout [integer!]
 		event	[int-ptr!]
 		outer	[integer!]
-		win		[integer!]
-		state	[red-block!]
-		owner	[red-logic!]
 ][
 	msg?: no
 	timeout: 0
-	unless no-wait? [										;-- the window in front is the one this loop is started for,
-		win: objc_msgSend [objc_msgSend [NSApp sel_getUid "orderedWindows"] sel_getUid "firstObject"]	;-- even one on
-		if all [win <> 0 red-face? win][					;-- another screen or closed in its SHOW: mark it (state/4)
-			state: as red-block! (get-face-values win) + FACE_OBJ_STATE	;-- as view.red's do-events does
-			if TYPE_OF(state) = TYPE_BLOCK [
-				owner: as red-logic! (block/rs-head state) + 3
-				if TYPE_OF(owner) = TYPE_LOGIC [owner/value: yes]	;-- not a dragged window's drag-info
-			]
-		]
-	]
 	outer: objc_getAssociatedObject NSApp RedPoolKey		;-- 0: called from an actor (an event's pool is in use)
 	objc_setAssociatedObject NSApp RedPoolKey 0 OBJC_ASSOCIATION_ASSIGN
 	if outer <> 0 [objc_msgSend [outer sel_getUid "drain"]]	;-- what Red code autoreleased since the last call

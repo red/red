@@ -1085,6 +1085,7 @@ view: function [
 		do-events/no-wait
 		spec							;-- return root face
 	][
+		if spec/state [spec/state/4: yes]				;-- the window this loop waits for, even one closed in its SHOW or on another screen
 		do-events ()					;-- return unset! value by default
 	]
 	system/view/auto-sync?: sync?
