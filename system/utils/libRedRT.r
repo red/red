@@ -116,7 +116,7 @@ libRedRT: context [
 				pos: find tree obj
 				change/only pos to paren! reduce [append copy obj-path sym]
 			]
-			if object? obj [
+			if all [sym object? obj][					;-- an unnamed object has no path to its fields
 				foreach w next first obj [
 					if object? o: get in obj w [
 						append obj-path load mold/flat sym	;-- clean-up unwanted newlines hints
