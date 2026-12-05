@@ -607,7 +607,7 @@ OS-image: context [
 		height: IMAGE_HEIGHT(inode0/size)
 		pixels: width * height * 4
 
-		either null? handle0 [
+		either inode0/flags and IMG_NODE_HAS_BUFFER <> 0 [		;-- the pixbuf can be older than the buffer
 			scan0: as int-ptr! allocate pixels
 			dst/node: make-node null scan0 IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED width height
 			copy-memory as byte-ptr! scan0 as byte-ptr! inode0/buffer pixels
@@ -644,7 +644,7 @@ OS-image: context [
 		width: IMAGE_WIDTH(inode0/size)
 		height: IMAGE_HEIGHT(inode0/size)
 
-		either null? handle0 [
+		either inode0/flags and IMG_NODE_HAS_BUFFER <> 0 [		;-- the pixbuf can be older than the buffer
 			dst-buf: allocate w * h * 4
 			dst/node: make-node null as int-ptr! dst-buf IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED w h
 			src-buf: as byte-ptr! inode0/buffer

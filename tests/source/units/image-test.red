@@ -208,6 +208,23 @@ img: make image! 2x2
 		img/1: 0.0.0
 		--assert img2/rgb = img-copy-rgb
 
+	--test-- "copy of a loaded image has its pixel changes"
+		img: load/as save/as make binary! 0 make image! reduce [2x2 img-copy-rgb] 'png 'png
+		img/1: 0.0.0
+		img2: copy img
+		img3: copy/part img 2x1
+		--assert img2/rgb = #{00000000FF000000FFFFFFFF}
+		--assert img3/rgb = #{00000000FF00}
+
+	--test-- "copy of a saved image keeps its pixels when the image changes"
+		img: make image! reduce [2x2 img-copy-rgb]
+		save/as make binary! 0 img 'png						;-- makes the OS image of IMG
+		img2: copy img
+		img3: copy/part img 2x1
+		img/1: 0.0.0
+		--assert img2/rgb = img-copy-rgb
+		--assert img3/rgb = #{FF000000FF00}
+
 ===end-group===
 
 ===start-group=== "image save to binary"
