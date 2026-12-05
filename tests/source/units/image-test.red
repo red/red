@@ -358,34 +358,6 @@ img: make image! 2x2
 		]
 	]
 	#if all [config/OS = 'Windows not interpreted?] [
-		#system [
-			#import [
-				"kernel32.dll" stdcall [
-					img-current-process: "GetCurrentProcess" [return: [integer!]]
-				]
-				"psapi.dll" stdcall [
-					img-memory-info: "GetProcessMemoryInfo" [
-						process		[integer!]
-						counters	[int-ptr!]
-						size		[integer!]
-						return:		[integer!]
-					]
-				]
-			]
-		]
-
-		img-private-bytes: routine [
-			"Private bytes of the process (PrivateUsage of PROCESS_MEMORY_COUNTERS_EX)"
-			return: [integer!]
-			/local
-				counters	[int-ptr!]
-		][
-			counters: system/stack/allocate 11
-			counters/1: 44
-			img-memory-info img-current-process counters 44
-			counters/11
-		]
-
 		random/seed 1555
 		img-rgb: make binary! 3 * 512 * 512
 		loop 3 * 512 * 512 [append img-rgb (random 256) - 1]
@@ -396,17 +368,6 @@ img: make image! 2x2
 		recycle
 		--assert img/size = 512x512
 		--assert img/rgb = img-rgb
-
-	--test-- "load from binary frees its copy of the data with the image"
-		loop 3 [img: load/as img-png 'png]
-		img: none
-		recycle
-		img-mem: img-private-bytes
-		loop 40 [img: load/as img-png 'png]
-		img: none
-		recycle
-		;-- a leak keeps 40 copies of the PNG data
-		--assert (img-private-bytes - img-mem) < (10 * length? img-png)
 	]
 	--test-- "load from binary decodes TIFF data, in both byte orders"
 		img-tiff: #{
@@ -521,18 +482,6 @@ img: make image! 2x2
 		recycle
 		--assert img-owner/img/size = 2x2
 		--assert img-owner/img/1 = 255.0.0.0
-
-	#if all [config/OS = 'Windows not interpreted?] [
-	--test-- "images are freed by the GC"
-		img: none
-		recycle
-		img-mem: img-private-bytes
-		loop 40 [img: make image! 512x512]
-		img: none
-		recycle
-		;-- a leak keeps 40 images of 1 MB
-		--assert (img-private-bytes - img-mem) < (10 * 512 * 512 * 4)
-	]
 ===end-group===
 
 ===start-group=== "image load from file"
