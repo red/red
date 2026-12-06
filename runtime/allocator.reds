@@ -213,6 +213,44 @@ free-virtual: func [
 ]
 
 ;-------------------------------------------
+;-- Reserve paged virtual memory region, committed by parts with commit-virtual
+;-------------------------------------------
+reserve-virtual: func [
+	size 	[integer!]						;-- reserved size in bytes
+	return: [int-ptr!]						;-- reserved memory region pointer, released by free-virtual
+	/local
+		ptr [int-ptr!]
+][
+	size: round-to size + 4	platform/page-size	;-- account for header (one word)
+	memory/total: memory/total + size
+	catch OS_ERROR_VMEM_ALL [
+		ptr: platform/reserve-virtual size		;-- only the header's page committed
+	]
+	if all [system/thrown > OS_ERROR_VMEM system/thrown <= OS_ERROR_VMEM_ALL][ ;-- ignore any pending exception
+		system/thrown: 0
+		fire [TO_ERROR(internal no-memory)]
+	]
+	ptr/value: size							;-- store size in header
+	ptr + 1									;-- return pointer after header
+]
+
+;-------------------------------------------
+;-- Commit the pages of a reserved region covering some bytes
+;-------------------------------------------
+commit-virtual: func [
+	ptr		[byte-ptr!]						;-- first byte to make usable
+	size	[integer!]						;-- bytes to make usable
+][
+	catch OS_ERROR_VMEM_ALL [
+		platform/commit-virtual ptr size
+	]
+	if all [system/thrown > OS_ERROR_VMEM system/thrown <= OS_ERROR_VMEM_ALL][ ;-- ignore any pending exception
+		system/thrown: 0
+		fire [TO_ERROR(internal no-memory)]
+	]
+]
+
+;-------------------------------------------
 ;-- Free all frames (part of Red's global exit handler)
 ;-------------------------------------------
 free-all: func [

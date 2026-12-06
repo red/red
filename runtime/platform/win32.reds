@@ -13,6 +13,9 @@ Red/System [
 #include %COM.reds
 
 #define VA_COMMIT_RESERVE	3000h						;-- MEM_COMMIT | MEM_RESERVE
+#define VA_COMMIT			1000h						;-- MEM_COMMIT
+#define VA_RESERVE			2000h						;-- MEM_RESERVE
+#define VA_PAGE_NONE		01h							;-- PAGE_NOACCESS
 #define VA_PAGE_RW			04h							;-- PAGE_READWRITE
 #define VA_PAGE_RWX			40h							;-- PAGE_EXECUTE_READWRITE
 
@@ -438,6 +441,33 @@ platform: context [
 		if zero? VirtualFree ptr 0 8000h [				;-- MEM_RELEASE: 0x8000
 			 throw OS_ERROR_VMEM_RELEASE_FAILED
 		]
+	]
+
+	;-------------------------------------------
+	;-- Reserve paged virtual memory region from OS, its first page committed
+	;-------------------------------------------
+	reserve-virtual: func [
+		size 	[integer!]								;-- reserved size in bytes (page size multiple)
+		return: [int-ptr!]								;-- reserved memory region pointer
+		/local ptr
+	][
+		ptr: VirtualAlloc null size VA_RESERVE VA_PAGE_NONE
+		if all [ptr <> null null? VirtualAlloc as byte-ptr! ptr page-size VA_COMMIT VA_PAGE_RW][
+			VirtualFree ptr 0 8000h						;-- MEM_RELEASE: 0x8000
+			ptr: null
+		]
+		if ptr = null [throw OS_ERROR_VMEM_OUT_OF_MEMORY]
+		ptr
+	]
+
+	;-------------------------------------------
+	;-- Commit the pages of a reserved region covering some bytes
+	;-------------------------------------------
+	commit-virtual: func [
+		ptr		[byte-ptr!]								;-- first byte to commit
+		size	[integer!]								;-- bytes to commit
+	][
+		if null? VirtualAlloc ptr size VA_COMMIT VA_PAGE_RW [throw OS_ERROR_VMEM_OUT_OF_MEMORY]
 	]
 
 	init-gdiplus: func [/local startup-input][

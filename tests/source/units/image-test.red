@@ -2,6 +2,7 @@ Red [
 	Title:   "Red image test script"
 	Author:  "bitbegin"
 	File: 	 %image-test.red
+	Needs:	 WebP
 	Tabs:	 4
 	Rights:  "Copyright (C) 2011-2018 Red Foundation. All rights reserved."
 	License: "BSD-3 - https://github.com/red/red/blob/origin/BSD-3-License.txt"
@@ -471,6 +472,98 @@ img: make image! 2x2
 		img3: load test-gif
 		--assert to logic! all [image? img3 img3/size = 1x2 img3/rgb = #{FF00000000FF}]
 		delete test-gif
+
+	--test-- "WebP codec loads lossless, lossy, and lossy with alpha data"
+		img-webp: #{
+			524946462C000000574542505650384C1F0000002F014000001F201048DE1F3A8DF9171014FC1FDDFC47640FE0060C11
+			FD0F0100
+		}
+		img: load/as img-webp 'webp
+		--assert to logic! all [image? img img/size = 2x2 img/rgb = #{FF000000FF000000FFFFFFFF}]
+		img-webp: #{
+			524946465C000000574542505650382050000000B002009D012A0400040001402625B00274BA00D400F400C900059B59
+			785800FEBE8FF4F2EDBC5FFF3936FFE54D0456137995FA6A7FF25B17CEA6DDF8341CBF437ED77DDFC115BFE0DFEAADEA
+			6F150000
+		}
+		img: load/as img-webp 'webp						;-- pixels as libwebp decodes them
+		--assert to logic! all [
+			image? img
+			img/size = 4x4
+			img/rgb = #{9C16068E1321721058650E74A44C1C9649387B476F6D448B8D9221808F3D648C76558B9096C93888C6546DC38B5EC2A7}
+			img/alpha = #{00000000000000000000000000000000}
+		]
+		img-webp: #{
+			524946467600000057454250565038580A00000010000000030000030000414C50480C0000000D1730101111C6A246F4
+			3F025650382044000000B001009D012A0400040001402625B00274010EFE02EC00FEF2EAEB231FEA957F83EE57C989D8
+			89AFE9C97DEDBC5FFEAE55998881FFFF4A1A338A0FFFFA18A6D771800000
+		}
+		img: load/as img-webp 'webp
+		--assert to logic! all [
+			image? img
+			img/size = 4x4
+			img/rgb = #{BB060AB70518AF0336AB0345C01C0FBB1B1FB31A3CB0194AC24013BD4021B53E40B23D4EC65718C25626BA5445B65453}
+			img/alpha = #{FFDFBF9FEFCFAF8FDFBF9F7FCFAF8F6F}
+		]
+
+	--test-- "WebP codec rejects data it cannot decode"
+		--assert none? load/as #{0102030405060708090A0B0C0D0E0F10} 'webp
+		--assert error? try [load/as copy/part img-webp 100 'webp]
+		img-webp: #{										;-- lossy image cut in its coefficients, sizes adjusted
+			5249464634000000574542505650382028000000B002009D012A0400040001402625B00274BA00D400F400C900059B59
+			785800FEBE8FF4F2EDBC5FFF
+		}
+		--assert error? try [load/as img-webp 'webp]
+
+	--test-- "WebP codec saves a part of a loaded image"
+		img: make image! reduce [2x2 #{FF000000FF000000FFFFFFFF}]
+		img-crop-file: qt-tmp-dir/test-crop.png
+		save img-crop-file img
+		img-crop-png: read/binary img-crop-file
+		delete img-crop-file
+		img2: copy/part load/as img-crop-png 'png 1x2
+		img3: load/as save/as none img2 'webp 'webp
+		--assert to logic! all [image? img3 img3/size = 1x2 img3/rgb = #{FF00000000FF}]
+
+	--test-- "WebP codec saves and loads .webp files, losslessly"
+		img: make image! reduce [2x2 #{FF000000FF000000FFFFFFFF}]
+		img/2: 0.255.0.200
+		test-webp: qt-tmp-dir/test-codec.webp
+		save test-webp img
+		img2: load test-webp
+		--assert to logic! all [image? img2 img2/size = 2x2 img2/rgb = img/rgb img2/alpha = img/alpha]
+		delete test-webp
+		random/seed 1555
+		img: make image! 64x48
+		repeat i 64 * 48 [img/:i: random 255.255.255.255]
+		img2: load/as save/as none img 'webp 'webp
+		--assert to logic! all [image? img2 img2/size = 64x48 img2/rgb = img/rgb img2/alpha = img/alpha]
+
+	--test-- "WebP codec saves lossy images, of a chosen quality"
+		near?: function [a [binary!] b [binary!] tolerance [integer!]][
+			repeat i length? a [if tolerance < absolute a/:i - b/:i [return no]]
+			yes
+		]
+		system/codecs/webp/lossless?: no
+		img: make image! 40x24
+		repeat y 24 [repeat x 40 [poke img as-pair x y as-color x * 6 y * 10 128]]
+		bin: save/as none img 'webp
+		img2: load/as bin 'webp
+		--assert "VP8 " = to string! copy/part skip bin 12 4
+		--assert to logic! all [image? img2 img2/size = 40x24 near? img/rgb img2/rgb 16 img2/alpha = img/alpha]
+		system/codecs/webp/quality: 100
+		bin2: save/as none img 'webp
+		img2: load/as bin2 'webp
+		--assert (length? bin2) > length? bin
+		--assert near? img/rgb img2/rgb 8
+		alpha: make binary! 960
+		repeat i 960 [append alpha i % 256]
+		img/alpha: alpha
+		bin: save/as none img 'webp
+		img2: load/as bin 'webp
+		--assert "VP8X" = to string! copy/part skip bin 12 4
+		--assert to logic! all [image? img2 near? img/rgb img2/rgb 8 img2/alpha = img/alpha]
+		system/codecs/webp/lossless?: yes
+		system/codecs/webp/quality: 75
 ===end-group===
 
 ===start-group=== "image GC"

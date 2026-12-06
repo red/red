@@ -11,6 +11,7 @@ Red/System [
 ]
 
 
+#define MMAP_PROT_NONE		00h
 #define MMAP_PROT_RW		03h				;-- PROT_READ | PROT_WRITE
 #define MMAP_PROT_RWX		07h				;-- PROT_READ | PROT_WRITE | PROT_EXEC
 
@@ -21,6 +22,7 @@ Red/System [
 
 #define SYSCALL_MMAP		197
 #define SYSCALL_MUNMAP		73
+#define SYSCALL_MPROTECT	74
 
 
 platform: context [
@@ -53,6 +55,12 @@ platform: context [
 		munmap: SYSCALL_MUNMAP [
 			address		[byte-ptr!]
 			size		[integer!]
+			return:		[integer!]
+		]
+		mprotect: SYSCALL_MPROTECT [
+			address		[byte-ptr!]
+			size		[integer!]
+			protection	[integer!]
 			return:		[integer!]
 		]
 	]
@@ -90,6 +98,35 @@ platform: context [
 		if -1 = munmap as byte-ptr! ptr ptr/value [
 			throw OS_ERROR_VMEM_RELEASE_FAILED
 		]
+	]
+
+	;-------------------------------------------
+	;-- Reserve paged virtual memory region from OS, its first page committed
+	;-------------------------------------------
+	reserve-virtual: func [
+		size	[integer!]						;-- reserved size in bytes (page size multiple)
+		return: [int-ptr!]						;-- reserved memory region pointer
+		/local ptr [byte-ptr!]
+	][
+		ptr: mmap null size MMAP_PROT_NONE MMAP_MAP_PRIVATE or MMAP_MAP_ANONYMOUS -1 0 0
+		if -1 = as-integer ptr [throw OS_ERROR_VMEM_OUT_OF_MEMORY]
+		if 0 <> mprotect ptr page-size MMAP_PROT_RW [
+			munmap ptr size
+			throw OS_ERROR_VMEM_OUT_OF_MEMORY
+		]
+		as int-ptr! ptr
+	]
+
+	;-------------------------------------------
+	;-- Commit the pages of a reserved region covering some bytes
+	;-------------------------------------------
+	commit-virtual: func [
+		ptr		[byte-ptr!]						;-- first byte to commit
+		size	[integer!]						;-- bytes to commit
+		/local p [byte-ptr!]
+	][
+		p: as byte-ptr! (as-integer ptr) and (0 - page-size)	;-- start of its page
+		if 0 <> mprotect p size + as-integer ptr - p MMAP_PROT_RW [throw OS_ERROR_VMEM_OUT_OF_MEMORY]
 	]
 
 	init: does [

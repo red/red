@@ -83,6 +83,21 @@ platform: context [
 			throw OS_ERROR_VMEM_RELEASE_FAILED
 		]
 	]
+
+	;-------------------------------------------
+	;-- Reserve paged virtual memory region from OS: mapped whole, no protection change used here
+	;-------------------------------------------
+	reserve-virtual: func [
+		size 	[integer!]						;-- reserved size in bytes (page size multiple)
+		return: [int-ptr!]						;-- memory region pointer
+	][
+		allocate-virtual size no
+	]
+
+	;-------------------------------------------
+	;-- Commit the pages of a reserved region: reserve-virtual mapped them all
+	;-------------------------------------------
+	commit-virtual: func [ptr [byte-ptr!] size [integer!]][]
 	
 	init: does [
 		page-size: sysconf SC_PAGE_SIZE

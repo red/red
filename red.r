@@ -406,7 +406,7 @@ pack: func [in [byte-ptr!] size [integer!] out [byte-ptr!] out-size [integer!] r
 		script: either all [
 			opts/GUI-engine
 			find [Windows macOS Linux] opts/OS
-		][ [[Needs: [View CSV JSON]]] ][ [[Needs: [CSV JSON]]] ]
+		][ [[Needs: [View CSV JSON WebP]]] ][ [[Needs: [CSV JSON WebP]]] ]
 		
 		result: red/compile script opts
 		print [

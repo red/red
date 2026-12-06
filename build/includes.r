@@ -304,6 +304,12 @@ write %build/bin/sources.r set-cache [
 				]
 			]
 		]
+		%webp/ [
+			%webp.red
+			%webp.reds
+			%vp8.reds
+			%vp8l.reds
+		]
 	]
 	%libRed/ [
 		%libRed.def
