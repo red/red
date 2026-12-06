@@ -23,11 +23,10 @@ put system/codecs 'csv context [
 	Name:      'CSV
 	Mime-Type: [text/csv]
 	Suffixes:  [%.csv]
-	encode: func [data [any-type!] where [file! url! none!]] [
+	encode: func [data [any-type!] settings [object! none!]] [
 		to-csv data
 	]
-	decode: func [text [string! binary! file!]] [
-		if file? text [text: read text]
+	decode: func [text [string! binary!] settings [object! none!]] [
 		if binary? text [text: to string! text]
 		load-csv text
 	]

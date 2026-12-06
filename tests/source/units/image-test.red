@@ -543,14 +543,14 @@ img: make image! 2x2
 			repeat i length? a [if tolerance < absolute a/:i - b/:i [return no]]
 			yes
 		]
-		system/codecs/webp/lossless?: no
+		system/codecs/webp/settings/lossless?: no
 		img: make image! 40x24
 		repeat y 24 [repeat x 40 [poke img as-pair x y as-color x * 6 y * 10 128]]
 		bin: save/as none img 'webp
 		img2: load/as bin 'webp
 		--assert "VP8 " = to string! copy/part skip bin 12 4
 		--assert to logic! all [image? img2 img2/size = 40x24 near? img/rgb img2/rgb 16 img2/alpha = img/alpha]
-		system/codecs/webp/quality: 100
+		system/codecs/webp/settings/quality: 100
 		bin2: save/as none img 'webp
 		img2: load/as bin2 'webp
 		--assert (length? bin2) > length? bin
@@ -562,8 +562,20 @@ img: make image! 2x2
 		img2: load/as bin 'webp
 		--assert "VP8X" = to string! copy/part skip bin 12 4
 		--assert to logic! all [image? img2 near? img/rgb img2/rgb 8 img2/alpha = img/alpha]
-		system/codecs/webp/lossless?: yes
-		system/codecs/webp/quality: 75
+		system/codecs/webp/settings/lossless?: yes
+		system/codecs/webp/settings/quality: 75
+
+	--test-- "WebP codec encodes with the settings given to encode/options"
+		img: make image! 40x24
+		repeat y 24 [repeat x 40 [poke img as-pair x y as-color x * 6 y * 10 128]]
+		bin: encode/options 'webp img [lossless?: no quality: 50]
+		bin2: encode/options 'webp img object [lossless?: no quality: 100]
+		--assert "VP8 " = to string! copy/part skip bin 12 4
+		--assert (length? bin2) > length? bin
+		bin: encode 'webp img							;-- the codec's settings are left as they were
+		--assert "VP8L" = to string! copy/part skip bin 12 4
+		img2: decode 'webp bin
+		--assert to logic! all [image? img2 img2/rgb = img/rgb img2/alpha = img/alpha]
 ===end-group===
 
 ===start-group=== "image GC"

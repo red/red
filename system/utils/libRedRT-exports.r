@@ -412,6 +412,7 @@
 	red/natives/transcode*
 	red/natives/as-money*
 	red/natives/apply*
+	red/natives/do-codec*
 	red/natives/as-point2D*
 	red/natives/as-point3D*
 

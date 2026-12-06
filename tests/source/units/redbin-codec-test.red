@@ -46,10 +46,10 @@ Red [
 		]
 	]
 
-	saved-compact?: system/codecs/redbin/compact?		;-- restored after the loop
+	saved-compact?: system/codecs/redbin/settings/compact?		;-- restored after the loop
 
 	loop 2 [											;-- run every group inline under both Redbin formats
-	print ["^/=== Redbin format:" either system/codecs/redbin/compact? ["compact"]["default"] "===^/"]
+	print ["^/=== Redbin format:" either system/codecs/redbin/settings/compact? ["compact"]["default"] "===^/"]
 
 	===start-group=== "values"
 		--test-- "unset"
@@ -299,7 +299,7 @@ Red [
 			]
 
 		--test-- "map issue #5646"
-			do bind [decode encode remove/key m: #[1 2] 1 {}] system/codecs/redbin
+			decode 'redbin encode 'redbin remove/key m: #[1 2] 1
 			--assert empty? m
 
 		--test-- "any-path"
@@ -862,7 +862,7 @@ Red [
 		
 		--test-- "symbols-2"							;-- symbol table layout, per format
 			symbols: save/as none [foo :foo 'foo foo: /foo #foo] 'redbin
-			either system/codecs/redbin/compact? [
+			either system/codecs/redbin/settings/compact? [
 				--assert 1 = (symbols/8 and 1)							;-- compact flag is set
 				--assert 4 = (symbols/8 and 4)							;-- symbol table is present
 				--assert not none? find symbols to binary! "foo^@"		;-- single NUL-terminated symbol
@@ -906,9 +906,9 @@ Red [
 
 	===end-group===
 
-	system/codecs/redbin/compact?: not system/codecs/redbin/compact?	;-- flip format for the next pass
+	system/codecs/redbin/settings/compact?: not system/codecs/redbin/settings/compact?	;-- flip format for the next pass
 	]												;-- end of loop 2
 
-	system/codecs/redbin/compact?: saved-compact?	;-- restore original default format
+	system/codecs/redbin/settings/compact?: saved-compact?	;-- restore original default format
 
 ~~~end-file~~~

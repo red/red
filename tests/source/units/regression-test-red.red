@@ -3573,9 +3573,9 @@ comment {
 		do [
 			code: [copy/part "x" 1]                                 ;) <-- /part triggers the bug
 			do code                                                 ;) <-- the culprit
-			--assert binary? encoded: system/codecs/redbin/encode load mold code none   ;) this succeeds
-			--assert binary? system/codecs/redbin/encode code none             ;) this crashes
-			code = system/codecs/redbin/decode encoded
+			--assert binary? encoded: encode 'redbin load mold code   ;) this succeeds
+			--assert binary? encode 'redbin code             ;) this crashes
+			code = decode 'redbin encoded
 		]
 
 	--test-- "#5399"

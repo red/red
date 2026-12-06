@@ -62,6 +62,7 @@ power-test.red
 regression-test-red.red
 recycle-test.red
 clipboard-test.red
+codec-test.red
 csv-test.red
 json-test.red
 redbin-codec-test.red

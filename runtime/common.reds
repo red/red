@@ -1035,6 +1035,7 @@ words: context [
 	
 	_local: 		as red-word! 0
 	_applied: 		as red-word! 0
+	_settings:		as red-word! 0
 	
 	errors: context [
 		_throw:		as red-word! 0
@@ -1329,6 +1330,7 @@ words: context [
 		
 		_local:			 word/load "local"
 		_applied:		 word/load "<applied>"
+		_settings:		 word/load "settings"
 		
 		;-- object events
 		changed:		_changed/symbol

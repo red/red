@@ -16,13 +16,13 @@ put system/codecs 'bmp context [
 	mime-type: [image/bmp]
 	suffixes: [%.bmp]
 	
-	encode: routine [img [image!] where [any-type!]][
+	encode: routine [img [image!] settings [any-type!]][
 		#if not find [Android FreeBSD NetBSD Syllabe] OS [
-			stack/set-last as cell! image/encode img where IMAGE_BMP
+			stack/set-last as cell! image/encode img none-value IMAGE_BMP
 		]
 	]
 
-	decode: routine [data [any-type!]][
+	decode: routine [data [any-type!] settings [any-type!]][
 		#if not find [Android FreeBSD NetBSD Syllabe] OS [
 			stack/set-last as cell! image/decode data
 		]

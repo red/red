@@ -1002,3 +1002,13 @@ apply: make native! [[
 	]
 	#get-definition NAT_APPLY
 ]
+
+do-codec: make native! [[
+		"Evaluate a CODEC function to encode or decode media types."
+		codec	[object!] "Codec from system/codecs"
+		action	[word!] "Decode or encode"
+		data	[any-type!]
+		options	[block! object! none!] "Extends the codec's settings"
+	]
+	#get-definition NAT_DO_CODEC
+]

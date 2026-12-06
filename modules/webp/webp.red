@@ -10,8 +10,9 @@ Red [
 	}
 	Notes: {
 		WebP module (`Needs: WebP`), the same on every image backend.
-		Images are saved lossless; for lossy files, set `system/codecs/webp/lossless?` to `no`, and
-		`quality` from 0 to 100. Animated WebP images are not supported.
+		Images are saved lossless; for lossy files, set `lossless?` to `no` and `quality` from 0 to 100
+		in `system/codecs/webp/settings`, or for one image: `encode/options 'webp img [lossless?: no]`.
+		Animated WebP images are not supported.
 	}
 ]
 
@@ -23,11 +24,13 @@ put system/codecs 'webp context [
 	mime-type: [image/webp]
 	suffixes: [%.webp]
 
-	lossless?: yes										;-- format used by `save`: yes = lossless, no = lossy
-	quality: 75											;-- of lossy images: 0 to 100
+	settings: object [
+		lossless?: yes									;-- yes = lossless, no = lossy
+		quality: 75										;-- of lossy images: 0 to 100
+	]
 
-	encode: function [img [image!] where [any-type!]][
-		encode* img either lossless? [-1][max 0 quality]
+	encode: function [img [image!] settings [object!]][
+		encode* img either settings/lossless? [-1][max 0 settings/quality]
 	]
 
 	encode*: routine [
@@ -54,7 +57,8 @@ put system/codecs 'webp context [
 	]
 
 	decode: routine [
-		data	[any-type!]
+		data	 [any-type!]
+		settings [object!]
 		/local
 			bin [red-binary!]
 			img [red-image!]
@@ -63,7 +67,6 @@ put system/codecs 'webp context [
 			w h bitmap [integer!]
 			ok? [logic!]
 	][
-		if TYPE_OF(data) = TYPE_FILE [data: simple-io/read as red-file! data null null yes no]
 		bin: as red-binary! data
 		if any [
 			TYPE_OF(data) <> TYPE_BINARY

@@ -16,13 +16,13 @@ put system/codecs 'tiff context [
 	mime-type: [image/tiff]
 	suffixes: [%.tif %.tiff]
 	
-	encode: routine [img [image!] where [any-type!]][
+	encode: routine [img [image!] settings [any-type!]][
 		#if not find [Android FreeBSD NetBSD Syllabe] OS [
-			stack/set-last as cell! image/encode img where IMAGE_TIFF
+			stack/set-last as cell! image/encode img none-value IMAGE_TIFF
 		]
 	]
 
-	decode: routine [data [any-type!]][
+	decode: routine [data [any-type!] settings [any-type!]][
 		#if not find [Android FreeBSD NetBSD Syllabe] OS [
 			stack/set-last as cell! image/decode data
 		]

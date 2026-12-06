@@ -16,10 +16,10 @@ put system/codecs 'redbin context [
 	mime-type: []
 	suffixes:  [%.redbin]
 	
-	compact?: yes										;-- format used by `save`: yes = compact, no = default
+	settings: object [compact?: yes]					;-- compact?: yes = compact format, no = default format
 
-	encode: function [data [any-type!] where [any-type!]][
-		encode* data compact?
+	encode: function [data [any-type!] settings [object!]][
+		encode* data settings/compact?
 	]
 
 	encode*: routine [data [any-type!] compact? [logic!]][
@@ -31,19 +31,13 @@ put system/codecs 'redbin context [
 	]
 	
 	decode: routine [
-		payload [any-type!]
+		payload	 [any-type!]
+		settings [object!]
 		/local
 			blk [red-block!]
 			bin [red-binary!]
 	][
-		switch TYPE_OF(payload) [
-			TYPE_URL
-			TYPE_FILE [
-				payload: actions/read* -1 -1 1 -1 -1 -1
-			]
-			TYPE_BINARY [0]
-			default [fire [TO_ERROR(script invalid-data) payload]]
-		]
+		if TYPE_OF(payload) <> TYPE_BINARY [fire [TO_ERROR(script invalid-data) payload]]
 		
 		bin: as red-binary! payload
 		assert TYPE_OF(bin) = TYPE_BINARY

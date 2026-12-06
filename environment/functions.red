@@ -387,6 +387,26 @@ scan: func [
 	apply 'transcode/:next/:scan/:prescan [buffer  :next  not fast  fast]
 ]
 
+decode: function [
+	"Decodes a series of bytes into the related datatype (e.g. image!)."
+	type [word!] "Media type (jpeg, png, etc.)"
+	data [binary! string!] "The data to decode"
+	/options opts [block! object!] "Special decoding options"
+][
+	unless codec: select system/codecs type [cause-error 'access 'no-codec [type]]
+	do-codec codec 'decode data opts
+]
+
+encode: function [
+	"Encodes a datatype (e.g. image!) into a series of bytes."
+	type [word!] "Media type (jpeg, png, etc.)"
+	data [any-type!] "The data to encode"
+	/options opts [block! object!] "Special encoding options"
+][
+	unless codec: select system/codecs type [cause-error 'access 'no-codec [type]]
+	do-codec codec 'encode :data opts
+]
+
 load: function [
 	"Returns a value or block of values by reading and evaluating a source"
 	source [file! url! string! binary!]
@@ -404,9 +424,9 @@ load: function [
 ][
 	if as [
 		if word? type [
-			either codec: select system/codecs type [
-				if url? source [source: read/binary source]
-				return do [codec/decode source]
+			either select system/codecs type [
+				if any [file? source url? source][source: read/binary source]
+				return decode type source
 			][
 				cause-error 'script 'invalid-refine-arg [/as type]
 			]
@@ -430,7 +450,7 @@ load: function [
 			suffix: suffix? source
 			foreach [name codec] system/codecs [
 				if find codec/suffixes suffix [
-					return do [codec/decode source]
+					return decode name read/binary source
 				]
 			]
 			either dir? source [
@@ -445,7 +465,7 @@ load: function [
 				foreach [name codec] system/codecs [
 					foreach mime codec/mime-type [
 						if find source/2/Content-Type mold mime [
-							return do [codec/decode source/3]
+							return decode name source/3
 						]
 					]
 				]
@@ -485,12 +505,9 @@ save: function [
 	/as     "Specify the format of data; use NONE to save as plain text"
 		format [word! none!] "E.g. bmp, gif, jpeg, png, tiff, webp, redbin, json, csv"
 ][
-	dst: either any [file? where url? where][where][none]
-	
 	either system/words/all [as word? format] [			;-- Be aware of [all as] word shadowing
-		either codec: select system/codecs format [
-			data: do [codec/encode :value dst]
-			if same? data dst [exit]					;-- if encode returns dst back, means it already save :value to dst
+		either select system/codecs format [
+			data: encode format :value
 		][cause-error 'script 'invalid-refine-arg [/as format]] ;-- throw error if format is not supported
 	][
 		if length [header: true header-data: any [header-data copy []]]
@@ -501,8 +518,7 @@ save: function [
 			find-encoder?: no
 			foreach [name codec] system/codecs [
 				if (find codec/suffixes suffix) [		;@@ temporary required until dyn-stack implemented
-					data: do [codec/encode :value dst]
-					if same? data dst [exit]
+					data: encode name :value
 					find-encoder?: yes
 				]
 			]

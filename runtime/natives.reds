@@ -3210,6 +3210,77 @@ natives: context [
 			no
 	]
 
+	do-codec*: func [
+		check?	[logic!]
+		/local
+			codec	 [red-object!]
+			action	 [red-word!]
+			data	 [red-value!]
+			opts	 [red-value!]
+			settings [red-value!]
+			fun		 [red-value!]
+			f		 [red-function!]
+			proto	 [red-object!]
+			blk		 [red-block!]
+			ts		 [red-typeset!]
+			s		 [series!]
+			args	 [node!]
+			cnt		 [integer!]
+	][
+		#typecheck do-codec
+		codec:	as red-object! stack/arguments
+		action:	as red-word! codec + 1
+		data:	stack/arguments + 2
+		opts:	stack/arguments + 3
+
+		settings: object/rs-select codec as red-value! words/_settings	;-- the codec's template, or none
+		proto: null
+		if TYPE_OF(settings) = TYPE_OBJECT [proto: as red-object! settings]
+		switch TYPE_OF(opts) [
+			TYPE_BLOCK [settings: as red-value! object/construct as red-block! opts proto no]	;-- nothing evaluated
+			TYPE_OBJECT [
+				settings: opts
+				unless null? proto [settings: as red-value! object/make proto opts TYPE_OBJECT]	;-- its fields win
+			]
+			default [0]
+		]
+
+		fun: object/rs-select codec as red-value! action
+		_context/bind-word GET_CTX(codec) action		;-- type errors name the codec's arguments, not the mezzanine's
+		switch TYPE_OF(fun) [
+			TYPE_FUNCTION [
+				f: as red-function! fun
+				s: as series! f/more/value
+				blk: as red-block! s/offset + 1			;-- the arguments' types, made once as by eval-arguments
+				if TYPE_OF(blk) <> TYPE_BLOCK [
+					args: interpreter/preprocess-spec as red-native! f
+					blk/header: TYPE_BLOCK
+					blk/head: 0
+					blk/node: args
+				]
+				stack/mark-func action null
+				stack/push data
+				stack/push settings
+				ts: as red-typeset! block/rs-head blk
+				if all [not block/rs-tail? blk TYPE_OF(ts) = TYPE_TYPESET][	;-- compiled code checks it too, interpreted code does not
+					type-check ts 0 stack/arguments
+				]
+				cnt: _function/count-locals f/spec 0 no
+				if positive? cnt [_function/init-locals cnt]
+				interpreter/call f codec/ctx as red-value! action CB_INTERPRETER
+				stack/unwind-func-last
+			]
+			TYPE_ROUTINE [
+				stack/mark-interp-native action
+				stack/push data
+				stack/push settings
+				interpreter/exec-routine as red-routine! fun
+				stack/unwind-last
+			]
+			default [fire [TO_ERROR(access no-codec) action]]
+		]
+	]
+
 	;--- Natives helper functions ---
 	
 	max-min: func [
@@ -3925,6 +3996,7 @@ natives: context [
 			:recycle*
 			:transcode*
 			:apply*
+			:do-codec*
 		]
 	]
 
