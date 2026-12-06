@@ -1025,7 +1025,7 @@ binary: context [
 				s2: GET_BUFFER(blk)
 				slot: s2/offset + blk/head
 				len: as-integer s2/tail - slot
-				unless only? [len: len >> 4]
+				len: either only? [MAX_INT][len >> 4]	;-- /only: /part counts bytes, no /part = all of them
 				if any [part < 0 part > len][part: len]
 				added: 0
 				while [all [part > 0 slot < s2/tail]][

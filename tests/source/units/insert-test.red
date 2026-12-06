@@ -1577,5 +1577,49 @@ Red [
 
 ===end-group===
 
+===start-group=== "insert/only a block into binary!"
+
+	iob-big: append/dup copy #{} #{60} 100				;-- more bytes than the 16 per value of a block
+
+	--test-- "insert-only-block-binary-1"
+		iob-x: make binary! 8
+		insert/only iob-x reduce [#{04} #{0506}]
+		--assert #{040506} = iob-x
+	--test-- "insert-only-block-binary-2"
+		iob-x: make binary! 8
+		insert/only iob-x reduce [#{04} iob-big]
+		--assert 101 = length? iob-x
+		--assert iob-x = append copy #{04} iob-big
+	--test-- "insert-only-block-binary-3"
+		iob-x: copy #{AABB}
+		--assert #{BB} = insert/only next iob-x reduce [#{04} iob-big]
+		--assert (head iob-x) = rejoin [#{AA04} iob-big #{BB}]
+	--test-- "insert-only-block-binary-4"
+		iob-x: make binary! 1000
+		append/only iob-x reduce [#{04} iob-big]
+		--assert iob-x = append copy #{04} iob-big
+	--test-- "insert-only-block-binary-5"
+		iob-x: make binary! 8
+		repend iob-x [#{04} iob-big]
+		--assert iob-x = append copy #{04} iob-big
+	--test-- "insert-only-block-binary-6"
+		iob-x: make binary! 8
+		insert/only/part iob-x reduce [#{04} iob-big] 50	;-- /part counts bytes with /only
+		--assert iob-x = append copy #{04} copy/part iob-big 49
+	--test-- "insert-only-block-binary-7"
+		iob-x: make binary! 8
+		insert/only/dup iob-x reduce [#{04} iob-big] 2
+		--assert iob-x = rejoin [#{04} iob-big #{04} iob-big]
+	--test-- "insert-only-block-binary-8"
+		iob-x: make binary! 8
+		insert/only iob-x reduce [#{01} reduce [#{02} iob-big] "ab"]
+		--assert iob-x = rejoin [#{0102} iob-big #{6162}]
+	--test-- "insert-only-block-binary-9"
+		iob-x: make binary! 8
+		--assert parse #{01} [collect into iob-x [keep (reduce [#{04} iob-big]) skip]]
+		--assert iob-x = append copy #{04} iob-big
+
+===end-group===
+
 ~~~end-file~~~
 
