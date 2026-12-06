@@ -543,10 +543,10 @@ interpreter: context [
 								bits: (as byte-ptr! dt) + 4
 								type: TYPE_OF(arg)
 								BS_TEST_BIT(bits type set?)
-								unless set? [ERR_EXPECT_ARGUMENT(dt/value count)]
+								unless set? [ERR_EXPECT_ARGUMENT(type count)]
 							]
 							TYPE_OF(arg) = dt/value [0]	;-- all good, do nothing
-							true [ERR_EXPECT_ARGUMENT(dt/value count)]
+							true [ERR_EXPECT_ARGUMENT((TYPE_OF(arg)) count)]
 						]
 					]
 					case [
