@@ -98,6 +98,11 @@ platform: context [
 	;-- Commit the pages of a reserved region: reserve-virtual mapped them all
 	;-------------------------------------------
 	commit-virtual: func [ptr [byte-ptr!] size [integer!]][]
+
+	;-------------------------------------------
+	;-- Decommit some pages of a reserved region: left mapped, as commit-virtual maps nothing
+	;-------------------------------------------
+	decommit-virtual: func [ptr [byte-ptr!] size [integer!]][]
 	
 	init: does [
 		page-size: sysconf SC_PAGE_SIZE

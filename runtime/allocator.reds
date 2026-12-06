@@ -251,6 +251,28 @@ commit-virtual: func [
 ]
 
 ;-------------------------------------------
+;-- Decommit the pages of a reserved region lying inside some bytes, left reserved for commit-virtual
+;-------------------------------------------
+decommit-virtual: func [
+	ptr		[byte-ptr!]						;-- first byte no longer needed
+	size	[integer!]						;-- bytes no longer needed
+	/local
+		p	[byte-ptr!]
+		end	[byte-ptr!]
+][
+	p: as byte-ptr! (as-integer ptr) + platform/page-size - 1 and (0 - platform/page-size)	;-- first page inside the bytes
+	end: as byte-ptr! (as-integer ptr + size) and (0 - platform/page-size)	;-- end of the last page inside them
+	if p >= end [exit]						;-- no whole page inside
+	catch OS_ERROR_VMEM_ALL [
+		platform/decommit-virtual p as-integer end - p
+	]
+	if all [system/thrown > OS_ERROR_VMEM system/thrown <= OS_ERROR_VMEM_ALL][ ;-- ignore any pending exception
+		system/thrown: 0
+		fire [TO_ERROR(internal wrong-mem)]
+	]
+]
+
+;-------------------------------------------
 ;-- Free all frames (part of Red's global exit handler)
 ;-------------------------------------------
 free-all: func [

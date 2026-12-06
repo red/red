@@ -16,6 +16,7 @@ Red/System [
 #define MMAP_PROT_RWX		07h				;-- PROT_READ | PROT_WRITE | PROT_EXEC
 
 #define MMAP_MAP_PRIVATE    02h
+#define MMAP_MAP_FIXED      10h
 #define MMAP_MAP_ANONYMOUS  1000h
 
 #define SC_PAGE_SIZE		47
@@ -127,6 +128,19 @@ platform: context [
 	][
 		p: as byte-ptr! (as-integer ptr) and (0 - page-size)	;-- start of its page
 		if 0 <> mprotect p size + as-integer ptr - p MMAP_PROT_RW [throw OS_ERROR_VMEM_OUT_OF_MEMORY]
+	]
+
+	;-------------------------------------------
+	;-- Decommit some pages of a reserved region, left reserved
+	;-------------------------------------------
+	decommit-virtual: func [
+		ptr		[byte-ptr!]						;-- first page to decommit
+		size	[integer!]						;-- bytes to decommit (page size multiple)
+	][
+		;-- new inaccessible pages replace them: their memory is freed at once
+		if ptr <> mmap ptr size MMAP_PROT_NONE MMAP_MAP_FIXED or MMAP_MAP_PRIVATE or MMAP_MAP_ANONYMOUS -1 0 0 [
+			throw OS_ERROR_VMEM_RELEASE_FAILED
+		]
 	]
 
 	init: does [

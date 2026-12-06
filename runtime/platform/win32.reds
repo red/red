@@ -15,6 +15,7 @@ Red/System [
 #define VA_COMMIT_RESERVE	3000h						;-- MEM_COMMIT | MEM_RESERVE
 #define VA_COMMIT			1000h						;-- MEM_COMMIT
 #define VA_RESERVE			2000h						;-- MEM_RESERVE
+#define VA_DECOMMIT			4000h						;-- MEM_DECOMMIT
 #define VA_PAGE_NONE		01h							;-- PAGE_NOACCESS
 #define VA_PAGE_RW			04h							;-- PAGE_READWRITE
 #define VA_PAGE_RWX			40h							;-- PAGE_EXECUTE_READWRITE
@@ -468,6 +469,16 @@ platform: context [
 		size	[integer!]								;-- bytes to commit
 	][
 		if null? VirtualAlloc ptr size VA_COMMIT VA_PAGE_RW [throw OS_ERROR_VMEM_OUT_OF_MEMORY]
+	]
+
+	;-------------------------------------------
+	;-- Decommit some pages of a reserved region, left reserved
+	;-------------------------------------------
+	decommit-virtual: func [
+		ptr		[byte-ptr!]								;-- first page to decommit
+		size	[integer!]								;-- bytes to decommit (page size multiple, 0: whole region)
+	][
+		if zero? VirtualFree as int-ptr! ptr size VA_DECOMMIT [throw OS_ERROR_VMEM_RELEASE_FAILED]
 	]
 
 	init-gdiplus: func [/local startup-input][
