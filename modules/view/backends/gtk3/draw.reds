@@ -4540,3 +4540,12 @@ OS-draw-shadow: func [
 		free-shadow ctx
 	]
 ]
+
+OS-draw-shadow-begin: func [
+	ctx		[draw-ctx!]
+][0]
+
+OS-draw-shadow-end: func [
+	ctx		[draw-ctx!]
+	return:	[logic!]
+][yes]

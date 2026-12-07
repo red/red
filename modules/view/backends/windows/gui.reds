@@ -3503,6 +3503,7 @@ OS-draw-face: func [
 		assert system/thrown = 0
 		ctx: as draw-ctx! GetWindowLong hWnd OFFSET_DRAW_CTX
 		catch RED_THROWN_ERROR [parse-draw ctx cmds yes]
+		OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
 	]
 	if system/thrown = RED_THROWN_ERROR [system/thrown: 0]
 ]

@@ -306,6 +306,15 @@ OS-draw-shadow: func [
 ][
 ]
 
+OS-draw-shadow-begin: func [
+	ctx		[draw-ctx!]
+][0]
+
+OS-draw-shadow-end: func [
+	ctx		[draw-ctx!]
+	return:	[logic!]
+][yes]
+
 OS-draw-image: func [
 	ctx			[draw-ctx!]
 	image		[red-image!]

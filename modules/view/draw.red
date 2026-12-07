@@ -809,34 +809,58 @@ Red/System [
 							sym = box [
 								loop 2 [DRAW_FETCH_VALUE_2(TYPE_PAIR TYPE_POINT2D)]
 								DRAW_FETCH_OPT_VALUE_2(TYPE_INTEGER TYPE_FLOAT)
-								OS-draw-box DC as red-pair! start as red-pair! cmd
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-box DC as red-pair! start as red-pair! cmd
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = line [
 								DRAW_FETCH_SOME_2(TYPE_PAIR TYPE_POINT2D)
 								if start = cmd [throw-draw-error cmds cmd catch?]
-								OS-draw-line DC as red-pair! start as red-pair! cmd
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-line DC as red-pair! start as red-pair! cmd
+									OS-draw-shadow-end DC
+								]
 							]
 							any [sym = line-width sym = line-join sym = line-cap sym = line-pattern][
 								cmd: check-line DC cmds start tail cmd sym catch?
 							]
 							sym = triangle [
 								loop 3 [DRAW_FETCH_VALUE_2(TYPE_PAIR TYPE_POINT2D)]
-								OS-draw-triangle DC as red-pair! start
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-triangle DC as red-pair! start
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = _polygon [
 								DRAW_FETCH_SOME_2(TYPE_PAIR TYPE_POINT2D)
 								if start + 2 > cmd [throw-draw-error cmds cmd catch?]
-								OS-draw-polygon DC as red-pair! start as red-pair! cmd
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-polygon DC as red-pair! start as red-pair! cmd
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = circle [
 								DRAW_FETCH_VALUE_2(TYPE_PAIR TYPE_POINT2D)		;-- center
 								DRAW_FETCH_VALUE_2(TYPE_INTEGER TYPE_FLOAT)		;-- radius
 								DRAW_FETCH_OPT_VALUE_2(TYPE_INTEGER TYPE_FLOAT) ;-- radius-y (optional)
-								OS-draw-circle DC as red-pair! start as red-integer! cmd
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-circle DC as red-pair! start as red-integer! cmd
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = _ellipse [
 								loop 2 [DRAW_FETCH_VALUE_2(TYPE_PAIR TYPE_POINT2D)] ;-- bound box
-								OS-draw-ellipse DC as red-pair! start as red-pair! cmd
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-ellipse DC as red-pair! start as red-pair! cmd
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = anti-alias [
 								either TYPE_OF(start) = TYPE_WORD [
@@ -854,8 +878,12 @@ Red/System [
 							sym = text [
 								DRAW_FETCH_VALUE_2(TYPE_PAIR TYPE_POINT2D)	;-- position
 								DRAW_FETCH_VALUE_2(TYPE_STRING TYPE_OBJECT) ;-- string! or text-box!
-								unless OS-draw-text DC as red-pair! start as red-string! cmd catch? [
-									throw-draw-error cmds cmd catch?
+								OS-draw-shadow-begin DC
+								until [
+									unless OS-draw-text DC as red-pair! start as red-string! cmd catch? [
+										throw-draw-error cmds cmd catch?
+									]
+									OS-draw-shadow-end DC
 								]
 							]
 							sym = _arc [
@@ -870,12 +898,20 @@ Red/System [
 								][
 									cmd: cmd - 1
 								]
-								OS-draw-arc DC as red-pair! start as red-value! cmd
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-arc DC as red-pair! start as red-value! cmd
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = curve	[
 								loop 3 [DRAW_FETCH_VALUE_2(TYPE_PAIR TYPE_POINT2D)]
 								DRAW_FETCH_OPT_VALUE_2(TYPE_PAIR TYPE_POINT2D)
-								OS-draw-curve DC as red-pair! start as red-pair! cmd
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-curve DC as red-pair! start as red-pair! cmd
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = spline [
 								DRAW_FETCH_SOME_2(TYPE_PAIR TYPE_POINT2D)
@@ -887,7 +923,11 @@ Red/System [
 									cmd: cmd - 1
 								]
 								if start + 1 > cmd [throw-draw-error cmds cmd + 1 catch?]
-								OS-draw-spline DC as red-pair! start as red-pair! cmd closed?
+								OS-draw-shadow-begin DC
+								until [
+									OS-draw-spline DC as red-pair! start as red-pair! cmd closed?
+									OS-draw-shadow-end DC
+								]
 								if closed? [cmd: cmd + 1]		;-- skip CLOSED word
 							]
 							sym = _image [
@@ -935,8 +975,12 @@ Red/System [
 										]
 									]
 								]
-								if 0 <> OS-draw-image DC as red-image! start point end color border? crop-s pattern [
-									_throw-draw-error cmds start TO_ERROR(internal no-memory) catch? no
+								OS-draw-shadow-begin DC
+								until [
+									if 0 <> OS-draw-image DC as red-image! start point end color border? crop-s pattern [
+										_throw-draw-error cmds start TO_ERROR(internal no-memory) catch? no
+									]
+									OS-draw-shadow-end DC
 								]
 							]
 							sym = _shadow [
@@ -1016,7 +1060,11 @@ Red/System [
 							]
 							sym = shape [
 								DRAW_FETCH_VALUE(TYPE_BLOCK)
-								parse-shape DC as red-block! cmd true catch? no
+								OS-draw-shadow-begin DC
+								until [
+									parse-shape DC as red-block! cmd true catch? no
+									OS-draw-shadow-end DC
+								]
 							]
 							sym = rotate [
 								DRAW_FETCH_OPT_TRANSFORM

@@ -425,6 +425,7 @@ draw-end: func [
 		hWnd?	[logic!]
 ][
 	if ctx/dpi-binding <> -1 [unbind-window-dpi ctx/dpi-binding]
+	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
 	loop ctx/clip-cnt [OS-clip-end ctx]
 	ctx/clip-cnt: 0
 	hWnd?: all [hWnd <> null ctx/image = null]
@@ -1193,86 +1194,277 @@ OS-draw-line-width: func [
 	]
 ]
 
-draw-shadow: func [
+create-effect: func [							;-- returns an effect of class clsid fed by input, or null
+	this		[this!]
+	clsid		[int-ptr!]
+	input		[this!]
+	return:		[this!]
+	/local
+		dc		[ID2D1DeviceContext]
+		eff		[com-ptr! value]
+		e		[this!]
+		effect	[ID2D1Effect]
+][
+	dc: as ID2D1DeviceContext this/vtbl
+	if 0 <> dc/CreateEffect this clsid :eff [return null]
+	e: eff/value
+	if input <> null [
+		effect: as ID2D1Effect e/vtbl
+		effect/SetInput e 0 input true
+	]
+	e
+]
+
+set-effect-value: func [
+	e			[this!]
+	index		[integer!]
+	data		[byte-ptr!]
+	size		[integer!]
+	/local
+		effect	[ID2D1Effect]
+][
+	effect: as ID2D1Effect e/vtbl
+	effect/base/setValue e index 0 data size
+]
+
+effect-output: func [							;-- releases the effect e, returns its output image
+	e			[this!]
+	return:		[this!]
+	/local
+		effect	[ID2D1Effect]
+		output	[com-ptr! value]
+		unk		[IUnknown]
+][
+	effect: as ID2D1Effect e/vtbl
+	effect/GetOutput e :output
+	COM_SAFE_RELEASE(unk e)
+	output/value
+]
+
+transform-image: func [							;-- input scaled by sx, sy around cx, cy, then moved by dx, dy
+	this		[this!]
+	input		[this!]
+	sx			[float32!]
+	sy			[float32!]
+	cx			[float32!]
+	cy			[float32!]
+	dx			[float32!]
+	dy			[float32!]
+	return:		[this!]
+	/local
+		e		[this!]
+		m		[D2D_MATRIX_3X2_F value]
+][
+	e: create-effect this CLSID_D2D12DAffineTransform input
+	if null? e [return null]
+	m/_11: sx
+	m/_12: F32_0
+	m/_21: F32_0
+	m/_22: sy
+	m/_31: cx - (sx * cx) + dx
+	m/_32: cy - (sy * cy) + dy
+	set-effect-value e 2 as byte-ptr! :m size? D2D_MATRIX_3X2_F
+	effect-output e
+]
+
+draw-outer-shadow: func [						;-- draws the shadow s of the image under the next drawing
+	dc			[ID2D1DeviceContext]
+	this		[this!]
+	img			[this!]
+	bounds		[RECT_F!]
+	s			[shadow!]
+	/local
+		input	[this!]
+		e		[this!]
+		w		[float32!]
+		h		[float32!]
+		sx		[float32!]
+		sy		[float32!]
+		sigma	[float32!]
+		pt		[POINT_2F value]
+		unk		[IUnknown]
+][
+	input: img
+	w: bounds/right - bounds/left
+	h: bounds/bottom - bounds/top
+	if all [s/spread <> F32_0 w > F32_0 h > F32_0][
+		sx: w + (s/spread * as float32! 2.0) / w
+		sy: h + (s/spread * as float32! 2.0) / h
+		if any [sx <= F32_0 sy <= F32_0][exit]			;-- shrunk to nothing
+		input: transform-image
+			this
+			img
+			sx
+			sy
+			bounds/left + bounds/right / as float32! 2.0
+			bounds/top + bounds/bottom / as float32! 2.0
+			F32_0
+			F32_0
+		if null? input [exit]
+	]
+	e: create-effect this CLSID_D2D1Shadow input
+	if input <> img [COM_SAFE_RELEASE(unk input)]
+	if null? e [exit]
+	sigma: s/blur / as float32! GAUSSIAN_SCALE_FACTOR
+	set-effect-value e 0 as byte-ptr! :sigma size? float32!
+	set-effect-value e 1 as byte-ptr! to-dx-color s/color null size? D3DCOLORVALUE
+	input: effect-output e
+	pt/x: s/offset-x
+	pt/y: s/offset-y
+	dc/DrawImage this input pt null 1 0
+	COM_SAFE_RELEASE(unk input)
+]
+
+draw-inset-shadow: func [						;-- draws the shadow s inside the image: its color where
+	dc			[ID2D1DeviceContext]			;-- the moved and shrunk image, blurred, does not cover it
+	this		[this!]
+	img			[this!]
+	bounds		[RECT_F!]
+	s			[shadow!]
+	/local
+		inner	[this!]
+		plane	[this!]
+		e		[this!]
+		w		[float32!]
+		h		[float32!]
+		sx		[float32!]
+		sy		[float32!]
+		sigma	[float32!]
+		mode	[integer!]
+		rc		[RECT_F! value]
+		pt		[POINT_2F value]
+		effect	[ID2D1Effect]
+		unk		[IUnknown]
+][
+	w: bounds/right - bounds/left
+	h: bounds/bottom - bounds/top
+	if any [w <= F32_0 h <= F32_0][exit]
+
+	e: create-effect this CLSID_D2D1Flood null	;-- the shadow color, cropped to the image
+	if null? e [exit]
+	set-effect-value e 0 as byte-ptr! to-dx-color s/color null size? D3DCOLORVALUE
+	plane: effect-output e
+	e: create-effect this CLSID_D2D1Crop plane
+	COM_SAFE_RELEASE(unk plane)
+	if null? e [exit]
+	copy-memory as byte-ptr! :rc as byte-ptr! bounds size? RECT_F!
+	set-effect-value e 0 as byte-ptr! :rc size? RECT_F!
+	plane: effect-output e
+
+	sx: w - (s/spread * as float32! 2.0) / w
+	sy: h - (s/spread * as float32! 2.0) / h
+	if all [sx > F32_0 sy > F32_0][				;-- else the whole image is in the shadow
+		inner: transform-image
+			this
+			img
+			sx
+			sy
+			bounds/left + bounds/right / as float32! 2.0
+			bounds/top + bounds/bottom / as float32! 2.0
+			s/offset-x
+			s/offset-y
+		if all [inner <> null s/blur > F32_0][
+			e: create-effect this CLSID_D2D1GaussianBlur inner
+			COM_SAFE_RELEASE(unk inner)
+			inner: null
+			if e <> null [
+				sigma: s/blur / as float32! GAUSSIAN_SCALE_FACTOR
+				set-effect-value e 0 as byte-ptr! :sigma size? float32!
+				inner: effect-output e
+			]
+		]
+		if inner <> null [
+			e: create-effect this CLSID_D2D1Composite plane
+			if e <> null [
+				effect: as ID2D1Effect e/vtbl
+				effect/SetInput e 1 inner true
+				mode: 5									;-- D2D1_COMPOSITE_MODE_DESTINATION_OUT
+				set-effect-value e 0 as byte-ptr! :mode size? integer!
+				COM_SAFE_RELEASE(unk plane)
+				plane: effect-output e
+			]
+			COM_SAFE_RELEASE(unk inner)
+		]
+	]
+
+	e: create-effect this CLSID_D2D1Composite plane	;-- keep it inside the image
+	COM_SAFE_RELEASE(unk plane)
+	if null? e [exit]
+	effect: as ID2D1Effect e/vtbl
+	effect/SetInput e 1 img true
+	mode: 3										;-- D2D1_COMPOSITE_MODE_DESTINATION_IN
+	set-effect-value e 0 as byte-ptr! :mode size? integer!
+	plane: effect-output e
+	pt/x: F32_0
+	pt/y: F32_0
+	dc/DrawImage this plane pt null 1 0
+	COM_SAFE_RELEASE(unk plane)
+]
+
+OS-draw-shadow-begin: func [					;-- records the next drawing command if shadows are on
 	ctx			[draw-ctx!]
-	bmp			[this!]			;-- input bitmap
-	prev		[this!]			;-- the draw's own target, to go back to
-	x			[float32!]
-	y			[float32!]
-	w			[float32!]
-	h			[float32!]
 	/local
 		this	[this!]
 		dc		[ID2D1DeviceContext]
-		sbmp	[this!]
-		eff-v	[com-ptr! value]
-		eff-s	[com-ptr! value]
-		eff		[this!]
-		eff2	[this!]
-		effect	[ID2D1Effect]
-		pt		[POINT_2F value]
-		output	[com-ptr! value]
-		sigma	[float32!]
-		s		[shadow!]
-		spread	[float32!]
-		f		[float32!]
-		unk		[IUnknown]
-		err1	[integer!]
-		err2	[integer!]
+		list	[com-ptr! value]
+		target	[com-ptr! value]
+		m		[D2D_MATRIX_3X2_F value]
 ][
+	unless ctx/shadow? [exit]
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
-	err1: 0 err2: 0
-	dc/Flush this :err1 :err2
+	if 0 <> dc/CreateCommandList this :list [exit]
+	dc/GetTarget this :target
+	ctx/shadow-list: list/value
+	ctx/shadow-target: target/value
+	dc/GetTransform this as D2D_MATRIX_3X2_F ctx/shadow-m
+	matrix2d/identity :m
+	dc/SetTransform this :m						;-- record it in user space
+	dc/SetTarget this list/value
+]
 
-	dc/SetTarget this prev
-	COM_SAFE_RELEASE(unk prev)
+OS-draw-shadow-end: func [						;-- draws the recorded command over its shadows
+	ctx			[draw-ctx!]
+	return:		[logic!]
+	/local
+		this	[this!]
+		dc		[ID2D1DeviceContext]
+		list	[this!]
+		cmd		[ID2D1CommandList]
+		s		[shadow!]
+		bounds	[RECT_F! value]
+		pt		[POINT_2F value]
+		unk		[IUnknown]
+][
+	list: ctx/shadow-list
+	if null? list [return yes]
+	ctx/shadow-list: null
+	this: as this! ctx/dc
+	dc: as ID2D1DeviceContext this/vtbl
+	cmd: as ID2D1CommandList list/vtbl
+	cmd/Close list
+	dc/SetTarget this ctx/shadow-target
+	COM_SAFE_RELEASE(unk ctx/shadow-target)
+	dc/SetTransform this as D2D_MATRIX_3X2_F ctx/shadow-m
+	dc/GetImageLocalBounds this list :bounds
 
 	s: ctx/shadows
 	until [
-		sbmp: bmp
-		spread: s/spread
-		if spread <> F32_0 [			;-- scale intput bitmap
-			dc/CreateEffect this CLSID_D2D1Scale :eff-s
-			eff2: eff-s/value
-			effect: as ID2D1Effect eff2/vtbl
-			effect/SetInput eff2 0 bmp true
-			f: spread * as float32! 2.0
-			pt/x: f + w / w
-			pt/y: f + h / h
-			effect/base/setValue eff2 0 0 as byte-ptr! :pt size? POINT_2F
-			effect/GetOutput eff2 :output
-			sbmp: output/value
-		]
-
-		dc/CreateEffect this CLSID_D2D1Shadow :eff-v
-		eff: eff-v/value
-		effect: as ID2D1Effect eff/vtbl
-		effect/SetInput eff 0 sbmp true
-		if spread <> F32_0 [
-			COM_SAFE_RELEASE(unk sbmp)
-			COM_SAFE_RELEASE(unk eff2)
-		]
-
-		sigma: s/blur / as float32! GAUSSIAN_SCALE_FACTOR
-		effect/base/setValue eff 0 0 as byte-ptr! :sigma size? float32!
-		effect/base/setValue eff 1 0 as byte-ptr! to-dx-color s/color null size? D3DCOLORVALUE
-
-		effect/GetOutput eff :output
-		sbmp: output/value
-
-		pt/x: x + s/offset-x - spread
-		pt/y: y + s/offset-y - spread
-		dc/DrawImage this sbmp pt null 1 0
-		COM_SAFE_RELEASE(unk sbmp)
-		COM_SAFE_RELEASE(unk eff)
+		unless s/inset? [draw-outer-shadow dc this list :bounds s]
 		s: s/next
 		null? s
 	]
-	pt/x: x
-	pt/y: y
-	dc/DrawImage this bmp pt null 1 0
-	COM_SAFE_RELEASE(unk bmp)
+	pt/x: F32_0
+	pt/y: F32_0
+	dc/DrawImage this list pt null 1 0
+	s: ctx/shadows
+	until [
+		if s/inset? [draw-inset-shadow dc this list :bounds s]
+		s: s/next
+		null? s
+	]
+	COM_SAFE_RELEASE(unk list)
+	yes
 ]
 
 OS-draw-box: func [
@@ -1286,19 +1478,11 @@ OS-draw-box: func [
 		rc		[ROUNDED_RECT_F! value]
 		radius	[red-integer!]
 		type	[integer!]
-		bmp		[this!]
-		w		[float32!]
-		h		[float32!]
-		scale	[float32!]
 		up-x	[float32!]
 		up-y	[float32!]
 		low-x	[float32!]
 		low-y	[float32!]
-		m0		[D2D_MATRIX_3X2_F value]
-		m		[D2D_MATRIX_3X2_F value]
-		offset	[float32!]
 		pt		[red-point2D!]
-		prev	[com-ptr! value]
 ][
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
@@ -1318,32 +1502,10 @@ OS-draw-box: func [
 	if up-x > low-x [t: up-x up-x: low-x low-x: t]
 	if up-y > low-y [t: up-y up-y: low-y low-y: t]
 
-	w: low-x - up-x
-	h: low-y - up-y
-	either ctx/shadow? [
-		offset: ctx/pen-width / (as float32! 2.0)
-		scale: dpi-factor
-		rc/left: offset
-		rc/top:  offset
-		rc/right:  w + offset
-		rc/bottom: h + offset
-
-		bmp: create-d2d-bitmap		;-- create an intermediate bitmap
-				this
-				as-integer (w + ctx/pen-width) * scale
-				as-integer (h + ctx/pen-width) * scale
-				1
-		dc/GetTransform this :m0
-		dc/GetTarget this :prev					;-- draw-shadow goes back to it
-		dc/SetTarget this bmp
-		matrix2d/identity :m
-		dc/SetTransform this :m			;-- set to identity matrix
-	][
-		rc/left: up-x
-		rc/top: up-y
-		rc/right: low-x
-		rc/bottom: low-y
-	]
+	rc/left: up-x
+	rc/top: up-y
+	rc/right: low-x
+	rc/bottom: low-y
 
 	type: ctx/brush-type
 	if type > DRAW_BRUSH_GRADIENT [		;-- fill-pen
@@ -1378,11 +1540,6 @@ OS-draw-box: func [
 		]
 	]
 	if type > DRAW_BRUSH_GRADIENT [post-process-brush ctx/pen ctx/pen-offset]
-
-	if ctx/shadow? [
-		dc/SetTransform this :m0
-		draw-shadow ctx bmp prev/value up-x up-y w h
-	]
 ]
 
 OS-draw-triangle: func [
@@ -1547,37 +1704,14 @@ do-draw-ellipse: func [
 		rx		[float32!]
 		ry		[float32!]
 		ellipse	[D2D1_ELLIPSE value]
-		scale	[float32!]
-		bmp		[this!]
-		m0		[D2D_MATRIX_3X2_F value]
-		m		[D2D_MATRIX_3X2_F value]
-		offset	[float32!]
-		prev	[com-ptr! value]
 ][
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 
 	rx: width / as float32! 2.0
 	ry: height / as float32! 2.0
-	either ctx/shadow? [
-		offset: ctx/pen-width / (as float32! 2.0)
-		scale: current-dpi / as float32! 96.0
-		ellipse/x: rx + offset
-		ellipse/y: ry + offset
-		bmp: create-d2d-bitmap		;-- create an intermediate bitmap
-				this
-				as-integer (width + ctx/pen-width) * scale
-				as-integer (height + ctx/pen-width) * scale
-				1
-		dc/GetTransform this :m0
-		dc/GetTarget this :prev					;-- draw-shadow goes back to it
-		dc/SetTarget this bmp
-		matrix2d/identity :m
-		dc/SetTransform this :m			;-- set to identity matrix
-	][
-		ellipse/x: x + rx
-		ellipse/y: y + ry
-	]
+	ellipse/x: x + rx
+	ellipse/y: y + ry
 	ellipse/radiusX: rx
 	ellipse/radiusy: ry
 	either ctx/brush-type > DRAW_BRUSH_GRADIENT [		;-- fill-pen
@@ -1605,10 +1739,6 @@ do-draw-ellipse: func [
 		if ctx/pen-type <> DRAW_BRUSH_NONE [
 			dc/DrawEllipse this ellipse ctx/pen ctx/pen-width ctx/pen-style
 		]
-	]
-	if ctx/shadow? [
-		dc/SetTransform this :m0
-		draw-shadow ctx bmp prev/value x y width height
 	]
 ]
 
@@ -2685,6 +2815,7 @@ OS-clip-end: func [
 		n		[integer!]
 		bit		[integer!]
 ][
+	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
 	n: ctx/clip-cnt
 	ctx/clip-cnt: n - 1
 	this: as this! ctx/dc
@@ -2900,6 +3031,7 @@ OS-draw-state-pop: func [
 		IUnk	[IUnknown]
 		n		[integer!]
 ][
+	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	n: ctx/clip-cnt - draw-state/clip-cnt

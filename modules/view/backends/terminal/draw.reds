@@ -794,3 +794,12 @@ OS-draw-shadow: func [
 	color	[integer!]
 	inset?	[logic!]
 ][0]
+
+OS-draw-shadow-begin: func [
+	ctx		[draw-ctx!]
+][0]
+
+OS-draw-shadow-end: func [
+	ctx		[draw-ctx!]
+	return:	[logic!]
+][yes]

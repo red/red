@@ -121,6 +121,86 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 	--test-- "pattern-error1" --assert error? try [draw copy i [fill-pen pattern 2x2 [box 0x0] box 0x0 2x2]]
 ===end-group===
 
+===start-group=== "draw shadow"
+
+	dt-near?: func [a [tuple!] b [tuple!] return: [logic!]][	;-- GDI+ colors can be off by one
+		to logic! all [2 >= absolute a/1 - b/1 2 >= absolute a/2 - b/2 2 >= absolute a/3 - b/3]
+	]
+
+	--test-- "shadow-1"										;-- the box keeps its size
+		dt-img: draw 100x100 [fill-pen blue shadow 5x5 0.0.0 box 10x10 50x50]
+		--assert dt-near? blue dt-img/(30x30)
+		--assert dt-near? blue dt-img/(45x45)
+		--assert dt-near? black dt-img/(52x52)
+
+	--test-- "shadow-2"
+		dt-img: draw 100x100 [fill-pen blue shadow 5x5 6 0.0.0.100 box 10x10 50x50 shadow off box 60x60 90x90]
+		--assert dt-near? blue dt-img/(30x30)
+		--assert dt-near? blue dt-img/(75x75)
+		--assert dt-near? white dt-img/(92x92)
+
+	--test-- "shadow-3"
+		dt-img: draw 100x100 [fill-pen blue shadow 5x5 0.0.0 circle 40x40 20]
+		--assert dt-near? blue dt-img/(40x40)
+
+	--test-- "shadow-4"										;-- in a pattern
+		dt-img: draw 100x100 [fill-pen pattern 20x20 [pen off fill-pen red shadow 3x3 0.0.0 box 2x2 12x12] box 0x0 100x100]
+		--assert dt-near? red dt-img/(7x7)
+		--assert dt-near? black dt-img/(14x14)
+		--assert dt-near? red dt-img/(27x27)
+
+	--test-- "shadow-5"										;-- a line
+		dt-img: draw 100x100 [pen blue line-width 4 shadow 5x5 0.0.0 line 10x50 90x50]
+		--assert dt-near? blue dt-img/(50x50)
+		--assert dt-near? black dt-img/(50x55)
+
+	--test-- "shadow-6"										;-- a thick border stays in place, casts a shadow
+		dt-img: draw 100x100 [line-width 10 pen red fill-pen blue shadow 5x5 0.0.0 box 20x20 60x60]
+		--assert dt-near? red dt-img/(17x40)
+		--assert dt-near? blue dt-img/(40x40)
+		--assert dt-near? black dt-img/(40x67)
+
+	--test-- "shadow-7"										;-- text
+		dt-font: make font! [size: 20]
+		dt-img: draw 120x40 [font dt-font pen blue shadow 3x3 red text 5x2 "Hello"]
+		dt-n: 0
+		foreach dt-c dt-img [if all [dt-c/1 > 200 dt-c/2 < 100 dt-c/3 < 100][dt-n: dt-n + 1]]
+		--assert dt-n > 20
+
+	--test-- "shadow-8"										;-- an image casts the shadow of its alpha
+		dt-src: make image! [10x10 0.0.255.255]
+		repeat dt-y 5 [repeat dt-x 5 [dt-src/(as-pair dt-x dt-y): 0.0.255.0]]
+		dt-img: draw 40x40 [shadow 5x5 red image dt-src 10x10]
+		--assert dt-near? blue dt-img/(13x13)
+		--assert dt-near? red dt-img/(18x18)
+		--assert dt-near? white dt-img/(23x23)
+
+	--test-- "shadow-9"										;-- inset, spread
+		dt-img: draw 100x100 [pen off fill-pen white shadow 0x0 0 10 red inset box 10x10 90x90]
+		--assert dt-near? red dt-img/(15x50)
+		--assert dt-near? white dt-img/(50x50)
+		--assert dt-near? white dt-img/(95x50)
+
+	--test-- "shadow-10"									;-- spread
+		dt-img: draw 100x100 [pen off fill-pen white shadow 0x0 0 10 red box 30x30 70x70]
+		--assert dt-near? red dt-img/(25x50)
+		--assert dt-near? white dt-img/(15x50)
+
+	--test-- "shadow-11"									;-- blur 10: a gaussian of sigma 10 / 1.88
+		dt-img: draw 100x100 [pen off fill-pen black shadow 0x0 10 red box 30x30 70x70]
+		dt-c: dt-img/(75x50)
+		--assert dt-c/2 > 190
+		--assert dt-c/2 < 215
+		dt-c: dt-img/(80x50)
+		--assert dt-c/2 > 235
+
+	--test-- "shadow-12"									;-- transformed with the shape
+		dt-img: draw 100x100 [pen off fill-pen blue scale 2 2 shadow 5x5 0.0.0 box 10x10 30x30]
+		--assert dt-near? blue dt-img/(40x40)
+		--assert dt-near? black dt-img/(65x65)
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]

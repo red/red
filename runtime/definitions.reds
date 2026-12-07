@@ -288,6 +288,9 @@ Red/System [
 						sub				[sub-path! value]
 						shadows			[shadow! value]
 						dpi-binding		[integer!]			;-- bind-window-dpi result, undone by draw-end
+						shadow-list		[this!]				;-- command list recording a shadowed command
+						shadow-target	[this!]				;-- target to draw it on
+						shadow-m		[matrix3x2! value]	;-- transform to draw it with
 					]
 				][
 					draw-ctx!: alias struct! [
