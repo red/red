@@ -201,6 +201,25 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw shadow list"
+
+	--test-- "shadow-13"									;-- four shadows
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x0 red shadow 0x5 green shadow -5x0 magenta shadow 0x-5 cyan box 30x30 60x60]
+		--assert dt-near? red dt-img/(62x45)
+		--assert dt-near? green dt-img/(45x62)
+		--assert dt-near? magenta dt-img/(27x45)
+		--assert dt-near? cyan dt-img/(45x27)
+
+	--test-- "shadow-26"									;-- forty shadows
+		dt-blk: copy [pen off fill-pen blue]
+		repeat dt-i 40 [append dt-blk compose [shadow (as-pair dt-i * 2 0) 0 0 red]]
+		append dt-blk [box 10x10 30x30]
+		dt-img: draw 120x40 dt-blk
+		--assert dt-near? red dt-img/(105x20)
+		--assert dt-near? white dt-img/(115x20)
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]

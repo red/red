@@ -15,6 +15,7 @@ g_standby?: no
 #define GAUSSIAN_SCALE_FACTOR 1.87997120597325
 
 #include %text-box.reds
+#include %../draw-list.reds
 
 #enum DRAW-ERROR! [
 	DRAW_OUT_OF_MEMORY: 1
@@ -225,6 +226,7 @@ start-draw: func [
 ][
 	time-meter/start _time_meter
 	zero-memory as byte-ptr! ctx size? draw-ctx!
+	ctx/shadow-base: shadow-chain/count
 	ctx/pen-width:	as float32! 1.0
 	ctx/pen-join:	D2D1_LINE_JOIN_MITER
 	ctx/pen-cap:	D2D1_CAP_STYLE_FLAT
@@ -348,7 +350,7 @@ release-ctx: func [
 	COM_SAFE_RELEASE(IUnk ctx/brush)
 	unless ctx/font? [COM_SAFE_RELEASE(IUnk ctx/text-format)]
 	release-pen-style ctx
-	free-shadow ctx
+	shadow-chain/cut ctx/shadow-base
 	release-com-object as int-ptr! ctx/sub/sink			;-- a shape left unfinished by a Draw error
 	release-com-object as int-ptr! ctx/sub/path
 ]
@@ -1432,6 +1434,8 @@ OS-draw-shadow-end: func [						;-- draws the recorded command over its shadows
 		list	[this!]
 		cmd		[ID2D1CommandList]
 		s		[shadow!]
+		i		[integer!]
+		end		[integer!]
 		bounds	[RECT_F! value]
 		pt		[POINT_2F value]
 		unk		[IUnknown]
@@ -1448,20 +1452,21 @@ OS-draw-shadow-end: func [						;-- draws the recorded command over its shadows
 	dc/SetTransform this as D2D_MATRIX_3X2_F ctx/shadow-m
 	dc/GetImageLocalBounds this list :bounds
 
-	s: ctx/shadows
-	until [
+	end: ctx/shadow-head + ctx/shadow-cnt
+	i: ctx/shadow-head
+	while [i < end][
+		s: shadow-chain/record i
 		unless s/inset? [draw-outer-shadow dc this list :bounds s]
-		s: s/next
-		null? s
+		i: i + 1
 	]
 	pt/x: F32_0
 	pt/y: F32_0
 	dc/DrawImage this list pt null 1 0
-	s: ctx/shadows
-	until [
+	i: ctx/shadow-head
+	while [i < end][
+		s: shadow-chain/record i
 		if s/inset? [draw-inset-shadow dc this list :bounds s]
-		s: s/next
-		null? s
+		i: i + 1
 	]
 	COM_SAFE_RELEASE(unk list)
 	yes
@@ -3142,21 +3147,6 @@ OS-set-matrix-order: func [
 	]
 ]
 
-free-shadow: func [
-	ctx		[draw-ctx!]
-	/local
-		s		[shadow!]
-		ss		[shadow!]
-][
-	ss: ctx/shadows/next
-	while [ss <> null][
-		s: ss
-		ss: ss/next
-		free as byte-ptr! s
-	]
-	ctx/shadows/next: null
-]
-
 OS-draw-shadow: func [
 	ctx		[draw-ctx!]
 	offset	[red-pair!]
@@ -3166,30 +3156,23 @@ OS-draw-shadow: func [
 	inset?	[logic!]
 	/local
 		s		[shadow!]
-		ss		[shadow!]
-		chain?	[logic!]
 		pt		[red-point2D!]
 ][
-	chain?: ctx/shadow?
-	ctx/shadow?: ANY_COORD?(offset)
-	either ctx/shadow? [
-		either chain? [
-			s: as shadow! allocate size? shadow!
-			s/next: null
-			ss: ctx/shadows/next
-			either null? ss [ctx/shadows/next: s][
-				ss/next: s
-			]
-		][
-			s: ctx/shadows
-			s/next: null
-		]
-		GET_PAIR_XY(offset s/offset-x s/offset-y)
-		s/blur: as float32! blur
-		s/spread: as float32! spread
-		s/color: color
-		s/inset?: inset?
-	][
-		free-shadow ctx
+	unless ANY_COORD?(offset) [
+		ctx/shadow?: no
+		ctx/shadow-cnt: 0
+		exit
 	]
+	unless ctx/shadow? [						;-- a new chain, from the last record on
+		ctx/shadow?: yes
+		ctx/shadow-head: shadow-chain/count
+		ctx/shadow-cnt: 0
+	]
+	s: shadow-chain/new-record
+	ctx/shadow-cnt: ctx/shadow-cnt + 1
+	GET_PAIR_XY(offset s/offset-x s/offset-y)
+	s/blur: as float32! blur
+	s/spread: as float32! spread
+	s/color: color
+	s/inset?: inset?
 ]

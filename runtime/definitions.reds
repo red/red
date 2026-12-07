@@ -235,7 +235,6 @@ Red/System [
 						spread			[float32!]
 						color			[integer!]
 						inset?			[logic!]
-						next			[shadow!]
 					]
 					matrix3x2!: alias struct! [
 						_11				[float32!]
@@ -286,8 +285,10 @@ Red/System [
 						draw-shape?		[logic!]
 						clip-axis		[integer!]			;-- bit N-1 set: clip N is an axis-aligned clip, not a layer
 						sub				[sub-path! value]
-						shadows			[shadow! value]
+						shadow-head		[integer!]			;-- first shadow record (shadow-chain)
+						shadow-cnt		[integer!]			;-- number of shadows
 						dpi-binding		[integer!]			;-- bind-window-dpi result, undone by draw-end
+						shadow-base		[integer!]			;-- records count at draw-begin, draw-end cuts back to it
 						shadow-list		[this!]				;-- command list recording a shadowed command
 						shadow-target	[this!]				;-- target to draw it on
 						shadow-m		[matrix3x2! value]	;-- transform to draw it with

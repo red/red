@@ -201,6 +201,7 @@ write %build/bin/sources.r set-cache [
 			%VID.red
 			%request-color.red
 			%backends/ [
+				%draw-list.reds
 				%keycodes.reds
 				%platform.red
 				%windows/ [
