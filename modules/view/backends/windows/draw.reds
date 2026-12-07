@@ -3017,6 +3017,7 @@ OS-draw-state-push: func [
 		exit
 	]
 	copy-memory as byte-ptr! draw-state as byte-ptr! :ctx/state size? draw-state!
+	draw-state/shadow-end: shadow-chain/count
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	dc/SaveDrawingState this as this! blk/value
@@ -3047,6 +3048,7 @@ OS-draw-state-pop: func [
 	COM_SAFE_RELEASE(IUnk ctx/brush)
 	COM_SAFE_RELEASE(IUnk ctx/pen-style)
 	unless ctx/font? [COM_SAFE_RELEASE(IUnk ctx/text-format)]
+	shadow-chain/cut draw-state/shadow-end
 	copy-memory as byte-ptr! :ctx/state as byte-ptr! draw-state size? draw-state!
 	ctx/state: null
 	if ctx/pen-type = DRAW_BRUSH_COLOR [OS-draw-pen ctx ctx/pen-color no]

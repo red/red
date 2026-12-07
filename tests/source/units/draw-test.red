@@ -210,6 +210,10 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		--assert dt-near? magenta dt-img/(27x45)
 		--assert dt-near? cyan dt-img/(45x27)
 
+	--test-- "shadow-14"									;-- POP restores the shadows
+		dt-img: draw 100x100 [shadow 5x5 0.0.0 push [shadow off shadow 2x2 red] pen off fill-pen blue box 10x10 50x50]
+		--assert dt-near? black dt-img/(52x52)
+
 	--test-- "shadow-26"									;-- forty shadows
 		dt-blk: copy [pen off fill-pen blue]
 		repeat dt-i 40 [append dt-blk compose [shadow (as-pair dt-i * 2 0) 0 0 red]]
@@ -217,6 +221,26 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		dt-img: draw 120x40 dt-blk
 		--assert dt-near? red dt-img/(105x20)
 		--assert dt-near? white dt-img/(115x20)
+
+	--test-- "shadow-27"									;-- a shadow after POP adds to the restored ones
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x0 0 red push [shadow 0x5 0 green] shadow -5x0 0 magenta box 30x30 60x60]
+		--assert dt-near? red dt-img/(62x45)
+		--assert dt-near? magenta dt-img/(27x45)
+		--assert dt-near? white dt-img/(45x62)
+
+	--test-- "shadow-28"									;-- a pattern's shadows stay in the pattern
+		dt-img: draw 100x100 [pen off fill-pen pattern 10x10 [shadow 2x2 red box 0x0 5x5] box 10x10 50x50]
+		dt-ref: draw 100x100 [pen off fill-pen pattern 10x10 [shadow 2x2 red box 0x0 5x5] shadow off box 10x10 50x50]
+		--assert dt-img/rgb = dt-ref/rgb
+
+	dt-img: draw 100x20 [pen black line-width 4 line-pattern 1 20 line 5x10 95x10]
+	unless dt-near? black dt-img/(50x10) [					;-- GDI+ draws no line-pattern
+		--test-- "shadow-29"								;-- the line-pattern POP restores shapes the shadow
+			dt-img: draw 100x40 [pen black line-width 4 line-pattern 3 2 push [line-pattern 1 20] shadow 0x10 0 red line 5x10 95x10]
+			dt-n: 0
+			repeat dt-x 90 [if dt-near? red dt-img/(as-pair dt-x + 4 20) [dt-n: dt-n + 1]]
+			--assert (dt-n > 30) and (dt-n < 75)			;-- 3 on 2 off, in pixels or in line widths: neither solid nor 1 on 20 off
+	]
 
 ===end-group===
 

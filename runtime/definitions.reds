@@ -269,6 +269,9 @@ Red/System [
 						font-color?		[logic!]
 						font?			[logic!]
 						shadow?			[logic!]
+						shadow-head		[integer!]			;-- first shadow record (shadow-chain)
+						shadow-cnt		[integer!]			;-- number of shadows
+						shadow-end		[integer!]			;-- records count at the push, pop cuts back to it
 					]
 
 					draw-state!: alias struct! [
@@ -285,8 +288,6 @@ Red/System [
 						draw-shape?		[logic!]
 						clip-axis		[integer!]			;-- bit N-1 set: clip N is an axis-aligned clip, not a layer
 						sub				[sub-path! value]
-						shadow-head		[integer!]			;-- first shadow record (shadow-chain)
-						shadow-cnt		[integer!]			;-- number of shadows
 						dpi-binding		[integer!]			;-- bind-window-dpi result, undone by draw-end
 						shadow-base		[integer!]			;-- records count at draw-begin, draw-end cuts back to it
 						shadow-list		[this!]				;-- command list recording a shadowed command
