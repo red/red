@@ -753,6 +753,10 @@ tagSIZE: alias struct! [
 			pattern		[integer!]
 			components	[float32-ptr!]
 		]
+		CGContextSetPatternPhase: "CGContextSetPatternPhase" [
+			ctx			[handle!]
+			phase		[NSSize! value]
+		]
 		CGPatternCreate: "CGPatternCreate" [
 			info		[int-ptr!]
 			rc			[NSRect! value]

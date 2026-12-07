@@ -2367,6 +2367,7 @@ shadow-mask-pass: func [						;-- next pass draws into a new alpha mask, through
 		alpha	[float32!]
 		pf		[float32-ptr!]
 		m		[CGAffineTransform! value]
+		phase	[NSSize! value]
 ][
 	mask: OS-image/CGBitmapContextCreate null dc/shadow-w dc/shadow-h 8 dc/shadow-stride 0 7	;-- kCGImageAlphaOnly
 	if zero? mask [
@@ -2388,6 +2389,15 @@ shadow-mask-pass: func [						;-- next pass draws into a new alpha mask, through
 		CGContextSetFillPattern as handle! mask dc/fill-pattern :alpha
 	]
 	if dc/stroke-pattern <> 0 [CGContextSetStrokePattern as handle! mask dc/stroke-pattern :alpha]
+	if any [dc/fill-pattern <> 0 dc/stroke-pattern <> 0][	;-- tiles start at the origin of the mask, not the target's:
+		phase/w: F32_0 - as float32! dc/shadow-x			;-- put them where the command's are, moved by t
+		phase/h: F32_0 - as float32! dc/shadow-y
+		if t <> null [
+			phase/w: phase/w + t/tx
+			phase/h: phase/h + t/ty
+		]
+		CGContextSetPatternPhase as handle! mask phase
+	]
 	CGContextSetLineWidth as handle! mask dc/pen-width
 	CGContextSetLineJoin as handle! mask CG-line-join dc/pen-join
 	CGContextSetLineCap as handle! mask CG-line-cap dc/pen-cap
@@ -2480,13 +2490,13 @@ shadow-bounds: func [							;-- center and size of what the mask covers
 	mask	[integer!]
 	return: [logic!]
 	/local
-		box		[mask-box! value]
+		ext		[mask-extent! value]
 ][
-	unless mask-bounds OS-image/CGBitmapContextGetData mask dc/shadow-w dc/shadow-h dc/shadow-stride 0 :box [return no]
-	dc/shadow-bw: as float32! box/x1 - box/x0
-	dc/shadow-bh: as float32! box/y1 - box/y0
-	dc/shadow-bx: (as float32! box/x0) + (dc/shadow-bw / as float32! 2.0)
-	dc/shadow-by: (as float32! box/y0) + (dc/shadow-bh / as float32! 2.0)
+	unless mask-extent OS-image/CGBitmapContextGetData mask dc/shadow-w dc/shadow-h dc/shadow-stride :ext [return no]
+	dc/shadow-bw: ext/x1 - ext/x0
+	dc/shadow-bh: ext/y1 - ext/y0
+	dc/shadow-bx: ext/x0 + ext/x1 / as float32! 2.0
+	dc/shadow-by: ext/y0 + ext/y1 / as float32! 2.0
 	yes
 ]
 
@@ -2587,7 +2597,9 @@ OS-draw-shadow-begin: func [					;-- the command is drawn in passes when shadows
 	end: i + dc/shadow-cnt
 	while [i < end][
 		s: shadow-chain/record i
-		p: (fabsf s/spread) * k + (s/blur * k * as float32! 1.5) + as float32! 2.0
+		p: (fabsf s/spread) * k
+		if p > as float32! SHADOW_SPREAD_REACH [p: as float32! SHADOW_SPREAD_REACH]
+		p: p + (s/blur * k * as float32! 1.5) + as float32! 2.0
 		if p > pad [pad: p]
 		if s/inset? [sil?: yes]
 		i: i + 1
