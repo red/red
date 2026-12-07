@@ -138,6 +138,9 @@ draw-begin: func [
 	ctx/shadow-cnt:		0
 	ctx/shadow-base:	shadow-chain/count
 	ctx/shadow-rec:		null
+	ctx/shadow-mask:	null
+	ctx/shadow-sil:		null
+	ctx/shadow-phase:	0
 	ctx/clip-path:		null
 	ctx/clip-rule:		CAIRO_FILL_RULE_WINDING
 	ctx/clip-x1:		0.0
@@ -190,7 +193,7 @@ draw-end: func [
 	cache?		[logic!]
 	pattern?	[logic!]
 ][
-	OS-draw-shadow-end dc							;-- a shadowed command an error interrupted
+	shadow-stop dc									;-- a shadowed command an error interrupted
 	cairo_identity_matrix dc/cr
 	free-pango-cairo-font dc
 	unless null? dc/utf8-buffer [
@@ -501,138 +504,258 @@ shadow-region: func [							;-- device box of bounds drawn with m, grown by pad,
 	all [rc/width > 0.0 rc/height > 0.0]
 ]
 
-shadow-mask: func [								;-- alpha of the recording rec drawn with m in rc, blurred
-	rec			[handle!]
-	m			[cairo_matrix_t!]
-	rc			[cairo_rectangle_t!]
-	scale		[float!]						;-- device pixels per unit of rc
-	size		[float!]						;-- blur box size, in units of rc
+shadow-blur: func [								;-- blur box size of the shadow s, in device units
+	s			[shadow!]
+	m			[cairo_matrix_t!]				;-- user to device space
+	return:		[float!]
+][
+	s/blur * sqrt abs-float (m/xx * m/yy) - (m/xy * m/yx)
+]
+
+shadow-matrix: func [							;-- user space matrix of the shadow s: the bounds grown by
+	bounds		[cairo_rectangle_t!]			;-- grow * s/spread on each side, then moved by s/offset
+	s			[shadow!]
+	grow		[float!]						;-- 1.0 or -1.0
+	t			[cairo_matrix_t!]
+	return:		[logic!]						;-- no: nothing left of the bounds
+	/local
+		sx		[float!]
+		sy		[float!]
+		cx		[float!]
+		cy		[float!]
+][
+	sx: bounds/width + (grow * s/spread * 2.0) / bounds/width
+	sy: bounds/height + (grow * s/spread * 2.0) / bounds/height
+	if any [sx <= 0.0 sy <= 0.0][return no]
+	cx: bounds/x + (bounds/width / 2.0)
+	cy: bounds/y + (bounds/height / 2.0)
+	cairo_matrix_init t sx 0.0 0.0 sy cx - (sx * cx) + s/offset-x cy - (sy * cy) + s/offset-y
+	yes
+]
+
+shadow-context: func [							;-- a context drawing on surf with the drawing state of cr
+	cr			[handle!]
+	surf		[handle!]
 	return:		[handle!]
 	/local
+		c		[handle!]
+		dashes	[float-ptr!]
+		offset	[float!]
+		n		[integer!]
+][
+	c: cairo_create surf
+	cairo_set_source c cairo_get_source cr
+	cairo_set_line_width c cairo_get_line_width cr
+	cairo_set_line_cap c cairo_get_line_cap cr
+	cairo_set_line_join c cairo_get_line_join cr
+	cairo_set_miter_limit c cairo_get_miter_limit cr
+	cairo_set_antialias c cairo_get_antialias cr
+	cairo_set_fill_rule c cairo_get_fill_rule cr
+	n: cairo_get_dash_count cr
+	if n > 0 [
+		either n <= 256 [dashes: as float-ptr! system/stack/allocate n * 2][dashes: as float-ptr! allocate-virtual n * 8 no]	;-- cairo keeps its own copy
+		offset: 0.0
+		cairo_get_dash cr dashes :offset
+		cairo_set_dash c dashes n offset
+		if n > 256 [free-virtual as int-ptr! dashes]
+	]
+	c
+]
+
+shadow-bounds: func [							;-- ink extents of the recorded command, in user space
+	dc			[draw-ctx!]
+	bounds		[cairo_rectangle_t!]
+	m			[cairo_matrix_t!]				;-- set to the user to device space matrix
+	return:		[logic!]						;-- no: nothing drawn
+	/local
+		x		[float!]
+		y		[float!]
+		w		[float!]
+		h		[float!]
+][
+	x: 0.0 y: 0.0 w: 0.0 h: 0.0
+	cairo_recording_surface_ink_extents dc/shadow-rec :x :y :w :h
+	bounds/x: x
+	bounds/y: y
+	bounds/width: w
+	bounds/height: h
+	cairo_get_matrix dc/cr m
+	unless dc/pattern? [cairo_matrix_multiply m m as cairo_matrix_t! dc/device-matrix]
+	all [w > 0.0 h > 0.0]
+]
+
+shadow-pass: func [								;-- next pass: the command drawn with t then its transforms,
+	dc			[draw-ctx!]						;-- on a mask covering rc
+	t			[cairo_matrix_t!]
+	rc			[cairo_rectangle_t!]
+	return:		[logic!]						;-- no: no mask
+	/local
 		surf	[handle!]
-		mcr		[handle!]
-		t		[cairo_matrix_t! value]
-		mm		[cairo_matrix_t! value]
+		m		[cairo_matrix_t! value]
+		scale	[float!]
+		sy		[float!]
 		w		[integer!]
 		h		[integer!]
-		d		[integer!]
 ][
+	scale: 1.0 sy: 1.0
+	cairo_surface_get_device_scale cairo_get_target dc/cr :scale :sy
 	w: as integer! rc/width * scale + 0.5
 	h: as integer! rc/height * scale + 0.5
 	surf: cairo_image_surface_create CAIRO_FORMAT_A8 w h
 	if null? cairo_image_surface_get_data surf [		;-- too big: no mask
 		cairo_surface_destroy surf
-		return null
+		return no
 	]
 	cairo_surface_set_device_scale surf scale scale
-	mcr: cairo_create surf
-	cairo_matrix_init_translate t 0.0 - rc/x 0.0 - rc/y
-	cairo_matrix_multiply mm m t
-	cairo_set_matrix mcr mm
-	cairo_set_source_surface mcr rec 0.0 0.0
-	cairo_paint mcr
-	cairo_destroy mcr
-	d: as integer! size * scale + 0.5
-	if d > 1 [
-		cairo_surface_flush surf
-		blur-alpha cairo_image_surface_get_data surf w h cairo_format_stride_for_width CAIRO_FORMAT_A8 w d
-		cairo_surface_mark_dirty surf
-	]
-	surf
+	cairo_surface_set_device_offset surf 0.0 - (rc/x * scale) 0.0 - (rc/y * scale)	;-- rc's corner on the first pixel
+	cairo_get_matrix dc/cr m
+	cairo_matrix_multiply m t m
+	dc/cr: shadow-context dc/shadow-cr surf
+	cairo_set_matrix dc/cr m
+	dc/shadow-mask: surf
+	yes
 ]
 
-paint-shadow-mask: func [						;-- paints color through mask put at x, y in device space
+shadow-pass-end: func [							;-- ends a mask pass, returns its mask
+	dc			[draw-ctx!]
+	return:		[handle!]
+	/local
+		mask	[handle!]
+][
+	cairo_destroy dc/cr
+	dc/cr: dc/shadow-cr
+	mask: dc/shadow-mask
+	dc/shadow-mask: null
+	cairo_surface_flush mask
+	mask
+]
+
+blur-mask: func [								;-- blurs mask with a box of size device units
+	mask		[handle!]
+	size		[float!]
+	/local
+		scale	[float!]
+		sy		[float!]
+		w		[integer!]
+		d		[integer!]
+][
+	scale: 1.0 sy: 1.0
+	cairo_surface_get_device_scale mask :scale :sy
+	d: as integer! size * scale + 0.5
+	if d > 1 [
+		w: cairo_image_surface_get_width mask
+		blur-alpha cairo_image_surface_get_data mask w cairo_image_surface_get_height mask cairo_format_stride_for_width CAIRO_FORMAT_A8 w d
+		cairo_surface_mark_dirty mask
+	]
+]
+
+paint-shadow-mask: func [						;-- paints color through mask, placed by its device offset
 	cr			[handle!]
 	mask		[handle!]
 	color		[integer!]
-	x			[float!]
-	y			[float!]
 ][
-	if null? mask [exit]
 	cairo_save cr
 	cairo_identity_matrix cr
 	set-source-color cr color
-	cairo_mask_surface cr mask x y
+	cairo_mask_surface cr mask 0.0 0.0
 	cairo_restore cr
 	cairo_surface_destroy mask
 ]
 
-draw-outer-shadow: func [						;-- draws the shadow s of the recording rec, under it
-	cr			[handle!]
-	rec			[handle!]
-	bounds		[cairo_rectangle_t!]			;-- ink extents of rec
-	m			[cairo_matrix_t!]				;-- user to device space
-	scale		[float!]						;-- device scale of the target
-	s			[shadow!]
+next-shadow: func [								;-- first record from i of an inset or an outer shadow, or -1
+	dc			[draw-ctx!]
+	i			[integer!]
+	inset?		[logic!]
+	return:		[integer!]
 	/local
-		mm		[cairo_matrix_t! value]
-		rc		[cairo_rectangle_t! value]
-		sx		[float!]
-		sy		[float!]
-		cx		[float!]
-		cy		[float!]
-		size	[float!]
+		s		[shadow!]
+		end		[integer!]
 ][
-	sx: bounds/width + (s/spread * 2.0) / bounds/width
-	sy: bounds/height + (s/spread * 2.0) / bounds/height
-	if any [sx <= 0.0 sy <= 0.0][exit]
-	cx: bounds/x + (bounds/width / 2.0)
-	cy: bounds/y + (bounds/height / 2.0)
-	cairo_matrix_init mm sx 0.0 0.0 sy cx - (sx * cx) + s/offset-x cy - (sy * cy) + s/offset-y
-	cairo_matrix_multiply mm mm m
-	size: s/blur * sqrt abs-float (m/xx * m/yy) - (m/xy * m/yx)
-	if shadow-region cr bounds mm size * 1.5 + 2.0 rc [
-		paint-shadow-mask cr shadow-mask rec mm rc scale size s/color rc/x rc/y
+	end: dc/shadow-head + dc/shadow-cnt
+	while [i < end][
+		s: shadow-chain/record i
+		if s/inset? = inset? [return i]
+		i: i + 1
+	]
+	-1
+]
+
+shadow-next-outer: func [						;-- next pass: an outer shadow from record i, or the command
+	dc			[draw-ctx!]
+	i			[integer!]
+	/local
+		s		[shadow!]
+		bounds	[cairo_rectangle_t! value]
+		rc		[cairo_rectangle_t! value]
+		m		[cairo_matrix_t! value]
+		t		[cairo_matrix_t! value]
+		mm		[cairo_matrix_t! value]
+][
+	dc/shadow-phase: 3								;-- the command, unless a shadow shows
+	unless shadow-bounds dc bounds m [exit]
+	i: next-shadow dc i no
+	while [i >= 0][
+		s: shadow-chain/record i
+		if shadow-matrix bounds s 1.0 t [
+			cairo_matrix_multiply mm t m
+			if all [
+				shadow-region dc/cr bounds mm (shadow-blur s m) * 1.5 + 2.0 rc
+				shadow-pass dc t rc
+			][
+				dc/shadow-phase: 2
+				dc/shadow-cur: i
+				exit
+			]
+		]
+		i: next-shadow dc i + 1 no
 	]
 ]
 
-draw-inset-shadow: func [						;-- draws the shadow s inside the recording rec: its color
-	cr			[handle!]						;-- where rec, moved and shrunk then blurred, is not
-	rec			[handle!]
-	bounds		[cairo_rectangle_t!]
-	m			[cairo_matrix_t!]
-	scale		[float!]
-	s			[shadow!]
+shadow-next-inset: func [						;-- next pass: the mask of the command, for an inset shadow
+	dc			[draw-ctx!]						;-- from record i; no: none left
+	i			[integer!]
+	return:		[logic!]
 	/local
-		mm		[cairo_matrix_t! value]
+		s		[shadow!]
+		bounds	[cairo_rectangle_t! value]
 		rc		[cairo_rectangle_t! value]
-		mask	[handle!]
-		inner	[handle!]
-		sx		[float!]
-		sy		[float!]
-		cx		[float!]
-		cy		[float!]
-		size	[float!]
-		w		[integer!]
-		h		[integer!]
+		m		[cairo_matrix_t! value]
+		t		[cairo_matrix_t! value]
 ][
-	size: s/blur * sqrt abs-float (m/xx * m/yy) - (m/xy * m/yx)
-	unless shadow-region cr bounds m size * 1.5 + 2.0 rc [exit]
-	mask: shadow-mask rec m rc scale 0.0
-	if null? mask [exit]
-	sx: bounds/width - (s/spread * 2.0) / bounds/width
-	sy: bounds/height - (s/spread * 2.0) / bounds/height
-	if all [sx > 0.0 sy > 0.0][					;-- else the whole recording is in the shadow
-		cx: bounds/x + (bounds/width / 2.0)
-		cy: bounds/y + (bounds/height / 2.0)
-		cairo_matrix_init mm sx 0.0 0.0 sy cx - (sx * cx) + s/offset-x cy - (sy * cy) + s/offset-y
-		cairo_matrix_multiply mm mm m
-		inner: shadow-mask rec mm rc scale size
-		if null? inner [
-			cairo_surface_destroy mask
-			exit
+	unless shadow-bounds dc bounds m [return no]
+	cairo_matrix_init_identity t
+	i: next-shadow dc i yes
+	while [i >= 0][
+		s: shadow-chain/record i
+		if all [
+			shadow-region dc/cr bounds m (shadow-blur s m) * 1.5 + 2.0 rc
+			shadow-pass dc t rc
+		][
+			dc/shadow-phase: 4
+			dc/shadow-cur: i
+			return yes
 		]
-		w: as integer! rc/width * scale + 0.5
-		h: as integer! rc/height * scale + 0.5
-		cairo_surface_flush mask
-		mask-out
-			cairo_image_surface_get_data mask
-			cairo_image_surface_get_data inner
-			h * cairo_format_stride_for_width CAIRO_FORMAT_A8 w
-		cairo_surface_mark_dirty mask
-		cairo_surface_destroy inner
+		i: next-shadow dc i + 1 yes
 	]
-	paint-shadow-mask cr mask s/color rc/x rc/y
+	no
+]
+
+shadow-stop: func [								;-- ends the passes of a shadowed command
+	dc			[draw-ctx!]
+][
+	if dc/shadow-phase = 0 [exit]
+	if dc/cr <> dc/shadow-cr [					;-- a pass on the recording or on a mask
+		cairo_destroy dc/cr
+		dc/cr: dc/shadow-cr
+	]
+	if dc/shadow-phase = 1 [copy-memory as byte-ptr! dc/device-matrix as byte-ptr! dc/shadow-device size? tagMATRIX]
+	if dc/shadow-mask <> null [cairo_surface_destroy dc/shadow-mask]
+	if dc/shadow-sil <> null [cairo_surface_destroy dc/shadow-sil]
+	cairo_surface_destroy dc/shadow-rec
+	dc/shadow-mask: null
+	dc/shadow-sil: null
+	dc/shadow-rec: null
+	dc/shadow-phase: 0
 ]
 
 do-draw-pen: func [
@@ -3106,7 +3229,7 @@ OS-draw-state-pop: func [
 	dc			[draw-ctx!]
 	state		[draw-state!]
 ][
-	OS-draw-shadow-end dc							;-- a shadowed command an error interrupted
+	shadow-stop dc									;-- a shadowed command an error interrupted
 	cairo_restore dc/cr
 	if dc/font-attrs <> null [pango_attr_list_unref dc/font-attrs]
 	;-- Release any pattern the inner block left in dc before the memcpy
@@ -4109,101 +4232,91 @@ OS-draw-shadow: func [
 	s/inset?: inset?
 ]
 
-OS-draw-shadow-begin: func [					;-- records the next drawing command if shadows are on
-	dc			[draw-ctx!]
-	/local
-		cr		[handle!]
-		rcr		[handle!]
-		rec		[handle!]
-		dashes	[float-ptr!]
-		offset	[float!]
-		n		[integer!]
+OS-draw-shadow-begin: func [					;-- the command is drawn in passes when shadows are on: recorded
+	dc			[draw-ctx!]						;-- for its ink extents, its outer shadows, itself, its inset ones
 ][
 	unless dc/shadow? [exit]
-	cr: dc/cr
-	rec: cairo_recording_surface_create CAIRO_CONTENT_COLOR_ALPHA null
-	rcr: cairo_create rec
-	cairo_set_source rcr cairo_get_source cr
-	cairo_set_line_width rcr cairo_get_line_width cr
-	cairo_set_line_cap rcr cairo_get_line_cap cr
-	cairo_set_line_join rcr cairo_get_line_join cr
-	cairo_set_miter_limit rcr cairo_get_miter_limit cr
-	cairo_set_antialias rcr cairo_get_antialias cr
-	cairo_set_fill_rule rcr cairo_get_fill_rule cr
-	n: cairo_get_dash_count cr
-	if n > 0 [
-		either n <= 256 [dashes: as float-ptr! system/stack/allocate n * 2][dashes: as float-ptr! allocate-virtual n * 8 no]	;-- cairo keeps its own copy
-		offset: 0.0
-		cairo_get_dash cr dashes :offset
-		cairo_set_dash rcr dashes n offset
-		if n > 256 [free-virtual as int-ptr! dashes]
-	]
+	dc/shadow-rec: cairo_recording_surface_create CAIRO_CONTENT_COLOR_ALPHA null
+	dc/shadow-cr: dc/cr
+	dc/cr: shadow-context dc/shadow-cr dc/shadow-rec
 	copy-memory as byte-ptr! dc/shadow-device as byte-ptr! dc/device-matrix size? tagMATRIX
 	cairo_matrix_init_identity as cairo_matrix_t! dc/device-matrix	;-- record it in user space
-	dc/shadow-rec: rec
-	dc/shadow-cr: cr
-	dc/cr: rcr
+	dc/shadow-phase: 1
 ]
 
-OS-draw-shadow-end: func [						;-- draws the recorded command over its shadows
+OS-draw-shadow-end: func [						;-- ends a pass; yes: the command is drawn
 	dc			[draw-ctx!]
 	return:		[logic!]
 	/local
-		cr		[handle!]
-		rec		[handle!]
 		s		[shadow!]
-		i		[integer!]
-		end		[integer!]
+		mask	[handle!]
 		bounds	[cairo_rectangle_t! value]
+		rc		[cairo_rectangle_t! value]
 		m		[cairo_matrix_t! value]
-		x		[float!]
-		y		[float!]
-		w		[float!]
-		h		[float!]
-		scale	[float!]
-		sy		[float!]
+		t		[cairo_matrix_t! value]
+		w		[integer!]
 ][
-	rec: dc/shadow-rec
-	if null? rec [return yes]
-	dc/shadow-rec: null
-	cairo_destroy dc/cr
-	cr: dc/shadow-cr
-	dc/cr: cr
-	copy-memory as byte-ptr! dc/device-matrix as byte-ptr! dc/shadow-device size? tagMATRIX
-
-	x: 0.0 y: 0.0 w: 0.0 h: 0.0
-	cairo_recording_surface_ink_extents rec :x :y :w :h
-	bounds/x: x
-	bounds/y: y
-	bounds/width: w
-	bounds/height: h
-	cairo_get_matrix cr m
-	unless dc/pattern? [cairo_matrix_multiply m m as cairo_matrix_t! dc/device-matrix]
-	scale: 1.0 sy: 1.0
-	cairo_surface_get_device_scale cairo_get_target cr :scale :sy
-
-	end: dc/shadow-head + dc/shadow-cnt
-	if all [w > 0.0 h > 0.0][
-		i: dc/shadow-head
-		while [i < end][
-			s: shadow-chain/record i
-			unless s/inset? [draw-outer-shadow cr rec bounds m scale s]
-			i: i + 1
+	switch dc/shadow-phase [
+		0 [return yes]
+		1 [												;-- the recording, for the ink extents
+			cairo_destroy dc/cr
+			dc/cr: dc/shadow-cr
+			copy-memory as byte-ptr! dc/device-matrix as byte-ptr! dc/shadow-device size? tagMATRIX
+			shadow-next-outer dc dc/shadow-head
+		]
+		2 [												;-- an outer shadow
+			mask: shadow-pass-end dc
+			s: shadow-chain/record dc/shadow-cur
+			shadow-bounds dc bounds m
+			blur-mask mask shadow-blur s m
+			paint-shadow-mask dc/cr mask s/color
+			shadow-next-outer dc dc/shadow-cur + 1
+		]
+		3 [												;-- the command itself
+			unless shadow-next-inset dc dc/shadow-head [
+				shadow-stop dc
+				return yes
+			]
+		]
+		4 [												;-- the mask of the command, for an inset shadow
+			dc/shadow-sil: shadow-pass-end dc
+			s: shadow-chain/record dc/shadow-cur
+			shadow-bounds dc bounds m
+			either shadow-matrix bounds s -1.0 t [
+				shadow-region dc/cr bounds m (shadow-blur s m) * 1.5 + 2.0 rc
+				if shadow-pass dc t rc [				;-- the command moved and shrunk
+					dc/shadow-phase: 5
+					return no
+				]
+				cairo_surface_destroy dc/shadow-sil		;-- no mask: no shadow
+			][
+				paint-shadow-mask dc/cr dc/shadow-sil s/color	;-- all of the command is in the shadow
+			]
+			dc/shadow-sil: null
+			unless shadow-next-inset dc dc/shadow-cur + 1 [
+				shadow-stop dc
+				return yes
+			]
+		]
+		5 [												;-- the command moved and shrunk: the shadow is
+			mask: shadow-pass-end dc					;-- inside the command, where that one is not
+			s: shadow-chain/record dc/shadow-cur
+			shadow-bounds dc bounds m
+			blur-mask mask shadow-blur s m
+			w: cairo_image_surface_get_width mask
+			mask-out
+				cairo_image_surface_get_data dc/shadow-sil
+				cairo_image_surface_get_data mask
+				(cairo_image_surface_get_height mask) * cairo_format_stride_for_width CAIRO_FORMAT_A8 w
+			cairo_surface_mark_dirty dc/shadow-sil
+			cairo_surface_destroy mask
+			paint-shadow-mask dc/cr dc/shadow-sil s/color
+			dc/shadow-sil: null
+			unless shadow-next-inset dc dc/shadow-cur + 1 [
+				shadow-stop dc
+				return yes
+			]
 		]
 	]
-	cairo_save cr
-	cairo_set_matrix cr m
-	cairo_set_source_surface cr rec 0.0 0.0
-	cairo_paint cr
-	cairo_restore cr
-	if all [w > 0.0 h > 0.0][
-		i: dc/shadow-head
-		while [i < end][
-			s: shadow-chain/record i
-			if s/inset? [draw-inset-shadow cr rec bounds m scale s]
-			i: i + 1
-		]
-	]
-	cairo_surface_destroy rec
-	yes
+	no
 ]

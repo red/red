@@ -3625,6 +3625,11 @@ GPtrArray!: alias struct! [
 			x_scale		[float!]
 			y_scale		[float!]
 		]
+		cairo_surface_set_device_offset: "cairo_surface_set_device_offset" [
+			surf		[handle!]
+			x_offset	[float!]
+			y_offset	[float!]
+		]
 		cairo_image_surface_get_data: "cairo_image_surface_get_data" [
 			surf		[handle!]
 			return:		[byte-ptr!]

@@ -533,8 +533,12 @@ Red/System [
 					shape-curve?	[logic!]
 					shadow-base		[integer!]					;-- records count at draw-begin, draw-end cuts back to it
 					shadow-cr		[handle!]					;-- context a shadowed command draws on
-					shadow-rec		[handle!]					;-- recording of a shadowed command
+					shadow-rec		[handle!]					;-- recording of a shadowed command, for its ink extents
+					shadow-mask		[handle!]					;-- mask a pass draws on
+					shadow-sil		[handle!]					;-- mask of the command, for an inset shadow
 					shadow-device	[tagMATRIX value]			;-- device-matrix, while recording
+					shadow-phase	[integer!]					;-- pass of a shadowed command, 0: none
+					shadow-cur		[integer!]					;-- record of the current pass
 				]
 
 				layout-ctx!: alias struct! [
@@ -636,8 +640,12 @@ Red/System [
 			shape-curve?	[logic!]
 			shadow-base		[integer!]					;-- records count at draw-begin, draw-end cuts back to it
 			shadow-cr		[handle!]					;-- context a shadowed command draws on
-			shadow-rec		[handle!]					;-- recording of a shadowed command
+			shadow-rec		[handle!]					;-- recording of a shadowed command, for its ink extents
+			shadow-mask		[handle!]					;-- mask a pass draws on
+			shadow-sil		[handle!]					;-- mask of the command, for an inset shadow
 			shadow-device	[tagMATRIX value]			;-- device-matrix, while recording
+			shadow-phase	[integer!]					;-- pass of a shadowed command, 0: none
+			shadow-cur		[integer!]					;-- record of the current pass
 		]
 
 		layout-ctx!: alias struct! [
