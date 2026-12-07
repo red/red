@@ -199,6 +199,17 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		--assert dt-near? blue dt-img/(40x40)
 		--assert dt-near? black dt-img/(65x65)
 
+	--test-- "shadow-30"									;-- a shape starting with a relative move: every pass at the same place
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x5 0 red shape ['move 20x20 'line 40x0 'line 0x40 'line -40x0]]
+		--assert dt-near? blue dt-img/(40x40)
+		--assert dt-near? red dt-img/(62x62)
+		--assert dt-near? white dt-img/(80x80)
+
+	--test-- "shadow-31"									;-- the next shape starts at 0x0 too, on every backend
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x5 0 red shape [move 10x10 line 30x10 30x30 10x30] shadow off shape ['move 60x60 'line 20x0 'line 0x20 'line -20x0]]
+		--assert dt-near? blue dt-img/(70x70)
+		--assert dt-near? white dt-img/(75x95)
+
 ===end-group===
 
 ===start-group=== "draw shadow list"
@@ -268,10 +279,45 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		--assert dt-img/(50x50) = dt-ref/(50x50)
 		--assert not dt-near? red dt-img/(50x50)
 
+	--test-- "shadow-20"									;-- spread, brought into the image by the offset
+		dt-img: draw 100x100 [pen off fill-pen blue shadow -200x0 0 5 red box 150x10 290x50]
+		--assert dt-near? red dt-img/(90x30)
+		--assert dt-near? white dt-img/(97x30)
+
+	--test-- "shadow-21"									;-- spread, moved far out of the image
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 100000x0 0 5 red box 10x10 50x50]
+		--assert dt-near? blue dt-img/(30x30)
+		--assert dt-near? white dt-img/(60x30)
+
+	--test-- "shadow-22"									;-- a spread shrinking the shape to nothing
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 8x8 0 -20 red box 30x30 50x50]
+		--assert dt-near? white dt-img/(55x55)
+
+	--test-- "shadow-23"									;-- an inset shadow does not hide the outer ones
+		dt-img: draw 100x100 [pen off fill-pen blue shadow -140x0 0 red shadow 2x2 0 green inset box 150x10 180x40]
+		--assert dt-near? red dt-img/(25x25)
+
+	--test-- "shadow-24"									;-- a pattern's gaps cast no shadow
+		dt-img: draw 100x100 [pen off fill-pen pattern 20x20 [pen off fill-pen blue box 0x0 10x10] shadow 40x0 0 red box 10x10 50x50]
+		dt-n: 0
+		repeat dt-y 40 [repeat dt-x 30 [if dt-near? red dt-img/(as-pair dt-x + 55 dt-y + 10) [dt-n: dt-n + 1]]]
+		--assert (dt-n > 100) and (dt-n < 1100)
+
+	--test-- "shadow-25"									;-- a mask too big to make: no shadow, no crash
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 0x0 0 100000 red box 10x10 50x50]
+		--assert dt-near? blue dt-img/(30x30)
+
 	--test-- "shadow-32"									;-- a negative blur: a hard edge, as blur 0
 		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x5 -10 red box 20x20 60x60]
 		--assert dt-near? red dt-img/(63x63)
 		--assert dt-near? white dt-img/(67x67)
+
+	--test-- "shadow-33"									;-- a mask covered down to its last row, away from its left edge
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x5 0 red box 20x-300 80x400]
+		--assert dt-near? blue dt-img/(50x50)
+		--assert dt-near? red dt-img/(83x50)
+		--assert dt-near? white dt-img/(87x50)
+		--assert dt-near? white dt-img/(10x50)
 
 ===end-group===
 

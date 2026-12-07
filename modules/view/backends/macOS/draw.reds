@@ -11,6 +11,8 @@ Red/System [
 ]
 
 #include %text-box.reds
+#include %../draw-list.reds
+#include %../shadow-mask.reds
 
 #define DRAW_FLOAT_MAX		[as float32! 3.4e38]
 
@@ -19,6 +21,7 @@ max-edges: 1000												;-- max number of edges for a polygon
 edges: as CGPoint! allocate max-edges * (size? CGPoint!)	;-- polygone edges buffer
 colors: as pointer! [float32!] allocate 5 * max-colors * (size? float32!)
 colors-pos: colors + (4 * max-colors)
+dash-values: as node! 0										;-- line-pattern values of the push levels (draw-list of float32!), for the shadow masks
 
 draw-state!: alias struct! [
 	pen-clr		[integer!]
@@ -41,6 +44,16 @@ draw-state!: alias struct! [
 	grad-brush?	[logic!]
 	matrix		[CGAffineTransform! value]
 	font-clr?	[logic!]
+	pen-width	[float32!]
+	dash-at		[integer!]
+	dash-cnt	[integer!]
+	dash-base	[integer!]
+	fill-pat	[integer!]
+	stroke-pat	[integer!]
+	shadow?		[logic!]
+	shadow-head	[integer!]
+	shadow-cnt	[integer!]
+	shadow-end	[integer!]									;-- records count at the push, pop cuts back to it
 ]
 
 draw-begin: func [
@@ -93,6 +106,17 @@ draw-begin: func [
 	ctx/last-pt-y:		as float32! 0.0
 	ctx/path:			0
 	ctx/on-image?:		on-graphic?
+	ctx/dash-floor:		draw-list/count dash-values 4
+	ctx/dash-at:		ctx/dash-floor
+	ctx/dash-cnt:		0
+	ctx/dash-base:		ctx/dash-floor
+	ctx/fill-pattern:	0
+	ctx/stroke-pattern:	0
+	ctx/shadow?:		no
+	ctx/shadow-cnt:		0
+	ctx/shadow-base:	shadow-chain/count
+	ctx/shadow-phase:	0
+	ctx/shadow-sil:		0
 
 	ctx/font-attrs: objc_msgSend [				;-- default font attributes
 		objc_msgSend [objc_getClass "NSDictionary" sel_getUid "alloc"]
@@ -113,6 +137,11 @@ draw-end: func [
 	cache?		[logic!]
 	pattern?	[logic!]
 ][
+	shadow-stop dc									;-- a shadowed command an error interrupted
+	shadow-chain/cut dc/shadow-base
+	draw-list/cut dash-values dc/dash-floor 4
+	if dc/fill-pattern <> 0 [CGPatternRelease dc/fill-pattern]
+	if dc/stroke-pattern <> 0 [CGPatternRelease dc/stroke-pattern]
 	if dc/font-attrs <> 0 [objc_msgSend [dc/font-attrs sel_release]]
 	if dc/grad-pen <> -1 [CGGradientRelease dc/grad-pen]
 	if dc/path <> 0 [CGPathRelease dc/path]			;-- a shape left unfinished by a Draw error
@@ -202,6 +231,10 @@ OS-draw-pen: func [
 	off?   [logic!]
 	alpha? [logic!]
 ][
+	if dc/stroke-pattern <> 0 [
+		CGPatternRelease dc/stroke-pattern
+		dc/stroke-pattern: 0
+	]
 	dc/pen?: not off?
 	if all [not off? dc/pen-color <> color][
 		dc/pen-color: color
@@ -220,6 +253,10 @@ OS-draw-fill-pen: func [
 		CGGradientRelease dc/grad-pen
 		dc/grad-pos?: no
 		dc/grad-pen: -1
+	]
+	if dc/fill-pattern <> 0 [
+		CGPatternRelease dc/fill-pattern
+		dc/fill-pattern: 0
 	]
 	either off? [dc/brush?: no][
 		dc/brush?: yes
@@ -249,22 +286,25 @@ OS-draw-line-pattern: func [
 	/local
 		p		[red-integer!]
 		cnt		[integer!]
-		dashes	[float32-ptr!]
 		pf		[float32-ptr!]
 ][
 	cnt: (as-integer end - start) / 16 + 1
-	dashes: null
+	dc/dash-at: dc/dash-base						;-- kept for the shadow masks, above the outer push levels' values
+	dc/dash-cnt: 0
+	pf: null
 	if cnt > 0 [
-		either cnt <= 256 [dashes: as float32-ptr! system/stack/allocate cnt][dashes: as float32-ptr! allocate-virtual cnt * 4 no]
-		pf: dashes
+		if null? dash-values [dash-values: draw-list/make 4]
+		draw-list/cut dash-values dc/dash-base 4
+		pf: as float32-ptr! draw-list/add dash-values cnt * 4
+		dc/dash-cnt: cnt
+		cnt: 1
 		while [start <= end][
-			pf/1: as float32! start/value
-			pf: pf + 1
+			pf/cnt: as float32! start/value
+			cnt: cnt + 1
 			start: start + 1
 		]
 	]
-	CGContextSetLineDash dc/raw as float32! 0.0 dashes cnt
-	if cnt > 256 [free-virtual as int-ptr! dashes]
+	CGContextSetLineDash dc/raw as float32! 0.0 pf dc/dash-cnt
 ]
 
 get-shape-center: func [
@@ -1053,39 +1093,42 @@ OS-draw-curve: func [
 	CGContextStrokePath ctx
 ]
 
+CG-line-join: func [
+	style	[integer!]
+	return: [integer!]
+][
+	case [
+		style = _round	[kCGLineJoinRound]
+		style = bevel	[kCGLineJoinBevel]
+		true			[kCGLineJoinMiter]
+	]
+]
+
+CG-line-cap: func [
+	style	[integer!]
+	return: [integer!]
+][
+	case [
+		style = square	[kCGLineCapSquare]
+		style = _round	[kCGLineCapRound]
+		true			[kCGLineCapButt]
+	]
+]
+
 OS-draw-line-join: func [
 	dc	  [draw-ctx!]
 	style [integer!]
-	/local
-		mode [integer!]
 ][
-	mode: kCGLineJoinMiter
 	dc/pen-join: style
-	case [
-		style = miter		[mode: kCGLineJoinMiter]
-		style = miter-bevel [mode: kCGLineJoinMiter]
-		style = _round		[mode: kCGLineJoinRound]
-		style = bevel		[mode: kCGLineJoinBevel]
-		true				[mode: kCGLineJoinMiter]
-	]
-	CGContextSetLineJoin dc/raw mode
+	CGContextSetLineJoin dc/raw CG-line-join style
 ]
 
 OS-draw-line-cap: func [
 	dc	  [draw-ctx!]
 	style [integer!]
-	/local
-		mode [integer!]
 ][
-	mode: kCGLineCapButt
 	dc/pen-cap: style
-	case [
-		style = flat		[mode: kCGLineCapButt]
-		style = square		[mode: kCGLineCapSquare]
-		style = _round		[mode: kCGLineCapRound]
-		true				[mode: kCGLineCapButt]
-	]
-	CGContextSetLineCap dc/raw mode
+	CGContextSetLineCap dc/raw CG-line-cap style
 ]
 
 CG-draw-image: func [						;@@ use CALayer to get very good performance?
@@ -1623,10 +1666,24 @@ OS-draw-state-push: func [dc [draw-ctx!] state [draw-state!]][
 	copy-memory as byte-ptr! state/matrix as byte-ptr! dc/matrix size? CGAffineTransform!
 	if dc/grad-pen <> -1 [CGGradientRetain dc/grad-pen]		;-- the saved state's own reference
 	state/font-clr?: dc/font-color?
+	state/pen-width: dc/pen-width
+	state/dash-at: dc/dash-at
+	state/dash-cnt: dc/dash-cnt
+	state/dash-base: dc/dash-base
+	dc/dash-base: dc/dash-at + dc/dash-cnt			;-- a line-pattern inside the block keeps these values
+	state/fill-pat: dc/fill-pattern
+	state/stroke-pat: dc/stroke-pattern
+	if dc/fill-pattern <> 0 [CGPatternRetain dc/fill-pattern]
+	if dc/stroke-pattern <> 0 [CGPatternRetain dc/stroke-pattern]
+	state/shadow?: dc/shadow?
+	state/shadow-head: dc/shadow-head
+	state/shadow-cnt: dc/shadow-cnt
+	state/shadow-end: shadow-chain/count
 	objc_msgSend [state/font-attrs sel_getUid "retain"]
 ]
 
 OS-draw-state-pop: func [dc [draw-ctx!] state [draw-state!]][
+	shadow-stop dc									;-- a shadowed command an error interrupted
 	CGContextRestoreGState dc/raw
 	dc/pen-color: state/pen-clr
 	dc/brush-color: state/brush-clr
@@ -1640,6 +1697,18 @@ OS-draw-state-pop: func [dc [draw-ctx!] state [draw-state!]][
 	copy-memory as byte-ptr! :dc/grad-pen as byte-ptr! :state/grad-pen (as-integer state/matrix) - as-integer :state/grad-pen
 	copy-memory as byte-ptr! dc/matrix as byte-ptr! state/matrix size? CGAffineTransform!
 	dc/font-color?: state/font-clr?
+	dc/pen-width: state/pen-width
+	dc/dash-at: state/dash-at
+	dc/dash-cnt: state/dash-cnt
+	dc/dash-base: state/dash-base
+	if dc/fill-pattern <> 0 [CGPatternRelease dc/fill-pattern]
+	if dc/stroke-pattern <> 0 [CGPatternRelease dc/stroke-pattern]
+	dc/fill-pattern: state/fill-pat
+	dc/stroke-pattern: state/stroke-pat
+	shadow-chain/cut state/shadow-end
+	dc/shadow?: state/shadow?
+	dc/shadow-head: state/shadow-head
+	dc/shadow-cnt: state/shadow-cnt
 ]
 
 OS-matrix-reset: func [
@@ -1751,6 +1820,9 @@ OS-draw-shape-beginpath: func [
 	if dc/path <> 0 [CGPathRelease dc/path]			;-- a shape left unfinished by a Draw error in this paint
 	dc/path: CGPathCreateMutable
 	CGPathMoveToPoint dc/path null F32_0 F32_0
+	dc/last-pt-x: F32_0								;-- every shape starts at 0x0 (a shadow pass draws it again)
+	dc/last-pt-y: F32_0
+	dc/shape-curve?: no
 ]
 
 OS-draw-shape-endpath: func [
@@ -2223,14 +2295,18 @@ OS-draw-brush-pattern: func [
 	space: CGColorSpaceCreatePattern 0
 	CGContextSetFillColorSpace ctx space
 	CGColorSpaceRelease space
-	either brush? [
+	either brush? [									;-- the pattern is kept for the shadow masks
 		dc/brush?: yes
 		CGContextSetFillPattern ctx pattern :alpha
+		if dc/fill-pattern <> 0 [CGPatternRelease dc/fill-pattern]
+		dc/fill-pattern: pattern
+		dc/brush-color: -1								;-- a color set next is applied
 	][
 		dc/pen?: yes
 		CGContextSetStrokePattern ctx pattern :alpha
+		if dc/stroke-pattern <> 0 [CGPatternRelease dc/stroke-pattern]
+		dc/stroke-pattern: pattern
 	]
-	CGPatternRelease pattern
 
 	if dc/grad-pen <> -1 [
 		CGGradientRelease dc/grad-pen
@@ -2246,13 +2322,439 @@ OS-draw-shadow: func [
 	spread	[integer!]
 	color	[integer!]
 	inset?	[logic!]
-][0]
+	/local
+		s		[shadow!]
+		pt		[red-point2D!]
+][
+	unless ANY_COORD?(offset) [
+		ctx/shadow?: no
+		ctx/shadow-cnt: 0
+		exit
+	]
+	if blur > SHADOW_MAX_BLUR [blur: SHADOW_MAX_BLUR]
+	unless ctx/shadow? [						;-- a new chain, from the last record on
+		ctx/shadow?: yes
+		ctx/shadow-head: shadow-chain/count
+		ctx/shadow-cnt: 0
+	]
+	s: shadow-chain/new-record
+	ctx/shadow-cnt: ctx/shadow-cnt + 1
+	GET_PAIR_XY(offset s/offset-x s/offset-y)
+	s/blur: as float32! blur
+	s/spread: as float32! spread
+	s/color: color
+	s/inset?: inset?
+]
 
-OS-draw-shadow-begin: func [
-	ctx		[draw-ctx!]
-][0]
+shadow-scale: func [							;-- device pixels per user unit
+	m		[CGAffineTransform!]
+	return: [float32!]
+][
+	sqrtf fabsf (m/a * m/d) - (m/b * m/c)
+]
 
-OS-draw-shadow-end: func [
-	ctx		[draw-ctx!]
-	return:	[logic!]
-][yes]
+shadow-mask-pass: func [						;-- next pass draws into a new alpha mask, through t after the CTM
+	dc		[draw-ctx!]
+	t		[CGAffineTransform!]				;-- device space transform, or null
+	return: [logic!]							;-- no: no mask (too big), the shadows end
+	/local
+		mask	[integer!]
+		nsctx	[integer!]
+		gc		[integer!]
+		pool	[integer!]
+		flip	[integer!]
+		space	[integer!]
+		alpha	[float32!]
+		pf		[float32-ptr!]
+		m		[CGAffineTransform! value]
+][
+	mask: OS-image/CGBitmapContextCreate null dc/shadow-w dc/shadow-h 8 dc/shadow-stride 0 7	;-- kCGImageAlphaOnly
+	if zero? mask [
+		shadow-stop dc
+		return no
+	]
+	m: CGContextGetCTM dc/shadow-raw
+	if t <> null [m: CGAffineTransformConcat m t]
+	m/tx: m/tx - as float32! dc/shadow-x
+	m/ty: m/ty - as float32! dc/shadow-y
+	CGContextConcatCTM as handle! mask m
+	CG-set-color as handle! mask dc/pen-color no
+	CG-set-color as handle! mask dc/brush-color yes
+	alpha: as float32! 1.0
+	if dc/fill-pattern <> 0 [						;-- as OS-draw-brush-pattern sets them
+		space: CGColorSpaceCreatePattern 0
+		CGContextSetFillColorSpace as handle! mask space
+		CGColorSpaceRelease space
+		CGContextSetFillPattern as handle! mask dc/fill-pattern :alpha
+	]
+	if dc/stroke-pattern <> 0 [CGContextSetStrokePattern as handle! mask dc/stroke-pattern :alpha]
+	CGContextSetLineWidth as handle! mask dc/pen-width
+	CGContextSetLineJoin as handle! mask CG-line-join dc/pen-join
+	CGContextSetLineCap as handle! mask CG-line-cap dc/pen-cap
+	CGContextSetMiterLimit as handle! mask DRAW_FLOAT_MAX
+	pf: null
+	if dc/dash-cnt > 0 [pf: as float32-ptr! draw-list/pick dash-values dc/dash-at 4]
+	CGContextSetLineDash as handle! mask as float32! 0.0 pf dc/dash-cnt
+	dc/shadow-ctx: mask
+	dc/raw: as int-ptr! mask
+
+	dc/shadow-ns: 0
+	nsctx: objc_msgSend [objc_getClass "NSGraphicsContext" sel_getUid "currentContext"]
+	if nsctx <> 0 [								;-- text boxes draw in the current NSGraphicsContext
+		flip: (objc_msgSend [nsctx sel_getUid "isFlipped"]) and FFh
+		pool: objc_msgSend [objc_msgSend [objc_getClass "NSAutoreleasePool" sel_getUid "alloc"] sel_getUid "init"]	;-- none is drained outside events
+		objc_msgSend [objc_getClass "NSGraphicsContext" sel_getUid "saveGraphicsState"]
+		gc: objc_msgSend [objc_getClass "NSGraphicsContext" sel_getUid "graphicsContextWithGraphicsPort:flipped:" mask flip]
+		objc_msgSend [objc_getClass "NSGraphicsContext" sel_getUid "setCurrentContext:" gc]
+		objc_msgSend [gc sel_getUid "retain"]		;-- kept past the pool, shadow-mask-done releases it
+		objc_msgSend [pool sel_getUid "drain"]
+		dc/shadow-ns: gc
+	]
+	yes
+]
+
+shadow-mask-done: func [						;-- ends a mask pass, returns its mask
+	dc		[draw-ctx!]
+	return: [integer!]
+	/local
+		pool	[integer!]
+][
+	if dc/shadow-ns <> 0 [
+		pool: objc_msgSend [objc_msgSend [objc_getClass "NSAutoreleasePool" sel_getUid "alloc"] sel_getUid "init"]
+		objc_msgSend [objc_getClass "NSGraphicsContext" sel_getUid "restoreGraphicsState"]
+		objc_msgSend [dc/shadow-ns sel_release]		;-- with the mask context it retains
+		objc_msgSend [pool sel_getUid "drain"]
+		dc/shadow-ns: 0
+	]
+	dc/raw: dc/shadow-raw
+	dc/shadow-ctx
+]
+
+paint-shadow-mask: func [						;-- paints color through mask, blurred by size pixels
+	dc		[draw-ctx!]
+	mask	[integer!]
+	color	[integer!]
+	size	[float32!]
+	/local
+		ctx		[handle!]
+		gray	[integer!]
+		gctx	[integer!]
+		img		[integer!]
+		data	[byte-ptr!]
+		d		[integer!]
+		box		[mask-box! value]
+		m		[CGAffineTransform! value]
+		x		[float32!]
+		y		[float32!]
+		w		[float32!]
+		h		[float32!]
+][
+	d: as-integer size + as float32! 0.5
+	data: OS-image/CGBitmapContextGetData mask
+	unless mask-bounds data dc/shadow-w dc/shadow-h dc/shadow-stride d * 3 / 2 + 2 :box [exit]
+	data: data + (box/y0 * dc/shadow-stride)			;-- whole rows from column 0 (zeros left of x0): Quartz takes
+	blur-alpha data + box/x0 box/x1 - box/x0 box/y1 - box/y0 dc/shadow-stride d	;-- bytesPerRow * height bytes from data
+	gray: CGColorSpaceCreateDeviceGray
+	gctx: OS-image/CGBitmapContextCreate data box/x1 box/y1 - box/y0 8 dc/shadow-stride gray 0
+	img: CGBitmapContextCreateImage gctx
+	ctx: dc/raw
+	x: as float32! dc/shadow-x
+	y: as float32! dc/shadow-y + dc/shadow-h - box/y1				;-- rows go down, device y up
+	w: as float32! box/x1
+	h: as float32! box/y1 - box/y0
+	CGContextSaveGState ctx
+	m: CGContextGetCTM ctx
+	m: CGAffineTransformInvert m
+	CGContextConcatCTM ctx m						;-- device space
+	CGContextClipToMask ctx x y w h img
+	CG-set-color ctx color yes
+	CGContextFillRect ctx x y w h
+	CGContextRestoreGState ctx
+	CGImageRelease img
+	OS-image/CGContextRelease gctx
+	CGColorSpaceRelease gray
+]
+
+shadow-bounds: func [							;-- center and size of what the mask covers
+	dc		[draw-ctx!]
+	mask	[integer!]
+	return: [logic!]
+	/local
+		box		[mask-box! value]
+][
+	unless mask-bounds OS-image/CGBitmapContextGetData mask dc/shadow-w dc/shadow-h dc/shadow-stride 0 :box [return no]
+	dc/shadow-bw: as float32! box/x1 - box/x0
+	dc/shadow-bh: as float32! box/y1 - box/y0
+	dc/shadow-bx: (as float32! box/x0) + (dc/shadow-bw / as float32! 2.0)
+	dc/shadow-by: (as float32! box/y0) + (dc/shadow-bh / as float32! 2.0)
+	yes
+]
+
+shadow-transform: func [						;-- device space transform: s/spread around the center, s/offset
+	dc		[draw-ctx!]
+	s		[shadow!]
+	grow	[float32!]							;-- 1: grows by spread, -1: shrinks, 0: offset only
+	t		[CGAffineTransform!]
+	return: [logic!]							;-- no: nothing left
+	/local
+		m		[CGAffineTransform! value]
+		k		[float32!]
+		sx		[float32!]
+		sy		[float32!]
+		dx		[float32!]
+		dy		[float32!]
+		cx		[float32!]
+		cy		[float32!]
+][
+	m: CGContextGetCTM dc/shadow-raw
+	dx: (m/a * s/offset-x) + (m/c * s/offset-y)
+	dy: (m/b * s/offset-x) + (m/d * s/offset-y)
+	sx: F32_1
+	sy: F32_1
+	cx: F32_0
+	cy: F32_0
+	if all [grow <> F32_0 s/spread <> F32_0][
+		k: shadow-scale :m
+		sx: dc/shadow-bw + (grow * s/spread * k * as float32! 2.0) / dc/shadow-bw
+		sy: dc/shadow-bh + (grow * s/spread * k * as float32! 2.0) / dc/shadow-bh
+		if any [sx <= F32_0 sy <= F32_0][return no]
+		cx: (as float32! dc/shadow-x) + dc/shadow-bx - dx				;-- the bounds are of the command moved by s/offset
+		cy: (as float32! dc/shadow-y + dc/shadow-h) - dc/shadow-by - dy
+	]
+	t/a: sx
+	t/b: F32_0
+	t/c: F32_0
+	t/d: sy
+	t/tx: cx - (sx * cx) + dx
+	t/ty: cy - (sy * cy) + dy
+	yes
+]
+
+next-shadow: func [								;-- first record from i that is (not) inset; -1: none
+	dc		[draw-ctx!]
+	i		[integer!]
+	inset?	[logic!]
+	return: [integer!]
+	/local
+		s	[shadow!]
+		end	[integer!]
+][
+	end: dc/shadow-head + dc/shadow-cnt
+	while [i < end][
+		s: shadow-chain/record i
+		if s/inset? = inset? [return i]
+		i: i + 1
+	]
+	-1
+]
+
+shadow-stop: func [								;-- ends the passes of a shadowed command
+	dc		[draw-ctx!]
+][
+	if dc/shadow-phase = 0 [exit]
+	if dc/raw <> dc/shadow-raw [OS-image/CGContextRelease shadow-mask-done dc]
+	if dc/shadow-sil <> 0 [OS-image/CGContextRelease dc/shadow-sil]
+	dc/shadow-sil: 0
+	dc/shadow-phase: 0
+]
+
+OS-draw-shadow-begin: func [					;-- the command is drawn in passes when shadows are on:
+	dc		[draw-ctx!]							;-- its mask, its outer shadows, itself, its inset ones
+	/local
+		s		[shadow!]
+		rc		[NSRect! value]
+		m		[CGAffineTransform! value]
+		t		[CGAffineTransform! value]
+		k		[float32!]
+		pad		[float32!]
+		p		[float32!]
+		x		[float32!]
+		y		[float32!]
+		x0		[float32!]
+		y0		[float32!]
+		x1		[float32!]
+		y1		[float32!]
+		i		[integer!]
+		end		[integer!]
+		sil?	[logic!]
+][
+	unless dc/shadow? [exit]
+	m: CGContextGetCTM dc/raw
+	k: shadow-scale :m
+	pad: F32_0									;-- masks: the clip box grown by the spread and the blur
+	sil?: no
+	i: dc/shadow-head
+	end: i + dc/shadow-cnt
+	while [i < end][
+		s: shadow-chain/record i
+		p: (fabsf s/spread) * k + (s/blur * k * as float32! 1.5) + as float32! 2.0
+		if p > pad [pad: p]
+		if s/inset? [sil?: yes]
+		i: i + 1
+	]
+	rc: CGContextGetClipBoundingBox dc/raw
+	i: 0
+	while [i < 4][
+		x: either i and 1 = 0 [rc/x][rc/x + rc/w]
+		y: either i and 2 = 0 [rc/y][rc/y + rc/h]
+		t/tx: (m/a * x) + (m/c * y) + m/tx
+		t/ty: (m/b * x) + (m/d * y) + m/ty
+		either zero? i [
+			x0: t/tx
+			x1: t/tx
+			y0: t/ty
+			y1: t/ty
+		][
+			if t/tx < x0 [x0: t/tx]
+			if t/tx > x1 [x1: t/tx]
+			if t/ty < y0 [y0: t/ty]
+			if t/ty > y1 [y1: t/ty]
+		]
+		i: i + 1
+	]
+	dc/shadow-x: as-integer x0 - pad
+	dc/shadow-y: as-integer y0 - pad
+	dc/shadow-w: (as-integer x1 + pad + as float32! 1.0) - dc/shadow-x
+	dc/shadow-h: (as-integer y1 + pad + as float32! 1.0) - dc/shadow-y
+	if any [dc/shadow-w <= 0 dc/shadow-h <= 0][exit]
+	dc/shadow-stride: dc/shadow-w + 15 and -16
+
+	dc/shadow-raw: dc/raw
+	dc/shadow-sil: 0
+	either sil? [
+		dc/shadow-phase: 1
+		shadow-mask-pass dc null
+	][
+		shadow-next-outer dc dc/shadow-head
+	]
+]
+
+shadow-next-outer: func [						;-- next pass: an outer shadow from record i, or the command
+	dc		[draw-ctx!]
+	i		[integer!]
+	/local
+		s		[shadow!]
+		t		[CGAffineTransform! value]
+][
+	i: next-shadow dc i no
+	either i < 0 [
+		dc/shadow-phase: 3
+	][
+		s: shadow-chain/record i
+		dc/shadow-phase: either s/spread = F32_0 [2][5]	;-- 5: its bounds first, for the spread
+		dc/shadow-cur: i
+		shadow-transform dc s F32_0 :t
+		shadow-mask-pass dc :t
+	]
+]
+
+shadow-next-inset: func [						;-- next pass: an inset shadow from record i; no: none left
+	dc		[draw-ctx!]
+	i		[integer!]
+	return: [logic!]
+	/local
+		s		[shadow!]
+		t		[CGAffineTransform! value]
+][
+	i: next-shadow dc i yes
+	if any [i < 0 zero? dc/shadow-sil][return no]		;-- no mask of the command: none of it shows
+	s: shadow-chain/record i
+	dc/shadow-phase: either s/spread = F32_0 [4][6]		;-- 6: its bounds first, for the spread
+	dc/shadow-cur: i
+	shadow-transform dc s F32_0 :t
+	shadow-mask-pass dc :t
+]
+
+OS-draw-shadow-end: func [						;-- ends a pass; yes: the command is drawn
+	dc		[draw-ctx!]
+	return: [logic!]
+	/local
+		mask	[integer!]
+		inner	[integer!]
+		m		[CGAffineTransform! value]
+		t		[CGAffineTransform! value]
+		s		[shadow!]
+		k		[float32!]
+		ok?		[logic!]
+][
+	switch dc/shadow-phase [
+		0 [return yes]
+		1 [												;-- the command's mask, for the inset shadows
+			dc/shadow-sil: shadow-mask-done dc
+			unless shadow-bounds dc dc/shadow-sil [	;-- none of it shows: no inset shadow
+				OS-image/CGContextRelease dc/shadow-sil
+				dc/shadow-sil: 0
+			]
+			shadow-next-outer dc dc/shadow-head
+		]
+		2 [												;-- an outer shadow
+			mask: shadow-mask-done dc
+			s: shadow-chain/record dc/shadow-cur
+			m: CGContextGetCTM dc/raw
+			k: shadow-scale :m
+			paint-shadow-mask dc mask s/color s/blur * k
+			OS-image/CGContextRelease mask
+			shadow-next-outer dc dc/shadow-cur + 1
+		]
+		3 [												;-- the command itself
+			unless shadow-next-inset dc dc/shadow-head [
+				shadow-stop dc
+				return yes
+			]
+		]
+		4 [												;-- an inset shadow
+			inner: shadow-mask-done dc
+			s: shadow-chain/record dc/shadow-cur
+			m: CGContextGetCTM dc/raw
+			k: shadow-scale :m
+			blur-alpha OS-image/CGBitmapContextGetData inner dc/shadow-w dc/shadow-h dc/shadow-stride as-integer s/blur * k + as float32! 0.5
+			mask: OS-image/CGBitmapContextCreate null dc/shadow-w dc/shadow-h 8 dc/shadow-stride 0 7
+			if mask <> 0 [
+				copy-memory
+					OS-image/CGBitmapContextGetData mask
+					OS-image/CGBitmapContextGetData dc/shadow-sil
+					dc/shadow-stride * dc/shadow-h
+				mask-out
+					OS-image/CGBitmapContextGetData mask
+					OS-image/CGBitmapContextGetData inner
+					dc/shadow-stride * dc/shadow-h
+				paint-shadow-mask dc mask s/color F32_0
+				OS-image/CGContextRelease mask
+			]
+			OS-image/CGContextRelease inner
+			unless shadow-next-inset dc dc/shadow-cur + 1 [
+				shadow-stop dc
+				return yes
+			]
+		]
+		5 [												;-- an outer shadow's bounds
+			mask: shadow-mask-done dc
+			s: shadow-chain/record dc/shadow-cur
+			ok?: all [shadow-bounds dc mask shadow-transform dc s F32_1 :t]
+			OS-image/CGContextRelease mask
+			either ok? [
+				dc/shadow-phase: 2
+				shadow-mask-pass dc :t
+			][
+				shadow-next-outer dc dc/shadow-cur + 1	;-- none of it shows
+			]
+		]
+		6 [												;-- an inset shadow's bounds
+			mask: shadow-mask-done dc
+			s: shadow-chain/record dc/shadow-cur
+			ok?: all [shadow-bounds dc mask shadow-transform dc s as float32! -1.0 :t]
+			OS-image/CGContextRelease mask
+			either ok? [
+				dc/shadow-phase: 4
+				unless shadow-mask-pass dc :t [return yes]	;-- no mask: the command is drawn already
+			][
+				paint-shadow-mask dc dc/shadow-sil s/color F32_0	;-- all of the command is in the shadow
+				unless shadow-next-inset dc dc/shadow-cur + 1 [
+					shadow-stop dc
+					return yes
+				]
+			]
+		]
+	]
+	no
+]

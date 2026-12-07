@@ -767,6 +767,10 @@ tagSIZE: alias struct! [
 		CGPatternRelease: "CGPatternRelease" [
 			pattern		[integer!]
 		]
+		CGPatternRetain: "CGPatternRetain" [
+			pattern		[integer!]
+			return:		[integer!]
+		]
 		CGLayerCreateWithContext: "CGLayerCreateWithContext" [
 			ctx			[handle!]
 			w			[float32!]
@@ -829,6 +833,21 @@ tagSIZE: alias struct! [
 		CGContextGetPathBoundingBox: "CGContextGetPathBoundingBox" [
 			ctx			[handle!]
 			return:		[NSRect! value]
+		]
+		CGContextGetClipBoundingBox: "CGContextGetClipBoundingBox" [
+			ctx			[handle!]
+			return:		[NSRect! value]
+		]
+		CGContextClipToMask: "CGContextClipToMask" [
+			ctx			[handle!]
+			x			[float32!]
+			y			[float32!]
+			w			[float32!]
+			h			[float32!]
+			mask		[integer!]
+		]
+		CGColorSpaceCreateDeviceGray: "CGColorSpaceCreateDeviceGray" [
+			return:		[integer!]
 		]
 		CGAffineTransformMake: "CGAffineTransformMake" [
 			a			[float32!]

@@ -13,6 +13,58 @@ Red/System [
 
 #define SHADOW_MAX_BLUR 470							;-- Direct2D's largest blur (standard deviation 250)
 
+mask-box!: alias struct! [						;-- pixels x0 <= x < x1, y0 <= y < y1 of a mask
+	x0			[integer!]
+	y0			[integer!]
+	x1			[integer!]
+	y1			[integer!]
+]
+
+mask-bounds: func [								;-- box of the non-zero pixels, grown by pad; no: none
+	data		[byte-ptr!]
+	width		[integer!]
+	height		[integer!]
+	stride		[integer!]
+	pad			[integer!]
+	box			[mask-box!]
+	return:		[logic!]
+	/local
+		p		[byte-ptr!]
+		x		[integer!]
+		y		[integer!]
+][
+	box/x0: width
+	box/y0: height
+	box/x1: -1
+	box/y1: -1
+	y: 0
+	while [y < height][
+		p: data + (y * stride)
+		x: 0
+		while [x < width][
+			if p/value <> null-byte [
+				if x < box/x0 [box/x0: x]
+				if x > box/x1 [box/x1: x]
+				if y < box/y0 [box/y0: y]
+				box/y1: y
+			]
+			p: p + 1
+			x: x + 1
+		]
+		y: y + 1
+	]
+	if box/x1 < 0 [return no]
+	box/x0: box/x0 - pad
+	box/y0: box/y0 - pad
+	box/x1: box/x1 + 1 + pad
+	box/y1: box/y1 + 1 + pad
+	if box/x0 < 0 [box/x0: 0]
+	if box/y0 < 0 [box/y0: 0]
+	if box/x1 > width [box/x1: width]
+	if box/y1 > height [box/y1: height]
+	yes
+]
+
 box-blur-line: func [							;-- dst/i: mean of src/(i + lo) .. src/(i + hi)
 	src			[byte-ptr!]
 	dst			[byte-ptr!]

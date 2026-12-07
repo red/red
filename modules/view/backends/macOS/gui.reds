@@ -350,6 +350,7 @@ on-gc-mark: does [
 	collector/keep :flags-blk/node
 	collector/keep :win-array/node
 	collector/keep :active-wins/node
+	if dash-values <> null [collector/keep as int-ptr! :dash-values]	;-- draw.reds' list: the GC moves nodes
 ]
 
 support-dark-mode?: func [
@@ -2686,6 +2687,7 @@ OS-draw-face: func [
 		ctx: 0
 		object_getInstanceVariable obj IVAR_RED_DRAW_CTX :ctx
 		catch RED_THROWN_ERROR [parse-draw as draw-ctx! ctx cmds yes]
+		shadow-stop as draw-ctx! ctx						;-- a shadowed command an error interrupted
 	]
 	if system/thrown = RED_THROWN_ERROR [system/thrown: 0]
 ]

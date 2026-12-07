@@ -342,6 +342,15 @@ Red/System [
 					ty		[float32!]
 				]
 
+				shadow!: alias struct! [
+					offset-x		[float32!]
+					offset-y		[float32!]
+					blur			[float32!]
+					spread			[float32!]
+					color			[integer!]
+					inset?			[logic!]
+				]
+
 				draw-ctx!: alias struct! [
 					raw				[int-ptr!]					;-- OS drawing object: CGContext
 					matrix          [CGAffineTransform! value]
@@ -379,6 +388,31 @@ Red/System [
 					control-y		[float32!]
 					path			[integer!]
 					shape-curve?	[logic!]
+					dash-floor		[integer!]					;-- dash-values count at draw-begin, draw-end cuts back to it
+					dash-at			[integer!]					;-- the current line-pattern: its index in dash-values,
+					dash-cnt		[integer!]					;-- its number of values (0: a solid line)
+					dash-base		[integer!]					;-- index of a line-pattern set at this push level
+					fill-pattern	[integer!]					;-- CGPatterns of fill-pen and pen, for the
+					stroke-pattern	[integer!]					;-- shadow masks; 0: none
+					shadow?			[logic!]
+					shadow-head		[integer!]					;-- first shadow record (shadow-chain)
+					shadow-cnt		[integer!]					;-- number of shadows
+					shadow-base		[integer!]					;-- records count at draw-begin, draw-end cuts back to it
+					shadow-phase	[integer!]					;-- pass of a shadowed command, 0: none
+					shadow-cur		[integer!]					;-- record of the current pass
+					shadow-raw		[int-ptr!]					;-- context the command draws on
+					shadow-ctx		[integer!]					;-- mask of the current pass
+					shadow-sil		[integer!]					;-- mask of the command itself
+					shadow-ns		[integer!]					;-- NSGraphicsContext of the mask pass, 0: none
+					shadow-x		[integer!]					;-- device rectangle of the masks
+					shadow-y		[integer!]
+					shadow-w		[integer!]
+					shadow-h		[integer!]
+					shadow-stride	[integer!]
+					shadow-bx		[float32!]					;-- center and size in the masks (rows from the top)
+					shadow-by		[float32!]					;-- of the command moved by the shadow's offset
+					shadow-bw		[float32!]
+					shadow-bh		[float32!]
 				]
 			]
 			RPi
