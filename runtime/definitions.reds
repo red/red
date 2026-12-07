@@ -647,7 +647,18 @@ Red/System [
 		]
 	]
 	terminal [
-		draw-state!: alias struct! [unused [integer!]]
+		shadow!: alias struct! [
+			offset-x	[integer!]
+			offset-y	[integer!]
+			color		[integer!]
+			inset?		[logic!]
+		]
+		draw-state!: alias struct! [
+			shadow?		[logic!]
+			shadow-head	[integer!]
+			shadow-cnt	[integer!]
+			shadow-end	[integer!]					;-- records count at the push, pop cuts back to it
+		]
 		draw-ctx!: alias struct! [
 			dc			[handle!]
 			x			[integer!]
@@ -663,6 +674,11 @@ Red/System [
 			font-color	[integer!]
 			font-color? [logic!]
 			flags		[integer!]
+			shadow?		[logic!]
+			shadow-head	[integer!]					;-- first shadow record (shadow-chain)
+			shadow-cnt	[integer!]					;-- number of shadows
+			shadow-base	[integer!]					;-- records count at draw-begin, draw-end cuts back to it
+			shadow-buf	[int-ptr!]					;-- screen before a shadowed command
 		]
 	]
 ]

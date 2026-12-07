@@ -207,6 +207,7 @@ window-manager!: alias struct! [
 ]
 
 #define DRAW_PIXEL?(p) [p/flags and PIXEL_SKIP = 0]
+#define SHADOW_UNPAINTED	80000000h					;-- no command paints it in a cell field
 
 #enum color-type! [
     default-color:	0

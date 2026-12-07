@@ -885,7 +885,8 @@ _widget: context [
 		ctx/right: box/right
 		ctx/bottom: box/bottom
 		draw-begin :ctx as handle! widget null no yes
-		parse-draw :ctx draw yes
+		catch RED_THROWN_ERROR [parse-draw :ctx draw yes]
 		draw-end :ctx as handle! widget no no yes
+		if system/thrown <> 0 [re-throw]	;-- an error inside the block: pass it on, context ended
 	]
 ]

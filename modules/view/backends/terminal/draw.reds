@@ -10,6 +10,8 @@ Red/System [
 	}
 ]
 
+#include %../draw-list.reds
+
 #enum DRAW-BRUSH-TYPE! [
 	DRAW_BRUSH_NONE
 	DRAW_BRUSH_COLOR
@@ -27,6 +29,10 @@ draw-begin: func [
 	ctx/font-color?: no
 	ctx/pen-color: 0
 	ctx/brush-type: DRAW_BRUSH_NONE
+	ctx/shadow?: no
+	ctx/shadow-cnt: 0
+	ctx/shadow-base: shadow-chain/count
+	ctx/shadow-buf: null
 	ctx
 ]
 
@@ -37,7 +43,8 @@ draw-end: func [
 	cache?		[logic!]
 	paint?		[logic!]
 ][
-
+	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
+	shadow-chain/cut ctx/shadow-base
 ]
 
 OS-draw-shape-beginpath: func [
@@ -751,10 +758,20 @@ OS-matrix-transform: func [
 ]
 
 OS-draw-state-push: func [ctx [draw-ctx!] state [draw-state!]][
+	state/shadow?: ctx/shadow?
+	state/shadow-head: ctx/shadow-head
+	state/shadow-cnt: ctx/shadow-cnt
+	state/shadow-end: shadow-chain/count
 
 ]
 
-OS-draw-state-pop: func [ctx [draw-ctx!] state [draw-state!]][]
+OS-draw-state-pop: func [ctx [draw-ctx!] state [draw-state!]][
+	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
+	shadow-chain/cut state/shadow-end
+	ctx/shadow?: state/shadow?
+	ctx/shadow-head: state/shadow-head
+	ctx/shadow-cnt: state/shadow-cnt
+]
 
 OS-matrix-reset: func [
 	ctx			[draw-ctx!]
@@ -786,20 +803,148 @@ OS-set-matrix-order: func [
 
 ]
 
-OS-draw-shadow: func [
+OS-draw-shadow: func [							;-- shadows of cells: blur and spread are ignored
 	ctx		[draw-ctx!]
 	offset	[red-pair!]
 	blur	[integer!]
 	spread	[integer!]
 	color	[integer!]
 	inset?	[logic!]
-][0]
+	/local
+		s		[shadow!]
+		pt		[red-point2D!]
+][
+	unless ANY_COORD?(offset) [
+		ctx/shadow?: no
+		ctx/shadow-cnt: 0
+		exit
+	]
+	unless ctx/shadow? [						;-- a new chain, from the last record on
+		ctx/shadow?: yes
+		ctx/shadow-head: shadow-chain/count
+		ctx/shadow-cnt: 0
+	]
+	s: shadow-chain/new-record
+	ctx/shadow-cnt: ctx/shadow-cnt + 1
+	GET_PAIR_XY_INT(offset s/offset-x s/offset-y)
+	s/color: make-color-256 color
+	s/inset?: inset?
+]
 
-OS-draw-shadow-begin: func [
+OS-draw-shadow-begin: func [					;-- keeps the screen, then fills it with SHADOW_UNPAINTED
 	ctx		[draw-ctx!]
-][0]
+	/local
+		size	[integer!]
+		p		[int-ptr!]
+][
+	unless ctx/shadow? [exit]
+	if null? ctx/dc [exit]								;-- no target (pattern block)
+	size: screen/width * screen/height * size? pixel!
+	ctx/shadow-buf: allocate-virtual size no
+	copy-memory as byte-ptr! ctx/shadow-buf as byte-ptr! screen/buffer size
+	p: as int-ptr! screen/buffer
+	loop size / 4 [
+		p/value: SHADOW_UNPAINTED
+		p: p + 1
+	]
+]
 
-OS-draw-shadow-end: func [
+shadow-cell?: func [							;-- yes: the command painted the cell x, y
+	marks	[pixel!]							;-- code-point: 1 for a cell the command painted
+	x		[integer!]
+	y		[integer!]
+	return: [logic!]
+	/local
+		p	[pixel!]
+][
+	if any [x < 0 y < 0 x >= screen/width y >= screen/height][return no]
+	p: marks + (y * screen/width) + x
+	p/code-point <> 0
+]
+
+OS-draw-shadow-end: func [						;-- shadows of the cells the command painted
 	ctx		[draw-ctx!]
 	return:	[logic!]
-][yes]
+	/local
+		before	[pixel!]
+		p		[pixel!]
+		q		[pixel!]
+		s		[shadow!]
+		n		[integer!]
+		i		[integer!]
+		k		[integer!]
+		end		[integer!]
+		c		[integer!]
+		x		[integer!]
+		y		[integer!]
+		tx		[integer!]
+		ty		[integer!]
+][
+	before: as pixel! ctx/shadow-buf
+	if null? before [return yes]
+	ctx/shadow-buf: null
+	n: screen/width * screen/height
+	i: 0
+	while [i < n][								;-- unpainted fields get their value back; marks: 1 = painted cell
+		p: before + i
+		q: screen/buffer + i
+		c: 0
+		either q/code-point = SHADOW_UNPAINTED [q/code-point: p/code-point][c: 1]
+		either q/bg-color = SHADOW_UNPAINTED [q/bg-color: p/bg-color][c: 1]
+		either q/fg-color = SHADOW_UNPAINTED [q/fg-color: p/fg-color][c: 1]
+		either q/flags = SHADOW_UNPAINTED [q/flags: p/flags][c: 1]
+		p/code-point: c
+		i: i + 1
+	]
+
+	k: ctx/shadow-head							;-- outer shadows: only on cells the command did not paint
+	end: k + ctx/shadow-cnt
+	while [k < end][
+		s: shadow-chain/record k
+		unless s/inset? [
+			y: 0
+			while [y < screen/height][
+				x: 0
+				while [x < screen/width][
+					tx: x + s/offset-x
+					ty: y + s/offset-y
+					if all [
+						shadow-cell? before x y
+						not shadow-cell? before tx ty
+						tx >= ctx/left tx < ctx/right ty >= ctx/top ty < ctx/bottom	;-- the face's visible box (x, y: its origin, can be < 0)
+						tx < screen/width ty < screen/height
+					][
+						p: screen/buffer + (ty * screen/width) + tx
+						p/bg-color: s/color
+					]
+					x: x + 1
+				]
+				y: y + 1
+			]
+		]
+		k: k + 1
+	]
+	k: ctx/shadow-head
+	while [k < end][
+		s: shadow-chain/record k
+		if s/inset? [
+			i: 0
+			while [i < n][
+				p: before + i
+				x: i % screen/width
+				y: i / screen/width
+				if all [
+					p/code-point <> 0
+					not shadow-cell? before x - s/offset-x y - s/offset-y
+				][
+					q: screen/buffer + i
+					q/bg-color: s/color
+				]
+				i: i + 1
+			]
+		]
+		k: k + 1
+	]
+	free-virtual as int-ptr! before
+	yes
+]
