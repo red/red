@@ -12,12 +12,21 @@ Red/System [
 ]
 
 #define SHADOW_MAX_BLUR 470							;-- Direct2D's largest blur (standard deviation 250)
+#define SHADOW_SPREAD_REACH 1024					;-- masks reach this many pixels out of the image for the
+													;-- shapes there a spread brings into it
 
 mask-box!: alias struct! [						;-- pixels x0 <= x < x1, y0 <= y < y1 of a mask
 	x0			[integer!]
 	y0			[integer!]
 	x1			[integer!]
 	y1			[integer!]
+]
+
+mask-extent!: alias struct! [					;-- what a mask covers, pixel x spanning x to x + 1
+	x0			[float32!]
+	y0			[float32!]
+	x1			[float32!]
+	y1			[float32!]
 ]
 
 mask-bounds: func [								;-- box of the non-zero pixels, grown by pad; no: none
@@ -62,6 +71,75 @@ mask-bounds: func [								;-- box of the non-zero pixels, grown by pad; no: non
 	if box/y0 < 0 [box/y0: 0]
 	if box/x1 > width [box/x1: width]
 	if box/y1 > height [box/y1: height]
+	yes
+]
+
+edge-coverage: func [							;-- part of the edge pixel covered: a / full,
+	a			[integer!]						;-- full being the mask's most covered pixel
+	full		[integer!]
+	return:		[float32!]
+][
+	(as float32! a) / as float32! full
+]
+
+mask-extent: func [								;-- what the non-zero pixels cover, the outer rows and columns
+	data		[byte-ptr!]						;-- covering the part their coverage says; no: none
+	width		[integer!]
+	height		[integer!]
+	stride		[integer!]
+	ext			[mask-extent!]
+	return:		[logic!]
+	/local
+		box		[mask-box! value]
+		p		[byte-ptr!]
+		a		[integer!]
+		full	[integer!]
+		l		[integer!]
+		r		[integer!]
+		t		[integer!]
+		b		[integer!]
+		x		[integer!]
+		y		[integer!]
+		c		[float32!]
+][
+	unless mask-bounds data width height stride 0 :box [return no]
+	full: 0
+	l: 0
+	r: 0
+	t: 0
+	b: 0
+	y: box/y0
+	while [y < box/y1][
+		p: data + (y * stride) + box/x0
+		x: box/x0
+		while [x < box/x1][
+			a: as-integer p/value
+			if a > full [full: a]
+			if all [x = box/x0 a > l][l: a]
+			if all [x = (box/x1 - 1) a > r][r: a]
+			if all [y = box/y0 a > t][t: a]
+			if all [y = (box/y1 - 1) a > b][b: a]
+			p: p + 1
+			x: x + 1
+		]
+		y: y + 1
+	]
+	either box/x1 - box/x0 = 1 [					;-- one column: its coverage, centered
+		c: edge-coverage l full
+		ext/x0: (as float32! box/x0) + (F32_1 - c / as float32! 2.0)
+		ext/x1: ext/x0 + c
+	][
+		ext/x0: (as float32! box/x0 + 1) - edge-coverage l full
+		ext/x1: (as float32! box/x1 - 1) + edge-coverage r full
+	]
+	either box/y1 - box/y0 = 1 [
+		c: edge-coverage t full
+		ext/y0: (as float32! box/y0) + (F32_1 - c / as float32! 2.0)
+		ext/y1: ext/y0 + c
+	][
+		ext/y0: (as float32! box/y0 + 1) - edge-coverage t full
+		ext/y1: (as float32! box/y1 - 1) + edge-coverage b full
+	]
 	yes
 ]
 

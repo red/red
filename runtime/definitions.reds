@@ -356,6 +356,7 @@ Red/System [
 						shadow-by		[float32!]			;-- moved by the shadow's offset
 						shadow-bw		[float32!]
 						shadow-bh		[float32!]
+						shadow-tex		[integer!]			;-- texture transform of the fill before the command, or 0
 					]
 				]
 			]

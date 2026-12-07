@@ -4181,6 +4181,12 @@ shadow-scale: func [							;-- device pixels per user unit
 	as float32! sqrt as float! d
 ]
 
+shadow-texture: func [							;-- the fill texture placed as before the command: drawing a
+	ctx		[draw-ctx!]							;-- shape moves it to the shape, each pass would move it again
+][
+	if ctx/shadow-tex <> 0 [GdipSetTextureTransform ctx/gp-brush ctx/shadow-tex]
+]
+
 shadow-mask-pass: func [						;-- next pass draws into a new mask, through t after the world transform
 	ctx		[draw-ctx!]
 	t		[integer!]							;-- device space matrix, or 0
@@ -4190,6 +4196,7 @@ shadow-mask-pass: func [						;-- next pass draws into a new mask, through t aft
 		gfx		[integer!]
 		mx		[integer!]
 ][
+	shadow-texture ctx
 	bmp: 0
 	gfx: 0
 	if zero? OS-image/GdipCreateBitmapFromScan0 ctx/shadow-w ctx/shadow-h 0 PixelFormat32bppPARGB null :bmp [
@@ -4326,13 +4333,13 @@ shadow-bounds: func [							;-- center and size of what the mask covers
 	mask	[byte-ptr!]
 	return: [logic!]
 	/local
-		box		[mask-box! value]
+		ext		[mask-extent! value]
 ][
-	unless mask-bounds mask ctx/shadow-w ctx/shadow-h ctx/shadow-w 0 :box [return no]
-	ctx/shadow-bw: as float32! box/x1 - box/x0
-	ctx/shadow-bh: as float32! box/y1 - box/y0
-	ctx/shadow-bx: (as float32! box/x0) + (ctx/shadow-bw / as float32! 2.0)
-	ctx/shadow-by: (as float32! box/y0) + (ctx/shadow-bh / as float32! 2.0)
+	unless mask-extent mask ctx/shadow-w ctx/shadow-h ctx/shadow-w :ext [return no]
+	ctx/shadow-bw: ext/x1 - ext/x0
+	ctx/shadow-bh: ext/y1 - ext/y0
+	ctx/shadow-bx: (ext/x0 + ext/x1 / as float32! 2.0) - as float32! 0.5	;-- GDI+ centers pixel x on x
+	ctx/shadow-by: (ext/y0 + ext/y1 / as float32! 2.0) - as float32! 0.5
 	yes
 ]
 
@@ -4411,6 +4418,8 @@ shadow-stop: func [								;-- ends the passes of a shadowed command
 	]
 	if ctx/shadow-sil <> null [free-virtual as int-ptr! ctx/shadow-sil]
 	ctx/shadow-sil: null
+	if ctx/shadow-tex <> 0 [GdipDeleteMatrix ctx/shadow-tex]
+	ctx/shadow-tex: 0
 	ctx/shadow-phase: 0
 ]
 
@@ -4424,6 +4433,7 @@ shadow-next-outer: func [						;-- next pass: an outer shadow from record i, or 
 	i: next-shadow ctx i no
 	either i < 0 [
 		ctx/shadow-phase: 3
+		shadow-texture ctx
 	][
 		s: shadow-chain/record i
 		ctx/shadow-phase: either s/spread = F32_0 [2][5]	;-- 5: its bounds first, for the spread
@@ -4488,7 +4498,9 @@ OS-draw-shadow-begin: func [					;-- the command is drawn in passes when shadows
 		s: shadow-chain/record i
 		p: F32_0
 		either s/spread < F32_0 [p: p - s/spread][p: p + s/spread]
-		p: p * k + (s/blur * k * as float32! 1.5) + as float32! 2.0
+		p: p * k
+		if p > as float32! SHADOW_SPREAD_REACH [p: as float32! SHADOW_SPREAD_REACH]
+		p: p + (s/blur * k * as float32! 1.5) + as float32! 2.0
 		if p > pad [pad: p]
 		if s/inset? [sil?: yes]
 		i: i + 1
@@ -4524,6 +4536,13 @@ OS-draw-shadow-begin: func [					;-- the command is drawn in passes when shadows
 	ctx/shadow-gfx: ctx/graphics
 	ctx/shadow-gdi?: ctx/other/GDI+?
 	ctx/shadow-sil: null
+	ctx/shadow-tex: 0
+	if ctx/gp-brush-type = BRUSH_TYPE_TEXTURE [
+		v: 0
+		GdipCreateMatrix :v
+		GdipGetTextureTransform ctx/gp-brush as int-ptr! v
+		ctx/shadow-tex: v
+	]
 	either sil? [
 		ctx/shadow-phase: 1
 		shadow-mask-pass ctx 0
