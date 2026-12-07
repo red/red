@@ -984,7 +984,7 @@ Red/System [
 								]
 							]
 							sym = _shadow [
-								DRAW_FETCH_VALUE_2(TYPE_PAIR TYPE_WORD)
+								DRAW_FETCH_VALUE_3(TYPE_PAIR TYPE_POINT2D TYPE_WORD)
 								off?: no
 								if TYPE_OF(start) = TYPE_WORD [
 									word: as red-word! start

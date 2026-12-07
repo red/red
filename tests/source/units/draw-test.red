@@ -258,6 +258,10 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x5 red box 10x10 50x50]
 		--assert dt-near? red dt-img/(52x52)
 
+	--test-- "shadow-18"									;-- a point2D! offset
+		dt-img: draw 100x100 [pen off fill-pen blue shadow (5.0, 5.0) red box 10x10 50x50]
+		--assert dt-near? red dt-img/(52x52)
+
 ===end-group===
 
 ;-- TODO: test more commands once the coordinate system mess is dealt with
