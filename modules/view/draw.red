@@ -1009,8 +1009,15 @@ Red/System [
 											spread: int/value
 										]
 									]
-									DRAW_FETCH_OPT_VALUE_2(TYPE_TUPLE TYPE_WORD)  ;-- color
-									if pos = cmd [cmd: cmd - 1 DRAW_FETCH_TUPLE]
+									pos: cmd + 1							;-- color: a tuple or a word referring to one
+									if pos < tail [
+										value: either TYPE_OF(pos) = TYPE_WORD [get-word-value cmds pos catch?][pos]
+										if TYPE_OF(value) = TYPE_TUPLE [
+											cmd: pos
+											alpha?: 0
+											rgb: get-color-int as red-tuple! value :alpha?
+										]
+									]
 									DRAW_FETCH_OPT_VALUE(TYPE_WORD)			;-- inset
 									if pos = cmd [
 										word: as red-word! pos

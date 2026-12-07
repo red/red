@@ -244,6 +244,22 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw shadow arguments"
+
+	--test-- "shadow-15"									;-- a command right after the offset
+		dt-img: draw 100x100 [shadow 5x5 fill-pen blue box 10x10 50x50]
+		--assert dt-near? blue dt-img/(30x30)
+
+	--test-- "shadow-16"
+		dt-img: draw 100x100 [fill-pen blue shadow 5x5 inset box 10x10 50x50]
+		--assert dt-near? blue dt-img/(30x30)
+
+	--test-- "shadow-17"									;-- a word referring to a color
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x5 red box 10x10 50x50]
+		--assert dt-near? red dt-img/(52x52)
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]
