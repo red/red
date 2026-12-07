@@ -599,6 +599,8 @@ cairo_font_extents_t!: alias struct! [
 	max_y_advance	[float!]
 ]
 
+#define CAIRO_CONTENT_COLOR_ALPHA	3000h
+
 #enum cairo_format_t! [
 	CAIRO_FORMAT_INVALID: -1
 	CAIRO_FORMAT_ARGB32: 0
@@ -3645,6 +3647,62 @@ GPtrArray!: alias struct! [
 			format		[cairo_format_t!]
 			width		[integer!]
 			return: 	[integer!]
+		]
+		cairo_recording_surface_create: "cairo_recording_surface_create" [
+			content		[integer!]
+			extents		[int-ptr!]
+			return:		[handle!]
+		]
+		cairo_recording_surface_ink_extents: "cairo_recording_surface_ink_extents" [
+			surf		[handle!]
+			x0			[float-ptr!]
+			y0			[float-ptr!]
+			width		[float-ptr!]
+			height		[float-ptr!]
+		]
+		cairo_get_target: "cairo_get_target" [
+			cr			[handle!]
+			return:		[handle!]
+		]
+		cairo_surface_get_device_scale: "cairo_surface_get_device_scale" [
+			surf		[handle!]
+			x_scale		[float-ptr!]
+			y_scale		[float-ptr!]
+		]
+		cairo_clip_extents: "cairo_clip_extents" [
+			cr			[handle!]
+			x1			[float-ptr!]
+			y1			[float-ptr!]
+			x2			[float-ptr!]
+			y2			[float-ptr!]
+		]
+		cairo_get_line_width: "cairo_get_line_width" [
+			cr			[handle!]
+			return:		[float!]
+		]
+		cairo_get_line_cap: "cairo_get_line_cap" [
+			cr			[handle!]
+			return:		[integer!]
+		]
+		cairo_get_line_join: "cairo_get_line_join" [
+			cr			[handle!]
+			return:		[integer!]
+		]
+		cairo_get_miter_limit: "cairo_get_miter_limit" [
+			cr			[handle!]
+			return:		[float!]
+		]
+		cairo_set_miter_limit: "cairo_set_miter_limit" [
+			cr			[handle!]
+			limit		[float!]
+		]
+		cairo_get_antialias: "cairo_get_antialias" [
+			cr			[handle!]
+			return:		[integer!]
+		]
+		cairo_get_fill_rule: "cairo_get_fill_rule" [
+			cr			[handle!]
+			return:		[integer!]
 		]
 		gdk_cairo_set_source_pixbuf: "gdk_cairo_set_source_pixbuf" [
 			cr 			[handle!]

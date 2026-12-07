@@ -11,6 +11,8 @@ Red/System [
 ]
 
 #include %text-box.reds
+#include %../draw-list.reds
+#include %../shadow-mask.reds
 
 #define MAX_COLORS				256		;-- max number of colors for gradient
 
@@ -133,13 +135,9 @@ draw-begin: func [
 	ctx/pen?:			yes
 	ctx/brush?:			no
 	ctx/shadow?:		no
-	ctx/shadow-offset-x: 0.0
-	ctx/shadow-offset-y: 0.0
-	ctx/shadow-blur:	0.0
-	ctx/shadow-spread:	0.0
-	ctx/shadow-color:	0
-	ctx/shadow-inset?:	no
-	ctx/shadows/next:	null
+	ctx/shadow-cnt:		0
+	ctx/shadow-base:	shadow-chain/count
+	ctx/shadow-rec:		null
 	ctx/clip-path:		null
 	ctx/clip-rule:		CAIRO_FILL_RULE_WINDING
 	ctx/clip-x1:		0.0
@@ -192,6 +190,7 @@ draw-end: func [
 	cache?		[logic!]
 	pattern?	[logic!]
 ][
+	OS-draw-shadow-end dc							;-- a shadowed command an error interrupted
 	cairo_identity_matrix dc/cr
 	free-pango-cairo-font dc
 	unless null? dc/utf8-buffer [
@@ -201,7 +200,7 @@ draw-end: func [
 	]
 	free-gradient dc/grad-pen
 	free-gradient dc/grad-brush
-	free-shadow dc
+	shadow-chain/cut dc/shadow-base
 	if dc/clip-path <> null [
 		cairo_path_destroy dc/clip-path
 		dc/clip-path: null
@@ -400,21 +399,6 @@ free-gradient: func [
 	]
 ]
 
-free-shadow: func [
-	dc			[draw-ctx!]
-	/local
-		s		[shadow!]
-		nxt		[shadow!]
-][
-	s: dc/shadows/next
-	while [s <> null][
-		nxt: s/next
-		free as byte-ptr! s
-		s: nxt
-	]
-	dc/shadows/next: null
-]
-
 free-clip-path: func [
 	dc			[draw-ctx!]
 ][
@@ -454,602 +438,205 @@ ceil-int: func [
 	i
 ]
 
-box-blur-horizontal-a8: func [
-	src			[byte-ptr!]
-	dst			[byte-ptr!]
-	width		[integer!]
-	height		[integer!]
-	stride		[integer!]
-	radius		[integer!]
+shadow-region: func [							;-- device box of bounds drawn with m, grown by pad, cut to the clip
+	cr			[handle!]
+	bounds		[cairo_rectangle_t!]
+	m			[cairo_matrix_t!]
+	pad			[float!]
+	rc			[cairo_rectangle_t!]
+	return:		[logic!]
 	/local
-		y		[integer!]
-		x		[integer!]
+		x		[float!]
+		y		[float!]
+		x1		[float!]
+		y1		[float!]
+		x2		[float!]
+		y2		[float!]
+		cx1		[float!]
+		cy1		[float!]
+		cx2		[float!]
+		cy2		[float!]
 		i		[integer!]
-		idx		[integer!]
-		add		[integer!]
-		sub		[integer!]
-		size	[integer!]
-		sum		[integer!]
-		val		[integer!]
-		row		[byte-ptr!]
-		out		[byte-ptr!]
-		p		[byte-ptr!]
 ][
-	if any [width <= 0 height <= 0 radius <= 0][exit]
-	size: (radius * 2) + 1
-	y: 0
-	while [y < height][
-		row: src + (y * stride)
-		out: dst + (y * stride)
-		sum: ((as integer! row/1) and FFh) * (radius + 1)
-		i: 1
-		while [i <= radius][
-			idx: either i < width [i][width - 1]
-			p: row + idx
-			sum: sum + ((as integer! p/1) and FFh)
-			i: i + 1
-		]
-		x: 0
-		while [x < width][
-			val: sum / size
-			p: out + x
-			p/1: as-byte val
-			add: x + radius + 1
-			if add >= width [add: width - 1]
-			sub: x - radius
-			if sub < 0 [sub: 0]
-			p: row + add
-			sum: sum + ((as integer! p/1) and FFh)
-			p: row + sub
-			sum: sum - ((as integer! p/1) and FFh)
-			x: x + 1
-		]
-		y: y + 1
-	]
-]
-
-box-blur-vertical-a8: func [
-	src			[byte-ptr!]
-	dst			[byte-ptr!]
-	width		[integer!]
-	height		[integer!]
-	stride		[integer!]
-	radius		[integer!]
-	/local
-		y		[integer!]
-		x		[integer!]
-		i		[integer!]
-		idx		[integer!]
-		add		[integer!]
-		sub		[integer!]
-		size	[integer!]
-		sum		[integer!]
-		val		[integer!]
-		p		[byte-ptr!]
-][
-	if any [width <= 0 height <= 0 radius <= 0][exit]
-	size: (radius * 2) + 1
-	x: 0
-	while [x < width][
-		p: src + x
-		sum: ((as integer! p/1) and FFh) * (radius + 1)
-		i: 1
-		while [i <= radius][
-			idx: either i < height [i][height - 1]
-			p: src + (idx * stride) + x
-			sum: sum + ((as integer! p/1) and FFh)
-			i: i + 1
-		]
-		y: 0
-		while [y < height][
-			val: sum / size
-			p: dst + (y * stride) + x
-			p/1: as-byte val
-			add: y + radius + 1
-			if add >= height [add: height - 1]
-			sub: y - radius
-			if sub < 0 [sub: 0]
-			p: src + (add * stride) + x
-			sum: sum + ((as integer! p/1) and FFh)
-			p: src + (sub * stride) + x
-			sum: sum - ((as integer! p/1) and FFh)
-			y: y + 1
-		]
-		x: x + 1
-	]
-]
-
-blur-a8-mask: func [
-	data		[byte-ptr!]
-	width		[integer!]
-	height		[integer!]
-	stride		[integer!]
-	radius		[integer!]
-	/local
-		tmp		[byte-ptr!]
-		size	[integer!]
-		pass	[integer!]
-][
-	if any [radius <= 0 width <= 0 height <= 0][exit]
-	size: stride * height
-	tmp: allocate size
-	if tmp = null [exit]
-	pass: 0
-	while [pass < 3][
-		box-blur-horizontal-a8 data tmp width height stride radius
-		box-blur-vertical-a8 tmp data width height stride radius
-		pass: pass + 1
-	]
-	free tmp
-]
-
-clone-shadow-chain: func [
-	src			[shadow!]
-	return:		[shadow!]
-	/local
-		head	[shadow!]
-		tail	[shadow!]
-		node	[shadow!]
-][
-	head: null
-	tail: null
-	while [src <> null][
-		node: as shadow! allocate size? shadow!
-		node/offset-x: src/offset-x
-		node/offset-y: src/offset-y
-		node/blur: src/blur
-		node/spread: src/spread
-		node/color: src/color
-		node/inset?: src/inset?
-		node/next: null
-		either head = null [
-			head: node
-		][
-			tail/next: node
-		]
-		tail: node
-		src: src/next
-	]
-	head
-]
-
-draw-shadow-path-layer: func [
-	dc			[draw-ctx!]
-	path		[handle!]
-	stroke?		[logic!]
-	offset-x	[float!]
-	offset-y	[float!]
-	spread		[float!]
-	color		[integer!]
-	alpha		[float!]
-	/local
-		cr		[handle!]
-		x1		[float!]
-		y1		[float!]
-		x2		[float!]
-		y2		[float!]
-		w		[float!]
-		h		[float!]
-		cx		[float!]
-		cy		[float!]
-		sx		[float!]
-		sy		[float!]
-		iw		[float!]
-		ih		[float!]
-		inner?	[logic!]
-][
-	cr: dc/cr
-
-	cairo_save cr
-	cairo_new_path cr
-	either spread <> 0.0 [
-		cairo_append_path cr path
-		x1: 0.0 y1: 0.0 x2: 0.0 y2: 0.0
-		either stroke? [
-			cairo_stroke_extents cr :x1 :y1 :x2 :y2
-		][
-			cairo_path_extents cr :x1 :y1 :x2 :y2
-		]
-		cairo_new_path cr
-		w: x2 - x1
-		h: y2 - y1
-		either all [w > 0.0 h > 0.0][
-			cx: x1 + (w / 2.0)
-			cy: y1 + (h / 2.0)
-			sx: (w + (spread * 2.0)) / w
-			sy: (h + (spread * 2.0)) / h
-			cairo_translate cr offset-x + cx offset-y + cy
-			cairo_scale cr sx sy
-			cairo_translate cr 0.0 - cx 0.0 - cy
-		][
-			cairo_translate cr offset-x offset-y
-		]
-	][
-		cairo_translate cr offset-x offset-y
-	]
-	cairo_append_path cr path
-	set-source-color-alpha cr color alpha
-	either stroke? [
-		cairo_stroke cr
-	][
-		cairo_fill cr
-	]
-	cairo_restore cr
-]
-
-draw-inset-shadow-path-layer: func [
-	dc			[draw-ctx!]
-	path		[handle!]
-	offset-x	[float!]
-	offset-y	[float!]
-	spread		[float!]
-	color		[integer!]
-	alpha		[float!]
-	/local
-		cr		[handle!]
-		x1		[float!]
-		y1		[float!]
-		x2		[float!]
-		y2		[float!]
-		w		[float!]
-		h		[float!]
-		cx		[float!]
-		cy		[float!]
-		sx		[float!]
-		sy		[float!]
-		iw		[float!]
-		ih		[float!]
-		inner	[logic!]
-][
-	cr: dc/cr
-
-	cairo_save cr
-	cairo_new_path cr
-	cairo_append_path cr path
-	cairo_clip cr
-
-	cairo_new_path cr
-	cairo_append_path cr path
-
-	inner: yes
-	either spread <> 0.0 [
-		x1: 0.0 y1: 0.0 x2: 0.0 y2: 0.0
-		cairo_path_extents cr :x1 :y1 :x2 :y2
-		w: x2 - x1
-		h: y2 - y1
-		either all [w > 0.0 h > 0.0][
-			cx: x1 + (w / 2.0)
-			cy: y1 + (h / 2.0)
-			iw: w - (spread * 2.0)
-			ih: h - (spread * 2.0)
-			either all [iw > 0.0 ih > 0.0][
-				sx: iw / w
-				sy: ih / h
-				cairo_translate cr offset-x + cx offset-y + cy
-				cairo_scale cr sx sy
-				cairo_translate cr 0.0 - cx 0.0 - cy
-			][
-				inner: no
-			]
-		][
-			cairo_translate cr offset-x offset-y
-		]
-	][
-		cairo_translate cr offset-x offset-y
-	]
-	if inner [cairo_append_path cr path]
-	cairo_set_fill_rule cr CAIRO_FILL_RULE_EVEN_ODD
-	set-source-color-alpha cr color alpha
-	cairo_fill cr
-	cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-	cairo_restore cr
-]
-
-draw-blurred-shadow-mask: func [
-	dc			[draw-ctx!]
-	path		[handle!]
-	stroke?		[logic!]
-	offset-x	[float!]
-	offset-y	[float!]
-	blur		[float!]
-	spread		[float!]
-	color		[integer!]
-	/local
-		cr		[handle!]
-		mcr		[handle!]
-		surf	[handle!]
-		data	[byte-ptr!]
-		x1		[float!]
-		y1		[float!]
-		x2		[float!]
-		y2		[float!]
-		w		[float!]
-		h		[float!]
-		cx		[float!]
-		cy		[float!]
-		sx		[float!]
-		sy		[float!]
-		pad		[float!]
-		origin-x [integer!]
-		origin-y [integer!]
-		max-x	[integer!]
-		max-y	[integer!]
-		width	[integer!]
-		height	[integer!]
-		stride	[integer!]
-		radius	[integer!]
-		origin-xf [float!]
-		origin-yf [float!]
-][
-	cr: dc/cr
 	x1: 0.0 y1: 0.0 x2: 0.0 y2: 0.0
-
-	cairo_save cr
-	cairo_new_path cr
-	cairo_append_path cr path
-	either stroke? [
-		cairo_stroke_extents cr :x1 :y1 :x2 :y2
-	][
-		cairo_path_extents cr :x1 :y1 :x2 :y2
-	]
-	cairo_new_path cr
-	cairo_restore cr
-
-	w: x2 - x1
-	h: y2 - y1
-	if any [w <= 0.0 h <= 0.0][exit]
-
-	pad: blur + abs-float spread + 3.0
-	origin-x: floor-int x1 - pad
-	origin-y: floor-int y1 - pad
-	max-x: ceil-int x2 + pad
-	max-y: ceil-int y2 + pad
-	width: max-x - origin-x
-	height: max-y - origin-y
-	if any [width <= 0 height <= 0][exit]
-
-	surf: cairo_image_surface_create CAIRO_FORMAT_A8 width height
-	if surf = null [exit]
-	mcr: cairo_create surf
-	if mcr = null [
-		cairo_surface_destroy surf
-		exit
-	]
-
-	origin-xf: as float! origin-x
-	origin-yf: as float! origin-y
-	cairo_translate mcr 0.0 - origin-xf 0.0 - origin-yf
-	cairo_new_path mcr
-	either spread <> 0.0 [
-		cairo_append_path mcr path
-		x1: 0.0 y1: 0.0 x2: 0.0 y2: 0.0
-		either stroke? [
-			cairo_stroke_extents mcr :x1 :y1 :x2 :y2
+	i: 0
+	while [i < 4][
+		x: either i and 1 = 0 [bounds/x][bounds/x + bounds/width]
+		y: either i and 2 = 0 [bounds/y][bounds/y + bounds/height]
+		cairo_matrix_transform_point m :x :y
+		either zero? i [
+			x1: x
+			x2: x
+			y1: y
+			y2: y
 		][
-			cairo_path_extents mcr :x1 :y1 :x2 :y2
+			if x < x1 [x1: x]
+			if x > x2 [x2: x]
+			if y < y1 [y1: y]
+			if y > y2 [y2: y]
 		]
-		cairo_new_path mcr
-		w: x2 - x1
-		h: y2 - y1
-		if all [w > 0.0 h > 0.0][
-			cx: x1 + (w / 2.0)
-			cy: y1 + (h / 2.0)
-			sx: (w + (spread * 2.0)) / w
-			sy: (h + (spread * 2.0)) / h
-			if all [sx > 0.0 sy > 0.0][
-				cairo_translate mcr cx cy
-				cairo_scale mcr sx sy
-				cairo_translate mcr 0.0 - cx 0.0 - cy
-			]
-		]
-	][
-		0
+		i: i + 1
 	]
-	cairo_append_path mcr path
-	cairo_set_source_rgba mcr 1.0 1.0 1.0 1.0
-	either stroke? [
-		cairo_stroke mcr
-	][
-		cairo_fill mcr
-	]
-	cairo_destroy mcr
-
-	cairo_surface_flush surf
-	data: cairo_image_surface_get_data surf
-	stride: cairo_format_stride_for_width CAIRO_FORMAT_A8 width
-	radius: as integer! blur
-	if radius < 1 [radius: 1]
-	blur-a8-mask data width height stride radius
-	cairo_surface_mark_dirty surf
-
+	cx1: 0.0 cy1: 0.0 cx2: 0.0 cy2: 0.0
 	cairo_save cr
-	set-source-color cr color
-	cairo_mask_surface cr surf origin-xf + offset-x origin-yf + offset-y
+	cairo_identity_matrix cr
+	cairo_clip_extents cr :cx1 :cy1 :cx2 :cy2
 	cairo_restore cr
-	cairo_surface_destroy surf
+	x1: x1 - pad
+	y1: y1 - pad
+	x2: x2 + pad
+	y2: y2 + pad
+	cx1: cx1 - pad
+	cy1: cy1 - pad
+	cx2: cx2 + pad
+	cy2: cy2 + pad
+	if x1 < cx1 [x1: cx1]
+	if y1 < cy1 [y1: cy1]
+	if x2 > cx2 [x2: cx2]
+	if y2 > cy2 [y2: cy2]
+	rc/x: as float! floor-int x1
+	rc/y: as float! floor-int y1
+	rc/width: (as float! ceil-int x2) - rc/x
+	rc/height: (as float! ceil-int y2) - rc/y
+	all [rc/width > 0.0 rc/height > 0.0]
 ]
 
-draw-blurred-inset-shadow-mask: func [
-	dc			[draw-ctx!]
-	path		[handle!]
-	offset-x	[float!]
-	offset-y	[float!]
-	blur		[float!]
-	spread		[float!]
-	color		[integer!]
+shadow-mask: func [								;-- alpha of the recording rec drawn with m in rc, blurred
+	rec			[handle!]
+	m			[cairo_matrix_t!]
+	rc			[cairo_rectangle_t!]
+	scale		[float!]						;-- device pixels per unit of rc
+	size		[float!]						;-- blur box size, in units of rc
+	return:		[handle!]
 	/local
-		cr		[handle!]
-		mcr		[handle!]
 		surf	[handle!]
-		data	[byte-ptr!]
-		x1		[float!]
-		y1		[float!]
-		x2		[float!]
-		y2		[float!]
-		w		[float!]
-		h		[float!]
-		cx		[float!]
-		cy		[float!]
+		mcr		[handle!]
+		t		[cairo_matrix_t! value]
+		mm		[cairo_matrix_t! value]
+		w		[integer!]
+		h		[integer!]
+		d		[integer!]
+][
+	w: as integer! rc/width * scale + 0.5
+	h: as integer! rc/height * scale + 0.5
+	surf: cairo_image_surface_create CAIRO_FORMAT_A8 w h
+	if null? cairo_image_surface_get_data surf [		;-- too big: no mask
+		cairo_surface_destroy surf
+		return null
+	]
+	cairo_surface_set_device_scale surf scale scale
+	mcr: cairo_create surf
+	cairo_matrix_init_translate t 0.0 - rc/x 0.0 - rc/y
+	cairo_matrix_multiply mm m t
+	cairo_set_matrix mcr mm
+	cairo_set_source_surface mcr rec 0.0 0.0
+	cairo_paint mcr
+	cairo_destroy mcr
+	d: as integer! size * scale + 0.5
+	if d > 1 [
+		cairo_surface_flush surf
+		blur-alpha cairo_image_surface_get_data surf w h cairo_format_stride_for_width CAIRO_FORMAT_A8 w d
+		cairo_surface_mark_dirty surf
+	]
+	surf
+]
+
+paint-shadow-mask: func [						;-- paints color through mask put at x, y in device space
+	cr			[handle!]
+	mask		[handle!]
+	color		[integer!]
+	x			[float!]
+	y			[float!]
+][
+	if null? mask [exit]
+	cairo_save cr
+	cairo_identity_matrix cr
+	set-source-color cr color
+	cairo_mask_surface cr mask x y
+	cairo_restore cr
+	cairo_surface_destroy mask
+]
+
+draw-outer-shadow: func [						;-- draws the shadow s of the recording rec, under it
+	cr			[handle!]
+	rec			[handle!]
+	bounds		[cairo_rectangle_t!]			;-- ink extents of rec
+	m			[cairo_matrix_t!]				;-- user to device space
+	scale		[float!]						;-- device scale of the target
+	s			[shadow!]
+	/local
+		mm		[cairo_matrix_t! value]
+		rc		[cairo_rectangle_t! value]
 		sx		[float!]
 		sy		[float!]
-		iw		[float!]
-		ih		[float!]
-		pad		[float!]
-		origin-x [integer!]
-		origin-y [integer!]
-		max-x	[integer!]
-		max-y	[integer!]
-		width	[integer!]
-		height	[integer!]
-		stride	[integer!]
-		radius	[integer!]
-		origin-xf [float!]
-		origin-yf [float!]
-		inner	[logic!]
+		cx		[float!]
+		cy		[float!]
+		size	[float!]
 ][
-	cr: dc/cr
-	x1: 0.0 y1: 0.0 x2: 0.0 y2: 0.0
-
-	cairo_save cr
-	cairo_new_path cr
-	cairo_append_path cr path
-	cairo_path_extents cr :x1 :y1 :x2 :y2
-	cairo_new_path cr
-	cairo_restore cr
-
-	w: x2 - x1
-	h: y2 - y1
-	if any [w <= 0.0 h <= 0.0][exit]
-
-	pad: blur + abs-float spread + abs-float offset-x + abs-float offset-y + 3.0
-	origin-x: floor-int x1 - pad
-	origin-y: floor-int y1 - pad
-	max-x: ceil-int x2 + pad
-	max-y: ceil-int y2 + pad
-	width: max-x - origin-x
-	height: max-y - origin-y
-	if any [width <= 0 height <= 0][exit]
-
-	surf: cairo_image_surface_create CAIRO_FORMAT_A8 width height
-	if surf = null [exit]
-	mcr: cairo_create surf
-	if mcr = null [
-		cairo_surface_destroy surf
-		exit
-	]
-
-	origin-xf: as float! origin-x
-	origin-yf: as float! origin-y
-	cairo_translate mcr 0.0 - origin-xf 0.0 - origin-yf
-	cairo_new_path mcr
-	cairo_append_path mcr path
-
-	inner: yes
-	either spread <> 0.0 [
-		x1: 0.0 y1: 0.0 x2: 0.0 y2: 0.0
-		cairo_path_extents mcr :x1 :y1 :x2 :y2
-		w: x2 - x1
-		h: y2 - y1
-		either all [w > 0.0 h > 0.0][
-			cx: x1 + (w / 2.0)
-			cy: y1 + (h / 2.0)
-			iw: w - (spread * 2.0)
-			ih: h - (spread * 2.0)
-			either all [iw > 0.0 ih > 0.0][
-				sx: iw / w
-				sy: ih / h
-				cairo_translate mcr offset-x + cx offset-y + cy
-				cairo_scale mcr sx sy
-				cairo_translate mcr 0.0 - cx 0.0 - cy
-			][
-				inner: no
-			]
-		][
-			cairo_translate mcr offset-x offset-y
-		]
-	][
-		cairo_translate mcr offset-x offset-y
-	]
-	if inner [cairo_append_path mcr path]
-	cairo_set_fill_rule mcr CAIRO_FILL_RULE_EVEN_ODD
-	cairo_set_source_rgba mcr 1.0 1.0 1.0 1.0
-	cairo_fill mcr
-	cairo_set_fill_rule mcr CAIRO_FILL_RULE_WINDING
-	cairo_destroy mcr
-
-	cairo_surface_flush surf
-	data: cairo_image_surface_get_data surf
-	stride: cairo_format_stride_for_width CAIRO_FORMAT_A8 width
-	radius: as integer! blur
-	if radius < 1 [radius: 1]
-	blur-a8-mask data width height stride radius
-	cairo_surface_mark_dirty surf
-
-	cairo_save cr
-	cairo_new_path cr
-	cairo_append_path cr path
-	cairo_clip cr
-	set-source-color cr color
-	cairo_mask_surface cr surf origin-xf origin-yf
-	cairo_restore cr
-	cairo_surface_destroy surf
-]
-
-draw-one-shadow-path: func [
-	dc			[draw-ctx!]
-	path		[handle!]
-	stroke?		[logic!]
-	offset-x	[float!]
-	offset-y	[float!]
-	blur		[float!]
-	spread		[float!]
-	color		[integer!]
-	inset?		[logic!]
-][
-	either blur <= 0.0 [
-		either inset? [
-			draw-inset-shadow-path-layer dc path offset-x offset-y spread color 1.0
-		][
-			draw-shadow-path-layer dc path stroke? offset-x offset-y spread color 1.0
-		]
-	][
-		either inset? [
-			draw-blurred-inset-shadow-mask dc path offset-x offset-y blur spread color
-		][
-			draw-blurred-shadow-mask dc path stroke? offset-x offset-y blur spread color
-		]
+	sx: bounds/width + (s/spread * 2.0) / bounds/width
+	sy: bounds/height + (s/spread * 2.0) / bounds/height
+	if any [sx <= 0.0 sy <= 0.0][exit]
+	cx: bounds/x + (bounds/width / 2.0)
+	cy: bounds/y + (bounds/height / 2.0)
+	cairo_matrix_init mm sx 0.0 0.0 sy cx - (sx * cx) + s/offset-x cy - (sy * cy) + s/offset-y
+	cairo_matrix_multiply mm mm m
+	size: s/blur * sqrt abs-float (m/xx * m/yy) - (m/xy * m/yx)
+	if shadow-region cr bounds mm size * 1.5 + 2.0 rc [
+		paint-shadow-mask cr shadow-mask rec mm rc scale size s/color rc/x rc/y
 	]
 ]
 
-draw-shadow-path: func [
-	dc			[draw-ctx!]
-	stroke?		[logic!]
-	inset?		[logic!]
+draw-inset-shadow: func [						;-- draws the shadow s inside the recording rec: its color
+	cr			[handle!]						;-- where rec, moved and shrunk then blurred, is not
+	rec			[handle!]
+	bounds		[cairo_rectangle_t!]
+	m			[cairo_matrix_t!]
+	scale		[float!]
+	s			[shadow!]
 	/local
-		path	[handle!]
-		s		[shadow!]
+		mm		[cairo_matrix_t! value]
+		rc		[cairo_rectangle_t! value]
+		mask	[handle!]
+		inner	[handle!]
+		sx		[float!]
+		sy		[float!]
+		cx		[float!]
+		cy		[float!]
+		size	[float!]
+		w		[integer!]
+		h		[integer!]
 ][
-	if not dc/shadow? [exit]
-
-	path: cairo_copy_path dc/cr
-	if dc/shadow-inset? = inset? [
-		draw-one-shadow-path dc path stroke? dc/shadow-offset-x dc/shadow-offset-y dc/shadow-blur dc/shadow-spread dc/shadow-color inset?
-	]
-	s: dc/shadows/next
-	while [s <> null][
-		if s/inset? = inset? [
-			draw-one-shadow-path dc path stroke? s/offset-x s/offset-y s/blur s/spread s/color inset?
+	size: s/blur * sqrt abs-float (m/xx * m/yy) - (m/xy * m/yx)
+	unless shadow-region cr bounds m size * 1.5 + 2.0 rc [exit]
+	mask: shadow-mask rec m rc scale 0.0
+	if null? mask [exit]
+	sx: bounds/width - (s/spread * 2.0) / bounds/width
+	sy: bounds/height - (s/spread * 2.0) / bounds/height
+	if all [sx > 0.0 sy > 0.0][					;-- else the whole recording is in the shadow
+		cx: bounds/x + (bounds/width / 2.0)
+		cy: bounds/y + (bounds/height / 2.0)
+		cairo_matrix_init mm sx 0.0 0.0 sy cx - (sx * cx) + s/offset-x cy - (sy * cy) + s/offset-y
+		cairo_matrix_multiply mm mm m
+		inner: shadow-mask rec mm rc scale size
+		if null? inner [
+			cairo_surface_destroy mask
+			exit
 		]
-		s: s/next
+		w: as integer! rc/width * scale + 0.5
+		h: as integer! rc/height * scale + 0.5
+		cairo_surface_flush mask
+		mask-out
+			cairo_image_surface_get_data mask
+			cairo_image_surface_get_data inner
+			h * cairo_format_stride_for_width CAIRO_FORMAT_A8 w
+		cairo_surface_mark_dirty mask
+		cairo_surface_destroy inner
 	]
-	cairo_new_path dc/cr
-	cairo_append_path dc/cr path
-	cairo_path_destroy path
+	paint-shadow-mask cr mask s/color rc/x rc/y
 ]
 
-do-draw-pen*: func [
+do-draw-pen: func [
 	dc			[draw-ctx!]
-	shadow?		[logic!]
 	/local
 		cr		[handle!]
 		pattern	[handle!]
@@ -1062,7 +649,6 @@ do-draw-pen*: func [
 ][
 	cr: dc/cr
 	either all [dc/pen? dc/line-width?][
-		if shadow? [draw-shadow-path dc yes no]
 		restore?: no
 		either all [
 			dc/grad-pen/on?
@@ -1085,12 +671,6 @@ do-draw-pen*: func [
 	]
 ]
 
-do-draw-pen: func [
-	dc			[draw-ctx!]
-][
-	do-draw-pen* dc yes
-]
-
 do-draw-path: func [
 	dc			[draw-ctx!]
 	/local
@@ -1104,9 +684,6 @@ do-draw-path: func [
 		y2		[float!]
 ][
 	cr: dc/cr
-	if any [dc/brush? all [dc/pen? dc/line-width?]][
-		draw-shadow-path dc not dc/brush? no
-	]
 	if dc/brush? [
 		restore?: no
 		either all [
@@ -1125,9 +702,8 @@ do-draw-path: func [
 		]
 		cairo_fill_preserve cr
 		if restore? [cairo_pattern_set_matrix pattern saved]
-		draw-shadow-path dc no yes
 	]
-	do-draw-pen* dc no
+	do-draw-pen dc
 ]
 
 line-distance: func [
@@ -3523,13 +3099,14 @@ OS-draw-state-push: func [
 	dc/grad-pen/shared?: yes						;-- the saved state owns the stops buffers
 	dc/grad-brush/shared?: yes
 	if dc/clip-path <> null [state/clip-path: clone-cairo-path dc/cr dc/clip-path]
-	state/shadows/next: clone-shadow-chain dc/shadows/next
+	state/shadow-end: shadow-chain/count
 ]
 
 OS-draw-state-pop: func [
 	dc			[draw-ctx!]
 	state		[draw-state!]
 ][
+	OS-draw-shadow-end dc							;-- a shadowed command an error interrupted
 	cairo_restore dc/cr
 	if dc/font-attrs <> null [pango_attr_list_unref dc/font-attrs]
 	;-- Release any pattern the inner block left in dc before the memcpy
@@ -3540,7 +3117,7 @@ OS-draw-state-pop: func [
 	;-- Same for a gradient stops buffer allocated by the inner block.
 	if dc/grad-pen/colors <> state/grad-pen/colors [free as byte-ptr! dc/grad-pen/colors]
 	if dc/grad-brush/colors <> state/grad-brush/colors [free as byte-ptr! dc/grad-brush/colors]
-	free-shadow dc
+	shadow-chain/cut state/shadow-end
 	free-clip-path dc
 	copy-memory (as byte-ptr! dc) + 4 as byte-ptr! state size? draw-state!
 	if dc/font-opts <> null [cairo_font_options_set_antialias dc/font-opts state/font-antialias]
@@ -4511,41 +4088,122 @@ OS-draw-shadow: func [
 	/local
 		pt	[red-point2D!]
 		s	[shadow!]
-		tail [shadow!]
-		chain? [logic!]
 ][
-	chain?: ctx/shadow?
-	ctx/shadow?: ANY_COORD?(offset)
-	either ctx/shadow? [
-		either chain? [
-			s: as shadow! allocate size? shadow!
-			s/next: null
-			GET_PAIR_XY_F(offset s/offset-x s/offset-y)
-			s/blur: as float! blur
-			s/spread: as float! spread
-			s/color: color
-			s/inset?: inset?
-			tail: ctx/shadows
-			while [tail/next <> null][tail: tail/next]
-			tail/next: s
-		][
-			free-shadow ctx
-			GET_PAIR_XY_F(offset ctx/shadow-offset-x ctx/shadow-offset-y)
-			ctx/shadow-blur: as float! blur
-			ctx/shadow-spread: as float! spread
-			ctx/shadow-color: color
-			ctx/shadow-inset?: inset?
-		]
-	][
-		free-shadow ctx
+	unless ANY_COORD?(offset) [
+		ctx/shadow?: no
+		ctx/shadow-cnt: 0
+		exit
 	]
+	if blur > SHADOW_MAX_BLUR [blur: SHADOW_MAX_BLUR]
+	unless ctx/shadow? [						;-- a new chain, from the last record on
+		ctx/shadow?: yes
+		ctx/shadow-head: shadow-chain/count
+		ctx/shadow-cnt: 0
+	]
+	s: shadow-chain/new-record
+	ctx/shadow-cnt: ctx/shadow-cnt + 1
+	GET_PAIR_XY_F(offset s/offset-x s/offset-y)
+	s/blur: as float! blur
+	s/spread: as float! spread
+	s/color: color
+	s/inset?: inset?
 ]
 
-OS-draw-shadow-begin: func [
-	ctx		[draw-ctx!]
-][0]
+OS-draw-shadow-begin: func [					;-- records the next drawing command if shadows are on
+	dc			[draw-ctx!]
+	/local
+		cr		[handle!]
+		rcr		[handle!]
+		rec		[handle!]
+		dashes	[float-ptr!]
+		offset	[float!]
+		n		[integer!]
+][
+	unless dc/shadow? [exit]
+	cr: dc/cr
+	rec: cairo_recording_surface_create CAIRO_CONTENT_COLOR_ALPHA null
+	rcr: cairo_create rec
+	cairo_set_source rcr cairo_get_source cr
+	cairo_set_line_width rcr cairo_get_line_width cr
+	cairo_set_line_cap rcr cairo_get_line_cap cr
+	cairo_set_line_join rcr cairo_get_line_join cr
+	cairo_set_miter_limit rcr cairo_get_miter_limit cr
+	cairo_set_antialias rcr cairo_get_antialias cr
+	cairo_set_fill_rule rcr cairo_get_fill_rule cr
+	n: cairo_get_dash_count cr
+	if n > 0 [
+		either n <= 256 [dashes: as float-ptr! system/stack/allocate n * 2][dashes: as float-ptr! allocate-virtual n * 8 no]	;-- cairo keeps its own copy
+		offset: 0.0
+		cairo_get_dash cr dashes :offset
+		cairo_set_dash rcr dashes n offset
+		if n > 256 [free-virtual as int-ptr! dashes]
+	]
+	copy-memory as byte-ptr! dc/shadow-device as byte-ptr! dc/device-matrix size? tagMATRIX
+	cairo_matrix_init_identity as cairo_matrix_t! dc/device-matrix	;-- record it in user space
+	dc/shadow-rec: rec
+	dc/shadow-cr: cr
+	dc/cr: rcr
+]
 
-OS-draw-shadow-end: func [
-	ctx		[draw-ctx!]
-	return:	[logic!]
-][yes]
+OS-draw-shadow-end: func [						;-- draws the recorded command over its shadows
+	dc			[draw-ctx!]
+	return:		[logic!]
+	/local
+		cr		[handle!]
+		rec		[handle!]
+		s		[shadow!]
+		i		[integer!]
+		end		[integer!]
+		bounds	[cairo_rectangle_t! value]
+		m		[cairo_matrix_t! value]
+		x		[float!]
+		y		[float!]
+		w		[float!]
+		h		[float!]
+		scale	[float!]
+		sy		[float!]
+][
+	rec: dc/shadow-rec
+	if null? rec [return yes]
+	dc/shadow-rec: null
+	cairo_destroy dc/cr
+	cr: dc/shadow-cr
+	dc/cr: cr
+	copy-memory as byte-ptr! dc/device-matrix as byte-ptr! dc/shadow-device size? tagMATRIX
+
+	x: 0.0 y: 0.0 w: 0.0 h: 0.0
+	cairo_recording_surface_ink_extents rec :x :y :w :h
+	bounds/x: x
+	bounds/y: y
+	bounds/width: w
+	bounds/height: h
+	cairo_get_matrix cr m
+	unless dc/pattern? [cairo_matrix_multiply m m as cairo_matrix_t! dc/device-matrix]
+	scale: 1.0 sy: 1.0
+	cairo_surface_get_device_scale cairo_get_target cr :scale :sy
+
+	end: dc/shadow-head + dc/shadow-cnt
+	if all [w > 0.0 h > 0.0][
+		i: dc/shadow-head
+		while [i < end][
+			s: shadow-chain/record i
+			unless s/inset? [draw-outer-shadow cr rec bounds m scale s]
+			i: i + 1
+		]
+	]
+	cairo_save cr
+	cairo_set_matrix cr m
+	cairo_set_source_surface cr rec 0.0 0.0
+	cairo_paint cr
+	cairo_restore cr
+	if all [w > 0.0 h > 0.0][
+		i: dc/shadow-head
+		while [i < end][
+			s: shadow-chain/record i
+			if s/inset? [draw-inset-shadow cr rec bounds m scale s]
+			i: i + 1
+		]
+	]
+	cairo_surface_destroy rec
+	yes
+]

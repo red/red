@@ -3441,6 +3441,7 @@ OS-draw-face: func [
 		assert system/thrown = 0
 		ctx: as draw-ctx! g_object_get_qdata hWnd draw-ctx-id
 		catch RED_THROWN_ERROR [parse-draw ctx cmds yes]
+		OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
 	]
 	if system/thrown = RED_THROWN_ERROR [system/thrown: 0]
 ]

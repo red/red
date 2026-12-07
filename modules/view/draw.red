@@ -1003,6 +1003,7 @@ Red/System [
 									if pos = cmd [
 										int: as red-integer! pos
 										blur: int/value
+										if blur < 0 [blur: 0]				;-- a negative blur: none, a hard edge
 										DRAW_FETCH_OPT_VALUE(TYPE_INTEGER)	;-- spread radius
 										if pos = cmd [
 											int: as red-integer! pos

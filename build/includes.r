@@ -204,6 +204,7 @@ write %build/bin/sources.r set-cache [
 				%draw-list.reds
 				%keycodes.reds
 				%platform.red
+				%shadow-mask.reds
 				%windows/ [
 					%base.reds
 					%button.reds

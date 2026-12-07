@@ -262,6 +262,17 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		dt-img: draw 100x100 [pen off fill-pen blue shadow (5.0, 5.0) red box 10x10 50x50]
 		--assert dt-near? red dt-img/(52x52)
 
+	--test-- "shadow-19"									;-- blurs stop at 470, as on Direct2D
+		dt-img: draw 100x100 [pen off fill-pen white shadow 0x0 12000 red inset box 0x0 100x100]
+		dt-ref: draw 100x100 [pen off fill-pen white shadow 0x0 470 red inset box 0x0 100x100]
+		--assert dt-img/(50x50) = dt-ref/(50x50)
+		--assert not dt-near? red dt-img/(50x50)
+
+	--test-- "shadow-32"									;-- a negative blur: a hard edge, as blur 0
+		dt-img: draw 100x100 [pen off fill-pen blue shadow 5x5 -10 red box 20x20 60x60]
+		--assert dt-near? red dt-img/(63x63)
+		--assert dt-near? white dt-img/(67x67)
+
 ===end-group===
 
 ;-- TODO: test more commands once the coordinate system mess is dealt with

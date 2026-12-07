@@ -425,7 +425,6 @@ Red/System [
 					spread			[float!]
 					color			[integer!]
 					inset?			[logic!]
-					next			[shadow!]
 				]
 
 				#define DRAW_STATE_DATA [
@@ -445,13 +444,9 @@ Red/System [
 					pen?			[logic!]
 					brush?			[logic!]
 					shadow?			[logic!]
-					shadow-offset-x	[float!]
-					shadow-offset-y	[float!]
-					shadow-blur		[float!]
-					shadow-spread	[float!]
-					shadow-color	[integer!]
-					shadow-inset?	[logic!]
-					shadows			[shadow! value]
+					shadow-head		[integer!]					;-- first shadow record (shadow-chain)
+					shadow-cnt		[integer!]					;-- number of shadows
+					shadow-end		[integer!]					;-- records count at the push, pop cuts back to it
 					clip-path		[handle!]
 					clip-rule		[integer!]
 					clip-x1			[float!]
@@ -475,6 +470,10 @@ Red/System [
 					control-x		[float32!]
 					control-y		[float32!]
 					shape-curve?	[logic!]
+					shadow-base		[integer!]					;-- records count at draw-begin, draw-end cuts back to it
+					shadow-cr		[handle!]					;-- context a shadowed command draws on
+					shadow-rec		[handle!]					;-- recording of a shadowed command
+					shadow-device	[tagMATRIX value]			;-- device-matrix, while recording
 				]
 
 				layout-ctx!: alias struct! [
@@ -529,7 +528,6 @@ Red/System [
 			spread			[float!]
 			color			[integer!]
 			inset?			[logic!]
-			next			[shadow!]
 		]
 
 		#define DRAW_STATE_DATA [
@@ -549,13 +547,9 @@ Red/System [
 			pen?			[logic!]
 			brush?			[logic!]
 			shadow?			[logic!]
-			shadow-offset-x	[float!]
-			shadow-offset-y	[float!]
-			shadow-blur		[float!]
-			shadow-spread	[float!]
-			shadow-color	[integer!]
-			shadow-inset?	[logic!]
-			shadows			[shadow! value]
+			shadow-head		[integer!]					;-- first shadow record (shadow-chain)
+			shadow-cnt		[integer!]					;-- number of shadows
+			shadow-end		[integer!]					;-- records count at the push, pop cuts back to it
 			clip-path		[handle!]
 			clip-rule		[integer!]
 			clip-x1			[float!]
@@ -579,6 +573,10 @@ Red/System [
 			control-x		[float32!]
 			control-y		[float32!]
 			shape-curve?	[logic!]
+			shadow-base		[integer!]					;-- records count at draw-begin, draw-end cuts back to it
+			shadow-cr		[handle!]					;-- context a shadowed command draws on
+			shadow-rec		[handle!]					;-- recording of a shadowed command
+			shadow-device	[tagMATRIX value]			;-- device-matrix, while recording
 		]
 
 		layout-ctx!: alias struct! [
