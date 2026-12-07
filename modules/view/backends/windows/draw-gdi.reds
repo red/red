@@ -29,6 +29,8 @@ get-hwnd-render-target-d2d: func [
 ]
 
 #include %text-box.reds
+#include %../draw-list.reds
+#include %../shadow-mask.reds
 
 draw-begin-d2d: func [
 	ctx			[draw-ctx!]
@@ -333,6 +335,22 @@ xform: declare XFORM!
 	free word
 ]
 
+gp-rect!: alias struct! [
+	x			[integer!]
+	y			[integer!]
+	width		[integer!]
+	height		[integer!]
+]
+
+gp-bitmap-data!: alias struct! [
+	width		[integer!]
+	height		[integer!]
+	stride		[integer!]
+	format		[integer!]
+	scan0		[byte-ptr!]
+	reserved	[integer!]
+]
+
 draw-state!: alias struct! [
 	gstate		[integer!]
 	pen-clr		[integer!]
@@ -358,6 +376,10 @@ draw-state!: alias struct! [
 	pen-type	[brush-type!]
 	pen-grad	[gradient! value]
 	fill-grad	[gradient! value]
+	shadow?		[logic!]
+	shadow-head	[integer!]
+	shadow-cnt	[integer!]
+	shadow-end	[integer!]							;-- records count at the push, pop cuts back to it
 ]
 
 alloc-context: func [
@@ -577,6 +599,7 @@ draw-begin: func [
 		ratio	 [float32!]
 ][
 	zero-memory as byte-ptr! ctx size? draw-ctx!
+	ctx/shadow-base: shadow-chain/count
 	alloc-context ctx
 
 	ctx/pen-width:		as float32! 1.0
@@ -703,12 +726,14 @@ draw-end: func [
 		old-dc	[integer!]
 		dc		[handle!]
 ][
+	shadow-chain/cut ctx/shadow-base
 	if ctx/other/D2D? [
 		draw-end-d2d ctx hWnd
 		free-context ctx
 		exit
 	]
 
+	shadow-stop ctx									;-- a shadowed command an error interrupted
 	dc: ctx/dc
 	pad4: 0
 	rect: as RECT_STRUCT :pad4
@@ -979,6 +1004,10 @@ OS-draw-shape-beginpath: func [
 		path	[integer!]
 ][
 	ctx/other/connect-subpath: 0
+	ctx/other/last-point?: no						;-- every shape starts at 0x0 (a shadow pass draws it again)
+	ctx/other/prev-shape/type: SHAPE_OTHER
+	ctx/other/path-last-point/x: 0
+	ctx/other/path-last-point/y: 0
 	either ctx/other/GDI+? [
 		unless zero? ctx/gp-path [GdipDeletePath ctx/gp-path]	;-- a shape left unfinished by a Draw error in this paint
 		path: 0
@@ -3930,9 +3959,14 @@ OS-draw-state-push: func [ctx [draw-ctx!] state [draw-state!] /local s][
 	s: 0
 	GdipClonePen state/pen :s
 	either zero? ctx/gp-pen [ctx/gp-pen-saved: s][ctx/gp-pen: s]
+	state/shadow?: ctx/shadow?
+	state/shadow-head: ctx/shadow-head
+	state/shadow-cnt: ctx/shadow-cnt
+	state/shadow-end: shadow-chain/count
 ]
 
 OS-draw-state-pop: func [ctx [draw-ctx!] state [draw-state!]][
+	shadow-stop ctx									;-- a shadowed command an error interrupted
 	GdipRestoreGraphics ctx/graphics state/gstate
 	unless ctx/other/D2D? [							;-- ctx/dc is a Direct2D render target there
 		if state/font <> GetCurrentObject ctx/dc OBJ_FONT [
@@ -3981,6 +4015,10 @@ OS-draw-state-pop: func [ctx [draw-ctx!] state [draw-state!]][
 	if ctx/other/gradient-fill/colors <> state/fill-grad/colors [FREE_REENTRANT(ctx/other/gradient-fill/colors)]
 	if ctx/other/gradient-fill/matrix <> state/fill-grad/matrix [GdipDeleteMatrix ctx/other/gradient-fill/matrix]
 	copy-memory as byte-ptr! ctx/other/gradient-fill as byte-ptr! state/fill-grad size? gradient!
+	shadow-chain/cut state/shadow-end
+	ctx/shadow?: state/shadow?
+	ctx/shadow-head: state/shadow-head
+	ctx/shadow-cnt: state/shadow-cnt
 ]
 
 OS-matrix-reset: func [
@@ -4095,13 +4133,492 @@ OS-draw-shadow: func [
 	spread	[integer!]
 	color	[integer!]
 	inset?	[logic!]
-][0]
+	/local
+		s		[shadow!]
+		pt		[red-point2D!]
+][
+	unless ANY_COORD?(offset) [
+		ctx/shadow?: no
+		ctx/shadow-cnt: 0
+		exit
+	]
+	if blur > SHADOW_MAX_BLUR [blur: SHADOW_MAX_BLUR]
+	unless ctx/shadow? [						;-- a new chain, from the last record on
+		ctx/shadow?: yes
+		ctx/shadow-head: shadow-chain/count
+		ctx/shadow-cnt: 0
+	]
+	s: shadow-chain/new-record
+	ctx/shadow-cnt: ctx/shadow-cnt + 1
+	GET_PAIR_XY(offset s/offset-x s/offset-y)
+	s/blur: as float32! blur
+	s/spread: as float32! spread
+	s/color: color
+	s/inset?: inset?
+]
 
-OS-draw-shadow-begin: func [
+world-matrix: func [							;-- elements of the world transform of graphics
+	graphics	[integer!]
+	m			[float32-ptr!]
+	/local
+		mx		[integer!]
+][
+	mx: 0
+	GdipCreateMatrix :mx
+	GdipGetWorldTransform graphics mx
+	GdipGetMatrixElements mx m
+	GdipDeleteMatrix mx
+]
+
+shadow-scale: func [							;-- device pixels per user unit
+	m		[float32-ptr!]
+	return: [float32!]
+	/local
+		d	[float32!]
+][
+	d: (m/1 * m/4) - (m/2 * m/3)
+	if d < F32_0 [d: F32_0 - d]
+	as float32! sqrt as float! d
+]
+
+shadow-mask-pass: func [						;-- next pass draws into a new mask, through t after the world transform
 	ctx		[draw-ctx!]
-][0]
+	t		[integer!]							;-- device space matrix, or 0
+	return: [logic!]							;-- no: no mask (too big), the shadows end
+	/local
+		bmp		[integer!]
+		gfx		[integer!]
+		mx		[integer!]
+][
+	bmp: 0
+	gfx: 0
+	if zero? OS-image/GdipCreateBitmapFromScan0 ctx/shadow-w ctx/shadow-h 0 PixelFormat32bppPARGB null :bmp [
+		OS-image/GdipGetImageGraphicsContext bmp :gfx
+	]
+	if zero? gfx [
+		if bmp <> 0 [GdipDisposeImage bmp]
+		shadow-stop ctx
+		return no
+	]
+	mx: 0
+	GdipCreateMatrix :mx
+	GdipGetWorldTransform ctx/shadow-gfx mx
+	if t <> 0 [GdipMultiplyMatrix mx t GDIPLUS_MATRIX_APPEND]
+	GdipTranslateMatrix mx as float32! 0 - ctx/shadow-x as float32! 0 - ctx/shadow-y GDIPLUS_MATRIX_APPEND
+	GdipSetWorldTransform gfx mx
+	GdipDeleteMatrix mx
+	GdipSetSmoothingMode gfx GDIPLUS_ANTIALIAS
+	GdipSetTextRenderingHint gfx TextRenderingHintAntiAliasGridFit
+	ctx/shadow-bmp: bmp
+	ctx/graphics: gfx
+	unless ctx/other/GDI+? [					;-- plain GDI does not draw in GDI+ bitmaps
+		ctx/other/GDI+?: yes
+		update-gdiplus-modes ctx
+	]
+	yes
+]
 
-OS-draw-shadow-end: func [
+shadow-mask-done: func [						;-- ends a mask pass, returns its alpha values
+	ctx		[draw-ctx!]
+	return: [byte-ptr!]
+	/local
+		rc		[gp-rect! value]
+		data	[gp-bitmap-data! value]
+		mask	[byte-ptr!]
+		p		[byte-ptr!]
+		q		[byte-ptr!]
+		y		[integer!]
+][
+	mask: as byte-ptr! allocate-virtual ctx/shadow-w * ctx/shadow-h no	;-- first: if it fails, the pass is left whole for shadow-stop
+	GdipDeleteGraphics ctx/graphics
+	ctx/graphics: ctx/shadow-gfx
+	ctx/other/GDI+?: ctx/shadow-gdi?
+	rc/x: 0
+	rc/y: 0
+	rc/width: ctx/shadow-w
+	rc/height: ctx/shadow-h
+	if zero? GdipBitmapLockBits ctx/shadow-bmp as int-ptr! rc 1 PixelFormat32bppPARGB as int-ptr! data [	;-- ImageLockModeRead
+		q: mask
+		y: 0
+		while [y < ctx/shadow-h][
+			p: data/scan0 + (y * data/stride) + 3
+			loop ctx/shadow-w [
+				q/value: p/value
+				p: p + 4
+				q: q + 1
+			]
+			y: y + 1
+		]
+		GdipBitmapUnlockBits ctx/shadow-bmp as int-ptr! data
+	]
+	GdipDisposeImage ctx/shadow-bmp
+	ctx/shadow-bmp: 0
+	mask
+]
+
+paint-shadow-mask: func [						;-- paints color through mask, blurred by size pixels
+	ctx		[draw-ctx!]
+	mask	[byte-ptr!]
+	color	[integer!]
+	size	[float32!]
+	/local
+		rc		[gp-rect! value]
+		data	[gp-bitmap-data! value]
+		box		[mask-box! value]
+		bmp		[integer!]
+		mx		[integer!]
+		p		[byte-ptr!]
+		q		[byte-ptr!]
+		a		[integer!]
+		alpha	[integer!]
+		r		[integer!]
+		g		[integer!]
+		b		[integer!]
+		d		[integer!]
+		y		[integer!]
+][
+	d: as-integer size + as float32! 0.5
+	unless mask-bounds mask ctx/shadow-w ctx/shadow-h ctx/shadow-w d * 3 / 2 + 2 :box [exit]
+	mask: mask + (box/y0 * ctx/shadow-w) + box/x0
+	blur-alpha mask box/x1 - box/x0 box/y1 - box/y0 ctx/shadow-w d
+	r: color and FFh
+	g: color >> 8 and FFh
+	b: color >> 16 and FFh
+	alpha: 255 - (color >>> 24)
+	bmp: 0
+	unless zero? OS-image/GdipCreateBitmapFromScan0 box/x1 - box/x0 box/y1 - box/y0 0 PixelFormat32bppPARGB null :bmp [exit]
+	rc/x: 0
+	rc/y: 0
+	rc/width: box/x1 - box/x0
+	rc/height: box/y1 - box/y0
+	unless zero? GdipBitmapLockBits bmp as int-ptr! rc 2 PixelFormat32bppPARGB as int-ptr! data [	;-- ImageLockModeWrite
+		GdipDisposeImage bmp
+		exit
+	]
+	y: 0
+	while [y < rc/height][
+		p: data/scan0 + (y * data/stride)
+		q: mask + (y * ctx/shadow-w)
+		loop rc/width [
+			a: (as-integer q/value) * alpha / 255
+			p/1: as byte! b * a / 255
+			p/2: as byte! g * a / 255
+			p/3: as byte! r * a / 255
+			p/4: as byte! a
+			p: p + 4
+			q: q + 1
+		]
+		y: y + 1
+	]
+	GdipBitmapUnlockBits bmp as int-ptr! data
+	mx: 0
+	GdipCreateMatrix :mx
+	GdipGetWorldTransform ctx/graphics mx
+	GdipResetWorldTransform ctx/graphics
+	GdipDrawImageRectI ctx/graphics bmp ctx/shadow-x + box/x0 ctx/shadow-y + box/y0 rc/width rc/height
+	GdipSetWorldTransform ctx/graphics mx
+	GdipDeleteMatrix mx
+	GdipDisposeImage bmp
+]
+
+shadow-bounds: func [							;-- center and size of what the mask covers
+	ctx		[draw-ctx!]
+	mask	[byte-ptr!]
+	return: [logic!]
+	/local
+		box		[mask-box! value]
+][
+	unless mask-bounds mask ctx/shadow-w ctx/shadow-h ctx/shadow-w 0 :box [return no]
+	ctx/shadow-bw: as float32! box/x1 - box/x0
+	ctx/shadow-bh: as float32! box/y1 - box/y0
+	ctx/shadow-bx: (as float32! box/x0) + (ctx/shadow-bw / as float32! 2.0)
+	ctx/shadow-by: (as float32! box/y0) + (ctx/shadow-bh / as float32! 2.0)
+	yes
+]
+
+shadow-transform: func [						;-- device space matrix: s/spread around the center, s/offset
+	ctx		[draw-ctx!]
+	s		[shadow!]
+	grow	[float32!]							;-- 1: grows by spread, -1: shrinks, 0: offset only
+	return: [integer!]							;-- 0: nothing left
+	/local
+		m		[float32-ptr!]
+		k		[float32!]
+		sx		[float32!]
+		sy		[float32!]
+		dx		[float32!]
+		dy		[float32!]
+		cx		[float32!]
+		cy		[float32!]
+		t		[integer!]
+][
+	m: ctx/other/matrix-elems
+	world-matrix ctx/shadow-gfx m
+	dx: (m/1 * s/offset-x) + (m/3 * s/offset-y)
+	dy: (m/2 * s/offset-x) + (m/4 * s/offset-y)
+	sx: F32_1
+	sy: F32_1
+	cx: F32_0
+	cy: F32_0
+	if all [grow <> F32_0 s/spread <> F32_0][
+		k: shadow-scale m
+		sx: ctx/shadow-bw + (grow * s/spread * k * as float32! 2.0) / ctx/shadow-bw
+		sy: ctx/shadow-bh + (grow * s/spread * k * as float32! 2.0) / ctx/shadow-bh
+		if any [sx <= F32_0 sy <= F32_0][return 0]
+		cx: (as float32! ctx/shadow-x) + ctx/shadow-bx - dx	;-- the bounds are of the command moved by s/offset
+		cy: (as float32! ctx/shadow-y) + ctx/shadow-by - dy
+	]
+	t: 0
+	GdipCreateMatrix2
+		sx
+		F32_0
+		F32_0
+		sy
+		cx - (sx * cx) + dx
+		cy - (sy * cy) + dy
+		:t
+	t
+]
+
+next-shadow: func [								;-- first record from i that is (not) inset; -1: none
+	ctx		[draw-ctx!]
+	i		[integer!]
+	inset?	[logic!]
+	return: [integer!]
+	/local
+		s	[shadow!]
+		end	[integer!]
+][
+	end: ctx/shadow-head + ctx/shadow-cnt
+	while [i < end][
+		s: shadow-chain/record i
+		if s/inset? = inset? [return i]
+		i: i + 1
+	]
+	-1
+]
+
+shadow-stop: func [								;-- ends the passes of a shadowed command
+	ctx		[draw-ctx!]
+][
+	if ctx/shadow-phase = 0 [exit]
+	if ctx/shadow-bmp <> 0 [						;-- a mask pass: ended unread, nothing allocated
+		GdipDeleteGraphics ctx/graphics
+		ctx/graphics: ctx/shadow-gfx
+		ctx/other/GDI+?: ctx/shadow-gdi?
+		GdipDisposeImage ctx/shadow-bmp
+		ctx/shadow-bmp: 0
+	]
+	if ctx/shadow-sil <> null [free-virtual as int-ptr! ctx/shadow-sil]
+	ctx/shadow-sil: null
+	ctx/shadow-phase: 0
+]
+
+shadow-next-outer: func [						;-- next pass: an outer shadow from record i, or the command
+	ctx		[draw-ctx!]
+	i		[integer!]
+	/local
+		s	[shadow!]
+		t	[integer!]
+][
+	i: next-shadow ctx i no
+	either i < 0 [
+		ctx/shadow-phase: 3
+	][
+		s: shadow-chain/record i
+		ctx/shadow-phase: either s/spread = F32_0 [2][5]	;-- 5: its bounds first, for the spread
+		ctx/shadow-cur: i
+		t: shadow-transform ctx s F32_0
+		shadow-mask-pass ctx t
+		GdipDeleteMatrix t
+	]
+]
+
+shadow-next-inset: func [						;-- next pass: an inset shadow from record i; no: none left
+	ctx		[draw-ctx!]
+	i		[integer!]
+	return: [logic!]
+	/local
+		s	[shadow!]
+		t	[integer!]
+		ok?	[logic!]
+][
+	i: next-shadow ctx i yes
+	if any [i < 0 null? ctx/shadow-sil][return no]	;-- no mask of the command: none of it shows
+	s: shadow-chain/record i
+	ctx/shadow-phase: either s/spread = F32_0 [4][6]		;-- 6: its bounds first, for the spread
+	ctx/shadow-cur: i
+	t: shadow-transform ctx s F32_0
+	ok?: shadow-mask-pass ctx t
+	GdipDeleteMatrix t
+	ok?
+]
+
+OS-draw-shadow-begin: func [					;-- the command is drawn in passes when shadows are on:
+	ctx		[draw-ctx!]							;-- its mask, its outer shadows, itself, its inset ones
+	/local
+		s		[shadow!]
+		m		[float32-ptr!]
+		rc		[gp-rect! value]
+		k		[float32!]
+		pad		[float32!]
+		p		[float32!]
+		x		[float32!]
+		y		[float32!]
+		tx		[float32!]
+		ty		[float32!]
+		x0		[float32!]
+		y0		[float32!]
+		x1		[float32!]
+		y1		[float32!]
+		i		[integer!]
+		v		[integer!]
+		end		[integer!]
+		sil?	[logic!]
+][
+	if any [not ctx/shadow? ctx/other/D2D?][exit]
+	m: ctx/other/matrix-elems
+	world-matrix ctx/graphics m
+	k: shadow-scale m
+	pad: F32_0									;-- masks: the clip box grown by the spread and the blur
+	sil?: no
+	i: ctx/shadow-head
+	end: i + ctx/shadow-cnt
+	while [i < end][
+		s: shadow-chain/record i
+		p: F32_0
+		either s/spread < F32_0 [p: p - s/spread][p: p + s/spread]
+		p: p * k + (s/blur * k * as float32! 1.5) + as float32! 2.0
+		if p > pad [pad: p]
+		if s/inset? [sil?: yes]
+		i: i + 1
+	]
+	GdipGetVisibleClipBoundsI ctx/graphics as int-ptr! rc
+	i: 0
+	while [i < 4][
+		v: either i and 1 = 0 [rc/x][rc/x + rc/width]
+		x: as float32! v
+		v: either i and 2 = 0 [rc/y][rc/y + rc/height]
+		y: as float32! v
+		tx: (m/1 * x) + (m/3 * y) + m/5
+		ty: (m/2 * x) + (m/4 * y) + m/6
+		either zero? i [
+			x0: tx
+			x1: tx
+			y0: ty
+			y1: ty
+		][
+			if tx < x0 [x0: tx]
+			if tx > x1 [x1: tx]
+			if ty < y0 [y0: ty]
+			if ty > y1 [y1: ty]
+		]
+		i: i + 1
+	]
+	ctx/shadow-x: as-integer x0 - pad
+	ctx/shadow-y: as-integer y0 - pad
+	ctx/shadow-w: (as-integer x1 + pad + as float32! 1.0) - ctx/shadow-x
+	ctx/shadow-h: (as-integer y1 + pad + as float32! 1.0) - ctx/shadow-y
+	if any [ctx/shadow-w <= 0 ctx/shadow-h <= 0][exit]
+
+	ctx/shadow-gfx: ctx/graphics
+	ctx/shadow-gdi?: ctx/other/GDI+?
+	ctx/shadow-sil: null
+	either sil? [
+		ctx/shadow-phase: 1
+		shadow-mask-pass ctx 0
+	][
+		shadow-next-outer ctx ctx/shadow-head
+	]
+]
+
+OS-draw-shadow-end: func [						;-- ends a pass; yes: the command is drawn
 	ctx		[draw-ctx!]
 	return:	[logic!]
-][yes]
+	/local
+		mask	[byte-ptr!]
+		inner	[byte-ptr!]
+		s		[shadow!]
+		k		[float32!]
+		t		[integer!]
+		ok?		[logic!]
+][
+	switch ctx/shadow-phase [
+		0 [return yes]
+		1 [												;-- the command's mask, for the inset shadows
+			ctx/shadow-sil: shadow-mask-done ctx
+			unless shadow-bounds ctx ctx/shadow-sil [	;-- none of it shows: no inset shadow
+				free-virtual as int-ptr! ctx/shadow-sil
+				ctx/shadow-sil: null
+			]
+			shadow-next-outer ctx ctx/shadow-head
+		]
+		2 [												;-- an outer shadow
+			mask: shadow-mask-done ctx
+			s: shadow-chain/record ctx/shadow-cur
+			world-matrix ctx/graphics ctx/other/matrix-elems
+			k: shadow-scale ctx/other/matrix-elems
+			paint-shadow-mask ctx mask s/color s/blur * k
+			free-virtual as int-ptr! mask
+			shadow-next-outer ctx ctx/shadow-cur + 1
+		]
+		3 [												;-- the command itself
+			unless shadow-next-inset ctx ctx/shadow-head [
+				shadow-stop ctx
+				return yes
+			]
+		]
+		4 [												;-- an inset shadow
+			mask: shadow-mask-done ctx
+			s: shadow-chain/record ctx/shadow-cur
+			world-matrix ctx/graphics ctx/other/matrix-elems
+			k: shadow-scale ctx/other/matrix-elems
+			blur-alpha mask ctx/shadow-w ctx/shadow-h ctx/shadow-w as-integer s/blur * k + as float32! 0.5
+			inner: mask
+			mask: as byte-ptr! allocate-virtual ctx/shadow-w * ctx/shadow-h no
+			copy-memory mask ctx/shadow-sil ctx/shadow-w * ctx/shadow-h
+			mask-out mask inner ctx/shadow-w * ctx/shadow-h
+			paint-shadow-mask ctx mask s/color F32_0
+			free-virtual as int-ptr! mask
+			free-virtual as int-ptr! inner
+			unless shadow-next-inset ctx ctx/shadow-cur + 1 [
+				shadow-stop ctx
+				return yes
+			]
+		]
+		5 [												;-- an outer shadow's bounds
+			mask: shadow-mask-done ctx
+			s: shadow-chain/record ctx/shadow-cur
+			t: 0
+			if shadow-bounds ctx mask [t: shadow-transform ctx s F32_1]
+			free-virtual as int-ptr! mask
+			either zero? t [
+				shadow-next-outer ctx ctx/shadow-cur + 1	;-- none of it shows
+			][
+				ctx/shadow-phase: 2
+				shadow-mask-pass ctx t
+				GdipDeleteMatrix t
+			]
+		]
+		6 [												;-- an inset shadow's bounds
+			mask: shadow-mask-done ctx
+			s: shadow-chain/record ctx/shadow-cur
+			t: 0
+			if shadow-bounds ctx mask [t: shadow-transform ctx s as float32! -1.0]
+			free-virtual as int-ptr! mask
+			either zero? t [
+				paint-shadow-mask ctx ctx/shadow-sil s/color F32_0	;-- all of the command is in the shadow
+				unless shadow-next-inset ctx ctx/shadow-cur + 1 [
+					shadow-stop ctx
+					return yes
+				]
+			][
+				ctx/shadow-phase: 4
+				ok?: shadow-mask-pass ctx t
+				GdipDeleteMatrix t
+				unless ok? [return yes]					;-- no mask: the command is drawn already
+			]
+		]
+	]
+	no
+]

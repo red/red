@@ -2534,6 +2534,24 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 			mode		[integer!]
 			return:		[integer!]
 		]
+		GdipGetVisibleClipBoundsI: "GdipGetVisibleClipBoundsI" [
+			graphics	[integer!]
+			rect		[int-ptr!]
+			return:		[integer!]
+		]
+		GdipBitmapLockBits: "GdipBitmapLockBits" [
+			bitmap		[integer!]
+			rect		[int-ptr!]
+			flags		[integer!]
+			format		[integer!]
+			data		[int-ptr!]
+			return:		[integer!]
+		]
+		GdipBitmapUnlockBits: "GdipBitmapUnlockBits" [
+			bitmap		[integer!]
+			data		[int-ptr!]
+			return:		[integer!]
+		]
 		GdipDrawImageRectI: "GdipDrawImageRectI" [
 			graphics	[integer!]
 			image		[integer!]

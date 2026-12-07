@@ -295,6 +295,15 @@ Red/System [
 						shadow-m		[matrix3x2! value]	;-- transform to draw it with
 					]
 				][
+					shadow!: alias struct! [
+						offset-x		[float32!]
+						offset-y		[float32!]
+						blur			[float32!]
+						spread			[float32!]
+						color			[integer!]
+						inset?			[logic!]
+					]
+
 					draw-ctx!: alias struct! [
 						dc				[int-ptr!]			;-- OS drawing object
 						hwnd			[int-ptr!]			;-- Window's handle
@@ -329,6 +338,24 @@ Red/System [
 						alpha-brush?	[logic!]
 						font-color?		[logic!]
 						other 			[other!]
+						shadow?			[logic!]
+						shadow-head		[integer!]			;-- first shadow record (shadow-chain)
+						shadow-cnt		[integer!]			;-- number of shadows
+						shadow-base		[integer!]			;-- records count at draw-begin, draw-end cuts back to it
+						shadow-phase	[integer!]			;-- pass of a shadowed command, 0: none
+						shadow-cur		[integer!]			;-- record of the current pass
+						shadow-gfx		[integer!]			;-- graphics the command draws on
+						shadow-bmp		[integer!]			;-- bitmap of the current mask
+						shadow-gdi?		[logic!]			;-- GDI+? of the command
+						shadow-sil		[byte-ptr!]			;-- mask of the command itself
+						shadow-x		[integer!]			;-- device rectangle of the masks
+						shadow-y		[integer!]
+						shadow-w		[integer!]
+						shadow-h		[integer!]
+						shadow-bx		[float32!]			;-- center and size in the masks of the command
+						shadow-by		[float32!]			;-- moved by the shadow's offset
+						shadow-bw		[float32!]
+						shadow-bh		[float32!]
 					]
 				]
 			]
