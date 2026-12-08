@@ -268,6 +268,31 @@ OS-draw-fill-pen: func [
 	]
 ]
 
+set-line-dash: func [								;-- the current line-pattern on ctx, in line widths
+	dc			[draw-ctx!]
+	ctx			[handle!]
+	/local
+		cnt		[integer!]
+		src		[float32-ptr!]
+		dashes	[float32-ptr!]
+		pf		[float32-ptr!]
+][
+	cnt: dc/dash-cnt
+	dashes: null
+	if cnt > 0 [
+		either cnt <= 256 [dashes: as float32-ptr! system/stack/allocate cnt][dashes: as float32-ptr! allocate-virtual cnt * 4 no]	;-- Quartz keeps its own copy
+		src: as float32-ptr! draw-list/pick dash-values dc/dash-at 4
+		pf: dashes
+		loop cnt [
+			pf/1: src/1 * dc/pen-width
+			pf: pf + 1
+			src: src + 1
+		]
+	]
+	CGContextSetLineDash ctx as float32! 0.0 dashes cnt	;-- no values: a solid line
+	if cnt > 256 [free-virtual as int-ptr! dashes]
+]
+
 OS-draw-line-width: func [
 	dc	  [draw-ctx!]
 	width [red-value!]
@@ -278,6 +303,7 @@ OS-draw-line-width: func [
 	if width-v <= F32_0 [width-v: F32_1]
 	dc/pen-width: width-v
 	CGContextSetLineWidth dc/raw width-v
+	if dc/dash-cnt > 0 [set-line-dash dc dc/raw]		;-- in line widths: the new width scales them
 ]
 
 OS-draw-line-pattern: func [
@@ -305,7 +331,7 @@ OS-draw-line-pattern: func [
 			start: start + 1
 		]
 	]
-	CGContextSetLineDash dc/raw as float32! 0.0 pf dc/dash-cnt
+	set-line-dash dc dc/raw
 ]
 
 get-shape-center: func [
@@ -2366,7 +2392,6 @@ shadow-mask-pass: func [						;-- next pass draws into a new alpha mask, through
 		flip	[integer!]
 		space	[integer!]
 		alpha	[float32!]
-		pf		[float32-ptr!]
 		m		[CGAffineTransform! value]
 		phase	[NSSize! value]
 ][
@@ -2404,9 +2429,7 @@ shadow-mask-pass: func [						;-- next pass draws into a new alpha mask, through
 	CGContextSetLineJoin as handle! mask CG-line-join dc/pen-join
 	CGContextSetLineCap as handle! mask CG-line-cap dc/pen-cap
 	CGContextSetMiterLimit as handle! mask DRAW_FLOAT_MAX
-	pf: null
-	if dc/dash-cnt > 0 [pf: as float32-ptr! draw-list/pick dash-values dc/dash-at 4]
-	CGContextSetLineDash as handle! mask as float32! 0.0 pf dc/dash-cnt
+	set-line-dash dc as handle! mask
 	dc/shadow-ctx: mask
 	dc/raw: as int-ptr! mask
 

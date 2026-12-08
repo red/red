@@ -405,6 +405,48 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw line-pattern"
+
+	lp-img: func [cmds [block!] return: [image!]][	;-- a line along y = 10, drawn after cmds
+		draw 120x20 compose [pen black (cmds) line 0x10 120x10]
+	]
+
+	lp-ref: function [									;-- that line drawn as boxes: dash px on, gap px off
+		dash [integer!]
+		gap [integer!]
+		width [integer!]
+		return: [image!]
+	][
+		cmds: make block! 32
+		x: 0
+		while [x < 120][
+			append cmds reduce ['box as-pair x 10 - (width / 2) as-pair x + dash 10 + (width / 2)]
+			x: x + dash + gap
+		]
+		draw 120x20 compose [pen off fill-pen black (cmds)]
+	]
+
+	dt-img: lp-img [line-width 4 line-pattern 1 20]
+	unless dt-near? black dt-img/(50x10) [				;-- GDI+ draws no line-pattern
+		--test-- "line-pattern-1"						;-- in line widths
+			dt-img: lp-img [line-width 4 line-pattern 3 2]
+			--assert 0 = dt-diff dt-img lp-ref 12 8 4
+
+		--test-- "line-pattern-2"						;-- a later line-width scales them
+			dt-img: lp-img [line-pattern 3 2 line-width 4]
+			--assert 0 = dt-diff dt-img lp-ref 12 8 4
+
+		--test-- "line-pattern-3"						;-- POP restores the width they are scaled by
+			dt-img: lp-img [line-width 4 push [line-width 1 line-pattern 1 1] line-pattern 3 2]
+			--assert 0 = dt-diff dt-img lp-ref 12 8 4
+
+		--test-- "line-pattern-4"						;-- a width after POP scales the outer line-pattern
+			dt-img: lp-img [line-width 4 line-pattern 3 2 push [line-pattern 1 1] line-width 2]
+			--assert 0 = dt-diff dt-img lp-ref 6 4 2
+	]
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]
