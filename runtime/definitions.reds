@@ -334,6 +334,7 @@ Red/System [
 						pen?			[logic!]
 						brush?			[logic!]
 						on-image?		[logic!]			;-- drawing on image?
+						layered?		[logic!]			;-- drawing on a layered base's surface?
 						alpha-pen?		[logic!]
 						alpha-brush?	[logic!]
 						font-color?		[logic!]

@@ -470,7 +470,7 @@ update-gdiplus-modes: func [ctx [draw-ctx!] ][
 	update-gdiplus-brush ctx
 ]
 
-update-gdiplus-brush: func [ctx [draw-ctx!] /local handle [integer!]][
+update-gdiplus-brush: func [ctx [draw-ctx!] /local handle [integer!] color [integer!]][
 	handle: 0
 	ctx/gp-brush-type: BRUSH_TYPE_NORMAL
 	ctx/other/gradient-fill?: false
@@ -479,7 +479,9 @@ update-gdiplus-brush: func [ctx [draw-ctx!] /local handle [integer!]][
 		ctx/gp-brush: 0
 	]
 	if ctx/brush? [
-		GdipCreateSolidFill to-gdiplus-color-fixed ctx/brush-color :handle
+		color: to-gdiplus-color ctx/brush-color
+		if ctx/layered? [color: to-gdiplus-color-fixed ctx/brush-color]	;-- #3165: opaque fills can get alpha 0 there
+		GdipCreateSolidFill color :handle
 		ctx/gp-brush: handle
 	]
 ]
@@ -642,6 +644,7 @@ draw-begin: func [
 		ctx/on-image?: yes
 		either on-graphic? [
 			graphics: as-integer img
+			ctx/layered?: yes							;-- render-layered-base's graphics
 		][
 			graphics: 0
 			OS-image/GdipGetImageGraphicsContext OS-image/get-bitmap img/node :graphics
