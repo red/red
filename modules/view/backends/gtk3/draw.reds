@@ -3608,6 +3608,7 @@ OS-draw-shape-beginpath: func [
 	draw?		[logic!]
 ][
 	cairo_move_to dc/cr 0.0 0.0
+	dc/shape-curve?: no							;-- every shape starts anew (a shadow pass draws it again)
 ]
 
 OS-draw-shape-endpath: func [

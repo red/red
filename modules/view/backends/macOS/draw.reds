@@ -156,6 +156,7 @@ OS-draw-anti-alias: func [
 	dc	[draw-ctx!]
 	on? [logic!]
 ][
+	dc/anti-alias?: on?
 	CGContextSetAllowsAntialiasing dc/raw on?
 	CGContextSetAllowsFontSmoothing dc/raw on?
 ]
@@ -2379,6 +2380,7 @@ shadow-mask-pass: func [						;-- next pass draws into a new alpha mask, through
 	m/tx: m/tx - as float32! dc/shadow-x
 	m/ty: m/ty - as float32! dc/shadow-y
 	CGContextConcatCTM as handle! mask m
+	CGContextSetAllowsAntialiasing as handle! mask dc/anti-alias?
 	CG-set-color as handle! mask dc/pen-color no
 	CG-set-color as handle! mask dc/brush-color yes
 	alpha: as float32! 1.0

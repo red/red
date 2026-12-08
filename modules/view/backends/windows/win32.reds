@@ -2534,6 +2534,11 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 			mode		[integer!]
 			return:		[integer!]
 		]
+		GdipGetTextRenderingHint: "GdipGetTextRenderingHint" [
+			graphics	[integer!]
+			mode		[int-ptr!]
+			return:		[integer!]
+		]
 		GdipGetVisibleClipBoundsI: "GdipGetVisibleClipBoundsI" [
 			graphics	[integer!]
 			rect		[int-ptr!]
@@ -2578,6 +2583,11 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 		GdipSetSmoothingMode: "GdipSetSmoothingMode" [
 			graphics	[integer!]
 			mode		[integer!]
+			return:		[integer!]
+		]
+		GdipGetSmoothingMode: "GdipGetSmoothingMode" [
+			graphics	[integer!]
+			mode		[int-ptr!]
 			return:		[integer!]
 		]
 		GdipCreatePen1: "GdipCreatePen1" [

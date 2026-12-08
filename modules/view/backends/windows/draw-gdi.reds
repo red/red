@@ -4195,6 +4195,7 @@ shadow-mask-pass: func [						;-- next pass draws into a new mask, through t aft
 		bmp		[integer!]
 		gfx		[integer!]
 		mx		[integer!]
+		mode	[integer!]
 ][
 	shadow-texture ctx
 	bmp: 0
@@ -4214,8 +4215,11 @@ shadow-mask-pass: func [						;-- next pass draws into a new mask, through t aft
 	GdipTranslateMatrix mx as float32! 0 - ctx/shadow-x as float32! 0 - ctx/shadow-y GDIPLUS_MATRIX_APPEND
 	GdipSetWorldTransform gfx mx
 	GdipDeleteMatrix mx
-	GdipSetSmoothingMode gfx GDIPLUS_ANTIALIAS
-	GdipSetTextRenderingHint gfx TextRenderingHintAntiAliasGridFit
+	mode: 0
+	GdipGetSmoothingMode ctx/shadow-gfx :mode	;-- the drawing's anti-alias modes
+	GdipSetSmoothingMode gfx mode
+	GdipGetTextRenderingHint ctx/shadow-gfx :mode
+	GdipSetTextRenderingHint gfx mode
 	ctx/shadow-bmp: bmp
 	ctx/graphics: gfx
 	unless ctx/other/GDI+? [					;-- plain GDI does not draw in GDI+ bitmaps

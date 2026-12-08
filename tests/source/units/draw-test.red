@@ -278,6 +278,17 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		dt-ref: draw 400x80 [pen off scale 1.1 1.1 fill-pen red box 295x5 355x55 fill-pen blue box 300x10 350x50]
 		--assert 0 = dt-diff dt-img dt-ref
 
+	--test-- "shadow-36"									;-- a shape starting with a smooth curve: bent the same way by every pass
+		dt-blk: [pen black line-width 2 fill-pen off shape [curv 40x0 40x40 curv 80x80 80x40]]
+		dt-img: draw 120x120 compose [shadow 0x0 0 0.0.0.255 (dt-blk)]
+		dt-ref: draw 120x120 dt-blk
+		--assert 0 = dt-diff dt-img dt-ref
+
+	--test-- "shadow-37"									;-- anti-alias off: the shadow's edges as hard as the shape's
+		dt-img: draw 100x100 [anti-alias off pen off fill-pen blue shadow 40x0 0 red circle 30x50 20]
+		dt-ref: draw 100x100 [anti-alias off pen off fill-pen red circle 70x50 20 fill-pen blue circle 30x50 20]
+		--assert 0 = dt-diff dt-img dt-ref
+
 ===end-group===
 
 ===start-group=== "draw shadow list"

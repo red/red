@@ -406,6 +406,7 @@ Red/System [
 					pen?			[logic!]
 					brush?			[logic!]
 					on-image?		[logic!]					;-- drawing on image?
+					anti-alias?		[logic!]					;-- set by OS-draw-anti-alias, for the shadow masks
 					rect-y			[float32!]
 					pattern-ver		[integer!]
 					pattern-draw	[integer!]
