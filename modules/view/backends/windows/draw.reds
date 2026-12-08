@@ -3099,6 +3099,7 @@ OS-draw-state-push: func [
 	if 0 <> factory/CreateDrawingStateBlock d2d-factory null null :blk [
 		;TBD error!!!
 		probe "OS-draw-state-push failed"
+		draw-state/state: null						;-- nothing saved: POP skips it
 		exit
 	]
 	copy-memory as byte-ptr! draw-state as byte-ptr! :ctx/state size? draw-state!
@@ -3123,6 +3124,7 @@ OS-draw-state-pop: func [
 		n		[integer!]
 ][
 	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
+	if null? draw-state/state [exit]				;-- its PUSH failed: nothing to restore or release
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	n: ctx/clip-cnt - draw-state/clip-cnt
