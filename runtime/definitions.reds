@@ -480,6 +480,7 @@ Red/System [
 					focal			[point2f! value]
 					pattern-on?		[logic!]
 					pattern			[int-ptr!]
+					reach			[float!]					;-- how far a stroke goes past a shape (pen only)
 				]
 
 				shadow!: alias struct! [
@@ -587,6 +588,7 @@ Red/System [
 			focal			[point2f! value]
 			pattern-on?		[logic!]
 			pattern			[int-ptr!]
+			reach			[float!]					;-- how far a stroke goes past a shape (pen only)
 		]
 
 		shadow!: alias struct! [

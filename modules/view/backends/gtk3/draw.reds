@@ -128,6 +128,8 @@ draw-begin: func [
 ][
 	ctx/cr:				cr
 	ctx/pen-width:		1.0
+	ctx/grad-pen/reach:	0.5						;-- half the pen width
+	ctx/grad-brush/reach: 0.0
 	ctx/pen-color:		0						;-- default: black
 	ctx/brush-color:	0
 	ctx/font-color:		0
@@ -1004,8 +1006,6 @@ create-diamond-pattern: func [
 		bound-y1 [float!]
 		bound-x2 [float!]
 		bound-y2 [float!]
-		half-x	[float!]
-		half-y	[float!]
 		pmax	[float!]
 		px		[float!]
 		tile	[float!]
@@ -1015,10 +1015,10 @@ create-diamond-pattern: func [
 	unless grad/on? [exit]
 	if upper-x > lower-x [t: lower-x lower-x: upper-x upper-x: t]
 	if upper-y > lower-y [t: lower-y lower-y: upper-y upper-y: t]
-	bound-x1: upper-x
-	bound-y1: upper-y
-	bound-x2: lower-x
-	bound-y2: lower-y
+	bound-x1: upper-x - grad/reach					;-- area to cover: a stroke goes past the shape
+	bound-y1: upper-y - grad/reach
+	bound-x2: lower-x + grad/reach
+	bound-y2: lower-y + grad/reach
 
 	either grad/offset-on? [
 		upper-x: grad/offset/x
@@ -1064,25 +1064,29 @@ create-diamond-pattern: func [
 		pos: pos + 1
 		i: i - 1
 	]
-	half-x: abs-float (upper-x - cx)
-	t: abs-float (lower-x - cx)
-	if t > half-x [half-x: t]
-	half-y: abs-float (upper-y - cy)
-	t: abs-float (lower-y - cy)
-	if t > half-y [half-y: t]
-	pmax: 1.0
-	if half-x > 0.0 [
-		px: abs-float (bound-x1 - cx)
-		t: abs-float (bound-x2 - cx)
-		if t > px [px: t]
-		px: px / half-x
+	pmax: 1.0										;-- ring reaching the bounds, side by side (a focal
+	t: cx - upper-x									;-- point makes the ring's sides uneven)
+	if cx - lower-x > t [t: cx - lower-x]
+	if t > 0.0 [
+		px: (cx - bound-x1) / t
 		if px > pmax [pmax: px]
 	]
-	if half-y > 0.0 [
-		px: abs-float (bound-y1 - cy)
-		t: abs-float (bound-y2 - cy)
-		if t > px [px: t]
-		px: px / half-y
+	t: upper-x - cx
+	if lower-x - cx > t [t: lower-x - cx]
+	if t > 0.0 [
+		px: (bound-x2 - cx) / t
+		if px > pmax [pmax: px]
+	]
+	t: cy - upper-y
+	if cy - lower-y > t [t: cy - lower-y]
+	if t > 0.0 [
+		px: (cy - bound-y1) / t
+		if px > pmax [pmax: px]
+	]
+	t: upper-y - cy
+	if lower-y - cy > t [t: lower-y - cy]
+	if t > 0.0 [
+		px: (bound-y2 - cy) / t
 		if px > pmax [pmax: px]
 	]
 	case [
@@ -1474,8 +1478,10 @@ check-grad-arc-radial: func [
 
 check-grad-box-radial: func [
 	grad		[gradient!]
-	upper		[red-pair!]
-	lower		[red-pair!]
+	ux			[float!]
+	uy			[float!]
+	lx			[float!]
+	ly			[float!]
 	/local
 		pattern	[handle!]
 		x1		[float!]
@@ -1486,8 +1492,6 @@ check-grad-box-radial: func [
 		r2		[float!]
 		w		[float!]
 		h		[float!]
-		pt		[red-point2D!]
-		ux uy lx ly [float!]
 ][
 	unless grad/on? [exit]
 	unless grad/type = radial [exit]
@@ -1510,8 +1514,6 @@ check-grad-box-radial: func [
 			r2: grad/offset2/y
 		]
 	][
-		GET_PAIR_XY_F(upper ux uy)
-		GET_PAIR_XY_F(lower lx ly)
 		x1: ux + lx
 		y1: uy + ly
 		x1: x1 / 2.0
@@ -1539,6 +1541,29 @@ check-grad-box-radial: func [
 	]
 ]
 
+check-grad-bounds: func [							;-- the box ux,uy lx,ly: a gradient's bounds
+	grad		[gradient!]
+	ux			[float!]
+	uy			[float!]
+	lx			[float!]
+	ly			[float!]
+][
+	case [
+		grad/type = linear [
+			;-- the windows backend use horizontal linear gradient default,
+			;-- maybe should use diagonal line
+			check-grad-points grad ux uy lx ly
+		]
+		grad/type = radial [
+			check-grad-box-radial grad ux uy lx ly
+		]
+		grad/type = diamond [
+			create-diamond-pattern grad ux uy lx ly
+		]
+		true [0]
+	]
+]
+
 check-grad-box: func [
 	grad		[gradient!]
 	upper		[red-pair!]
@@ -1547,24 +1572,9 @@ check-grad-box: func [
 		pt		[red-point2D!]
 		ux uy lx ly [float!]
 ][
-	case [
-		grad/type = linear [
-			GET_PAIR_XY_F(upper ux uy)
-			GET_PAIR_XY_F(lower lx ly)
-			;-- the windows backend use horizontal linear gradient default,
-			;-- maybe should use diagonal line
-			check-grad-points grad ux uy lx ly
-		]
-		grad/type = radial [
-			check-grad-box-radial grad upper lower
-		]
-		grad/type = diamond [
-			GET_PAIR_XY_F(upper ux uy)
-			GET_PAIR_XY_F(lower lx ly)
-			create-diamond-pattern grad ux uy lx ly
-		]
-		true [0]
-	]
+	GET_PAIR_XY_F(upper ux uy)
+	GET_PAIR_XY_F(lower lx ly)
+	check-grad-bounds grad ux uy lx ly
 ]
 
 check-grad-circle: func [
@@ -1688,6 +1698,7 @@ OS-draw-line-width: func [
 		if cnt > 256 [free-virtual as int-ptr! pf]
 	]
 	dc/pen-width: w
+	dc/grad-pen/reach: w / 2.0
 	cairo_set_line_width dc/cr w
 ]
 
@@ -3625,10 +3636,26 @@ OS-draw-shape-endpath: func [
 	/local
 		saved	[cairo_matrix_t! value]
 		path	[handle!]
+		m		[cairo_matrix_t! value]
+		x1		[float!]
+		y1		[float!]
+		x2		[float!]
+		y2		[float!]
 ][
 	if close? [cairo_close_path dc/cr]
 	path: cairo_copy_path dc/cr
 	cairo_new_path dc/cr
+	if any [dc/grad-pen/on? dc/grad-brush/on?][		;-- gradients span the shape's bounds, as on a box
+		cairo_get_matrix dc/cr m
+		cairo_identity_matrix dc/cr					;-- bounds in the shape's own coordinates
+		cairo_append_path dc/cr path
+		x1: 0.0 y1: 0.0 x2: 0.0 y2: 0.0
+		cairo_path_extents dc/cr :x1 :y1 :x2 :y2
+		cairo_new_path dc/cr
+		cairo_set_matrix dc/cr m
+		check-grad-bounds dc/grad-pen x1 y1 x2 y2
+		check-grad-bounds dc/grad-brush x1 y1 x2 y2
+	]
 	ctx-matrix-adapt dc saved
 	cairo_append_path dc/cr path
 	cairo_path_destroy path
