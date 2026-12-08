@@ -1184,6 +1184,7 @@ get-shape-center: func [
 	d				[float32-ptr!]
 	/local
 		point		[red-pair!]
+		next		[red-pair!]
 		dx			[float32!]
 		dy			[float32!]
 		x0			[float32!]
@@ -1204,7 +1205,9 @@ get-shape-center: func [
 	while [point <= end][
 		GET_PAIR_XY(point x0 y0)
 		point: point + 1
-		GET_PAIR_XY(point x1 y1)
+		next: point
+		if next > end [next: start]						;-- closing edge: last point to first one
+		GET_PAIR_XY(next x1 y1)
 		a: x0 * y1 - (x1 * y0)
 		signedArea: signedArea + a
 		centroid-x: centroid-x + ((x0 + x1) * a)
@@ -1455,8 +1458,8 @@ check-grad-arc-radial: func [
 			r2: grad/offset2/y
 		]
 	][
-		x1: ax - ar
-		y1: ay - ar
+		x1: ax
+		y1: ay
 		r1: 0.0
 		x2: x1
 		y2: y1
@@ -1751,16 +1754,18 @@ OS-draw-triangle: func [
 	dc			[draw-ctx!]
 	start		[red-pair!]
 	/local
+		iter	[red-pair!]
 		saved	[cairo_matrix_t! value]
 		pt		[red-point2D!]
 		sx sy	[float!]
 ][
 	ctx-matrix-adapt dc saved
 	cairo_new_sub_path dc/cr
+	iter: start
 	loop 3 [
-		GET_PAIR_XY_F(start sx sy)
+		GET_PAIR_XY_F(iter sx sy)
 		cairo_line_to dc/cr sx sy
-		start: start + 1
+		iter: iter + 1
 	]
 	cairo_close_path dc/cr								;-- close the triangle
 	check-grad-line dc/grad-pen start start + 1
@@ -1774,17 +1779,19 @@ OS-draw-polygon: func [
 	start		[red-pair!]
 	end			[red-pair!]
 	/local
+		iter	[red-pair!]
 		saved	[cairo_matrix_t! value]
 		pt		[red-point2D!]
 		sx sy	[float!]
 ][
 	ctx-matrix-adapt dc saved
 	cairo_new_sub_path dc/cr
+	iter: start
 	until [
-		GET_PAIR_XY_F(start sx sy)
+		GET_PAIR_XY_F(iter sx sy)
 		cairo_line_to dc/cr sx sy
-		start: start + 1
-		start > end
+		iter: iter + 1
+		iter > end
 	]
 	cairo_close_path dc/cr
 	check-grad-line dc/grad-pen start start + 1
