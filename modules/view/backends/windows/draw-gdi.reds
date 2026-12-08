@@ -2966,7 +2966,7 @@ gradient-radial-diamond: func [
 		unless gradient/extra = 0 [
 			x: x - gradient/extra - 1
 			y: y - gradient/extra - 1
-			width: 2 * gradient/extra + height
+			width: 2 * gradient/extra + width
 			height: 2 * gradient/extra + height
 			gradient/extra: 0
 		]
@@ -3435,8 +3435,8 @@ OS-draw-grad-pen-old: func [
 		scale?: any [rotate? scale?]
 		if scale? [							;@@ transform path will move it
 			GdipTransformPath brush n
-			GdipDeleteMatrix n
 		]
+		GdipDeleteMatrix n
 
 		n: brush
 		GdipCreatePathGradientFromPath n :brush
