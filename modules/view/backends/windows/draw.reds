@@ -255,9 +255,12 @@ start-draw: func [
 		zero-memory as byte-ptr! :props size? D2D1_RENDER_TARGET_PROPERTIES
 		factory: as ID2D1Factory d2d-factory/vtbl
 		if 0 <> factory/CreateWicBitmapRenderTarget d2d-factory wic-bmp :props :rt [
-			;TBD error!!!
-			probe "CreateWicBitmapRenderTarget failed in draw-begin"
-			return ctx
+			release-ctx ctx							;-- no draw-end follows an error (draw-begin)
+			d2d-release-target target
+			either null? hWnd [fire [TO_ERROR(internal no-memory)]][	;-- a `draw` on an image: raised
+				report TO_ERROR(internal no-memory) null null null		;-- `to-image` of a face: reported
+				throw RED_THROWN_ERROR
+			]
 		]
 		ctx/image: img/node
 		this: rt/value

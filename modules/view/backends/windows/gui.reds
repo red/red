@@ -3442,14 +3442,14 @@ OS-to-image: func [
 
 		draw: as red-block! (object/get-values face) + FACE_OBJ_DRAW
 		either TYPE_OF(draw) = TYPE_BLOCK [
-			do-draw hwnd ret draw no no yes yes
+			catch RED_THROWN_ERROR [do-draw hwnd ret draw no no yes yes]	;-- a failed draw-begin, reported: image left blank
 		][
 			catch RED_THROWN_ERROR [
 				draw-begin :dctx hWnd ret no yes
 				draw-end :dctx hWnd no no yes
 			]
-			system/thrown: 0
 		]
+		system/thrown: 0
 		return ret
 	]
 
