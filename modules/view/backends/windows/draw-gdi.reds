@@ -3417,6 +3417,7 @@ OS-draw-grad-pen-old: func [
 		pt/y: y
 		GdipCreateLineBrushI ctx/other/edges pt color/1 color/count 0 :brush
 		GdipSetLinePresetBlend brush color pos count
+		GdipSetLineWrapMode brush WRAP_MODE_TILE_FLIP_X	;-- pad, as the new syntax draws it
 		if rotate? [GdipRotateLineTransform brush angle GDIPLUS_MATRIX_APPEND]
 		if scale? [GdipScaleLineTransform brush sx sy GDIPLUS_MATRIX_APPEND]
 	][
@@ -3584,7 +3585,9 @@ OS-draw-grad-pen: func [
 
 	;-- spread
 	case [
-		spread = _pad       [ gradient/spread: WRAP_MODE_TILE ]         ;-- currently pad not supported by GDI+, fallback to repeat
+		spread = _pad       [									;-- no pad in GDI+: a line mirrored keeps both ends' colors (repeat swaps them)
+			gradient/spread: either mode = linear [WRAP_MODE_TILE_FLIP_X][WRAP_MODE_TILE]
+		]
 		spread = _repeat    [ gradient/spread: WRAP_MODE_TILE ]
 		spread = _reflect   [ gradient/spread: WRAP_MODE_TILE_FLIP_X ]
 		true [ gradient/spread: WRAP_MODE_TILE ]
