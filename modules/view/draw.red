@@ -609,6 +609,7 @@ Red/System [
 			return: [red-value!]
 			/local
 				word	[red-word!]
+				int		[red-integer!]
 		][
 			case [
 				sym = line-width [
@@ -627,6 +628,14 @@ Red/System [
 				]
 				sym = line-pattern [
 					DRAW_FETCH_SOME(TYPE_INTEGER)
+					int: as red-integer! start
+					while [int <= as red-integer! cmd][
+						if int/value < 0 [					;-- a negative length: no pattern, a solid line
+							start: cmd + 1
+							break
+						]
+						int: int + 1
+					]
 					OS-draw-line-pattern DC as red-integer! start as red-integer! cmd
 				]
 			]

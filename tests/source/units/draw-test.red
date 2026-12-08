@@ -443,7 +443,27 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		--test-- "line-pattern-4"						;-- a width after POP scales the outer line-pattern
 			dt-img: lp-img [line-width 4 line-pattern 3 2 push [line-pattern 1 1] line-width 2]
 			--assert 0 = dt-diff dt-img lp-ref 6 4 2
+
+		--test-- "line-pattern-5"						;-- a line-pattern after a negative length
+			dt-img: lp-img [line-width 4 line-pattern -3 2 line-pattern 3 2]
+			--assert 0 = dt-diff dt-img lp-ref 12 8 4
+
+		--test-- "line-pattern-6"						;-- POP restores the line-pattern a negative length replaced
+			dt-img: lp-img [line-width 4 line-pattern 3 2 push [line-pattern -3 2]]
+			--assert 0 = dt-diff dt-img lp-ref 12 8 4
 	]
+
+	--test-- "line-pattern-7"							;-- a negative length: a solid line
+		dt-img: lp-img [line-width 4 line-pattern -3 2]
+		--assert 0 = dt-diff dt-img lp-img [line-width 4]
+
+	--test-- "line-pattern-8"							;-- a negative length after the first one, over a line-pattern
+		dt-img: lp-img [line-width 4 line-pattern 3 2 line-pattern 3 -2]
+		--assert 0 = dt-diff dt-img lp-img [line-width 4]
+
+	--test-- "line-pattern-9"							;-- the drawing after a negative length
+		dt-img: draw 120x20 [line-pattern -3 2 pen off fill-pen red box 0x0 120x20]
+		--assert 0 = dt-diff dt-img draw 120x20 [pen off fill-pen red box 0x0 120x20]
 
 ===end-group===
 
