@@ -3389,14 +3389,20 @@ OS-draw-grad-pen-old: func [
 	last-c: color - 1
 	pos: pos - count
 	color: color - count
-	if pos/value > as float32! 0.0 [			;-- first one should be always 0.0
+	if any [
+		pos/value > as float32! 0.0				;-- first one should be always 0.0
+		all [type = linear count < 4 pos/value = as float32! 0.0]	;-- linear: 4 entries at least, GDI+ draws t = 0 differently below
+	][
 		_colors-pos/value: as float32! 0.0
 		_colors/value: color/value
 		color: _colors
 		pos: _colors-pos
 		count: count + 1
 	]
-	if last-p/value < as float32! 1.0 [			;-- last one should be always 1.0
+	if any [
+		last-p/value < as float32! 1.0			;-- last one should be always 1.0
+		all [type = linear count < 4 last-p/value = as float32! 1.0]
+	][
 		last-c/2: last-c/value
 		last-p/2: as float32! 1.0
 		count: count + 1
