@@ -11,6 +11,7 @@
 	red/select-key*
 	red/alloc-bytes
 	red/alloc-cells
+	red/collector/do-cycle
 	red/get-cmdline-args
 	red/set-opt-refinement*
 	red/set-top*

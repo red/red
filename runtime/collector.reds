@@ -827,7 +827,7 @@ collector: context [
 			node [node!]
 			c-low c-high lib-low lib-high caller [byte-ptr!]
 			s [series!]
-			bits idx disp nb [integer!]
+			bits idx disp nb start [integer!]
 			ext? [logic!]
 	][
 		c-low: system/image/base + system/image/code
@@ -875,6 +875,7 @@ collector: context [
 						][
 							bits: encode-dyn-ptr frm bits = 20000000h ;-- replace bitmap by a dynamic one (32 stack slots only)
 						]
+						start: idx
 						while [bits <> 0][
 							idx: idx + disp
 							if bits and 1 <> 0 [		;-- check if the slot is a pointer
@@ -923,6 +924,7 @@ collector: context [
 							]
 							bits: bits >>> 1			;-- next slot flag
 						]
+						idx: start + (31 * disp)		;-- the loop stops at the last pointer: skip to the next 31 slots
 						map: map + 1					;-- next 31 slots bitmap
 						not ext?						;-- loop until no more extended slots
 					]

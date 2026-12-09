@@ -61,6 +61,11 @@ Red [
 	rtc2: func [p [any-string!] series [series!] x [float!] return: [integer!]][123]
 	rtc3: func [p [any-path!] series [series!] x [float!] return: [integer!]][123]
 
+	rgc1-r: func [][1]
+	rgc2-r: func [][1]
+	rgc3-r: func [][1]
+	rgc4-r: func [][1]
+
 ][
 	rr1-r: routine [
 		return:		[integer!]
@@ -127,6 +132,115 @@ Red [
 	rtc1: routine [p [string!] series [series!] x [float!] return: [integer!]][123]
 	rtc2: routine [p [any-string!] series [series!] x [float!] return: [integer!]][123]
 	rtc3: routine [p [any-path!] series [series!] x [float!] return: [integer!]][123]
+
+	;-- A series buffer pointer in a local past the first 31 stack slots: the GC moves the buffer,
+	;-- the local must follow. Returns 1 if it does, 2 if it is left stale, 0 if nothing moved.
+	rgc1-r: routine [
+		return: [integer!]
+		/local
+			i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15
+			i16 i17 i18 i19 i20 i21 i22 i23 i24 i25 i26 i27 i28 i29 i30 [integer!]	;-- slots 0-30
+			blk	[red-block!]									;-- slot 31
+			s	[series-buffer!]								;-- slot 32
+			old	[integer!]
+	][
+		alloc-cells 100											;-- garbage before the block's buffer
+		blk: block/make-at as red-block! stack/push* 1
+		s: GET_BUFFER(blk)
+		old: as-integer s
+		collector/do-cycle										;-- frees the garbage, moves the buffer down
+		stack/pop 1
+		case [
+			(as series! old) = GET_BUFFER(blk) [0]
+			s = GET_BUFFER(blk) [1]
+			true [2]
+		]
+	]
+	;-- Same, after a float! that ends on the last slot of the first 31 (slots 29-30)
+	rgc2-r: routine [
+		return: [integer!]
+		/local
+			i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15
+			i16 i17 i18 i19 i20 i21 i22 i23 i24 i25 i26 i27 i28 [integer!]	;-- slots 0-28
+			f	[float!]										;-- slots 29-30
+			s	[series-buffer!]								;-- slot 31
+			blk	[red-block!]									;-- slot 32
+			old	[integer!]
+	][
+		alloc-cells 100
+		blk: block/make-at as red-block! stack/push* 1
+		s: GET_BUFFER(blk)
+		old: as-integer s
+		collector/do-cycle
+		stack/pop 1
+		case [
+			(as series! old) = GET_BUFFER(blk) [0]
+			s = GET_BUFFER(blk) [1]
+			true [2]
+		]
+	]
+
+	#system [
+		rgc-pb!: alias struct! [								;-- 8 bytes, 2 stack slots: a pointer, then 4 packed bytes
+			p	[int-ptr!]
+			a	[byte!]
+			b	[byte!]
+			c	[byte!]
+			d	[byte!]
+		]
+		rgc-arg: func [											;-- a pointer field of a struct value argument
+			st		[rgc-pb! value]
+			blk		[red-block!]
+			return: [integer!]
+			/local
+				old	[integer!]
+		][
+			old: as-integer st/p
+			collector/do-cycle
+			case [
+				(as series! old) = GET_BUFFER(blk) [0]
+				(as series! st/p) = GET_BUFFER(blk) [1]
+				true [2]
+			]
+		]
+	]
+	;-- A pointer field of a struct value local with packed byte! fields, and a local after it
+	rgc3-r: routine [
+		return: [integer!]
+		/local
+			st	[rgc-pb! value]									;-- slots 0-1 (bytes, then st/p)
+			s	[series-buffer!]								;-- slot 2
+			blk	[red-block!]									;-- slot 3
+			old	[integer!]
+	][
+		alloc-cells 100
+		blk: block/make-at as red-block! stack/push* 1
+		s: GET_BUFFER(blk)
+		st/p: as int-ptr! s
+		old: as-integer s
+		collector/do-cycle
+		stack/pop 1
+		case [
+			(as series! old) = GET_BUFFER(blk) [0]
+			all [s = GET_BUFFER(blk) st/p = as int-ptr! s][1]
+			true [2]
+		]
+	]
+	;-- Same, as a struct value argument
+	rgc4-r: routine [
+		return: [integer!]
+		/local
+			st	[rgc-pb! value]
+			blk	[red-block!]
+			r	[integer!]
+	][
+		alloc-cells 100
+		blk: block/make-at as red-block! stack/push* 1
+		st/p: as int-ptr! GET_BUFFER(blk)
+		r: rgc-arg st blk
+		stack/pop 1
+		r
+	]
 ]
 
 ~~~start-file~~~ "routine"
@@ -198,6 +312,22 @@ Red [
 
 	--test-- "rri2 - issue #5145"
 	--assert 1 = set-quiet 'x 1
+
+===end-group===
+
+===start-group=== "routine locals past 31 stack slots and the GC"
+
+	--test-- "rgc1"
+	--assert 1 = rgc1-r
+
+	--test-- "rgc2 - after a float! ending the first 31 slots"
+	--assert 1 = rgc2-r
+
+	--test-- "rgc3 - struct value local with byte! fields"
+	--assert 1 = rgc3-r
+
+	--test-- "rgc4 - struct value argument with byte! fields"
+	--assert 1 = rgc4-r
 
 ===end-group===
 	

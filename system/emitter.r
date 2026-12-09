@@ -794,27 +794,22 @@ emitter: make-profilable context [
 		size
 	]
 	
-	reverse-fields: func [spec [block!]][
-		take/last head insert reverse spec: copy spec '_
-		spec
-	]
-	
-	foreach-field: func [spec [block!] body [block!] /local type][
-		all [
-			'value = last spec
-			'struct! <> spec/1
-			spec: reverse-fields second compiler/find-aliased spec/1
-		]
-		body: bind/copy body 'type
-		if block? spec/1 [spec: next spec]				;-- skip struct's [attributs] if present
-
-		forskip spec 2 [
-			either 'value = last type: spec/2 [
-				foreach-field second compiler/find-aliased spec/2/1 body
+	struct-ptr-slots: func [							;-- stack slots (0-based, in memory order) holding a
+		spec [block!] base [integer!] out [block!]		;-- pointer field of a struct value, nested ones included
+		/local fields name type offset
+	][
+		fields: either 'struct! = spec/1 [spec/2][second compiler/find-aliased spec/1]
+		foreach [name type] fields [
+			offset: base + member-offset? fields name	;-- as the struct is laid out (packed byte! fields)
+			either 'value = last type [
+				struct-ptr-slots type offset out
 			][
-				do body
+				if compiler/any-pointer?/with type [pointer! struct! c-string!][
+					append out to integer! offset / target/stack-width
+				]
 			]
 		]
+		out
 	]
 	
 	compact-extension: func [list [block!] /local pos mask][
@@ -834,7 +829,7 @@ emitter: make-profilable context [
 		]
 	]
 
-	encode-ptr-bitmap: func [locals [block!] /local ts out bits i name spec step store pos][
+	encode-ptr-bitmap: func [locals [block!] /local ts out bits i name spec step store pos slots n locals?][
 		;; Encode pointer type stack slots in arguments and locals using 31-bit bitarrays
 		;; Bit 31 (highest bit) if set, is used to denote more slots.
 		;; First bitarrays are for arguments, '- is used to separate args from locals.
@@ -845,12 +840,13 @@ emitter: make-profilable context [
 		ts: [pointer! struct! c-string!]
 		out: make block! 3
 		bits: i: 0
+		locals?: no
 		
 		store: [
 			bits: bits or extension-flag				;-- set bit 31 to 1 to denote extension
 			append out bits
 			bits: 0
-			i: step - 1									;-- account fo 64-bit types across two bitarrays
+			i: i - 31									;-- slots past this bitarray (a 64-bit type across two)
 		]
 		
 		parse locals [
@@ -868,12 +864,13 @@ emitter: make-profilable context [
 					
 					either compiler/any-pointer?/with spec ts [
 						either 'value = last spec [
-							foreach-field spec [
-								step: pick 2x1 to logic! find [float! float64!] type/1
-								if compiler/any-pointer?/with type ts [
+							slots: struct-ptr-slots spec 0 make block! 4
+							n: to integer! struct-slots? spec
+							repeat k n [					;-- locals are scanned from the top address down
+								if find slots either locals? [n - k][k - 1][
 									bits: bits or (shift/left 1 i)
 								]
-								if (i: i + step) > 30 store
+								if (i: i + 1) > 30 store
 							]
 						][
 							bits: bits + (shift/left 1 i)
@@ -889,6 +886,7 @@ emitter: make-profilable context [
 					compact-extension out				;-- remove tail empty arrays (arguments)
 					append out '-						;-- inserts separator between args and locals bitmaps
 					bits: i: 0
+					locals?: yes
 				)
 				| set-word! block!						;-- skip `return: [<type>]`
 			]
