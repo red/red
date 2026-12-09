@@ -1602,15 +1602,21 @@ interpreter: context [
 			copy-cell as red-value! code as red-value! near ;-- initialize near cell
 			value: head
 			
-			while [value < tail][
-				#if debug? = yes [if verbose > 0 [log "root loop..."]]
-				near/head: (as-integer value - head) >> 4 + code/head
-				value: eval-expression value tail code no no no
-				if value + 1 <= tail [stack/reset]
+			catch RED_THROWN_ERROR [
+				while [value < tail][
+					#if debug? = yes [if verbose > 0 [log "root loop..."]]
+					near/head: (as-integer value - head) >> 4 + code/head
+					value: eval-expression value tail code no no no
+					if value + 1 <= tail [stack/reset]
+				]
+			]
+			if value < tail [							;-- a throw passes through: restore the Near: block
+				copy-cell as red-value! saved as red-value! near
+				re-throw
 			]
 		]
+		copy-cell as red-value! saved as red-value! near	;-- before the exit event, which can throw
 		if tracing? [fire-event EVT_EXIT code tail null stack/arguments]
-		copy-cell as red-value! saved as red-value! near
 		either chain? [stack/unwind-last][stack/unwind]
 	]
 	

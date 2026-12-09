@@ -890,6 +890,38 @@ Red [
 		foreach rok-obj rok-objs [append rok-obj/data 1]
 		--assert rok-count = (2 * length? rok-objs)		;-- two events per append
 
+	--test-- "recycle-near-return"						;-- a function left by `return`, then freed while its body is the Near: block
+		recycle/on
+		rnr-result: do [								;-- interpreted, also when this file is compiled
+			rnr-g: func [][recycle]						;-- rnr-g's evaluation copies the Near: block, then collects
+			rnr-blk: append/dup make block! 200000 append/dup make binary! 16 #{FF} 16 200000
+			rnr-f: func [/local a][a: 1 return a]
+			rnr-f										;-- `return` left the Near: block on rnr-f's body
+			rnr-f: none
+			recycle										;-- frees rnr-f's context, which the body's words still refer to
+			recycle
+			rnr-junk: copy/deep rnr-blk					;-- reuses the freed context node
+			rnr-junk: none
+			rnr-g
+			true
+		]
+		rnr-blk: none
+		--assert rnr-result
+
+	--test-- "recycle-near-paren"						;-- a paren left in the Near: block only
+		rnp-blk: append/dup make block! 200000 append/dup make binary! 16 #{FF} 16 200000
+		rnp-b: [(
+			rnp-b/1: none								;-- the running paren is now referred to by the Near: block only
+			recycle
+			recycle
+			rnp-junk: copy/deep rnp-blk					;-- reuses any freed node of the paren's values
+			rnp-junk: none
+			copy "abcdef"
+		)]
+		rnp-res: try [do rnp-b]
+		rnp-blk: none
+		--assert "abcdef" = rnp-res
+
 ===end-group===
 
 ~~~end-file~~~

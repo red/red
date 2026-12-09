@@ -1852,6 +1852,52 @@ context [											;-- needed to protect global `scan` function
 		
 ===end-group===
 
+===start-group=== "Near: of an error after a caught throw"
+
+	nt-blks: [
+		[nt-ret 1 / 0]
+		[nt-exit 1 / 0]
+		[loop 1 [break] 1 / 0]
+		[catch [throw 1] 1 / 0]
+		[attempt [1 / 0] 1 / 0]
+		[nt-ret / 0]
+	]
+	nt-tblk: [try [2] 1 / 0]
+	nt-errs: do [										;-- interpreted, also when this file is compiled
+		nt-ret: func [][return 1]
+		nt-exit: func [][exit]
+		nt-armed: yes
+		nt-cb: func [event code offset value ref frame][[exit] if nt-armed [nt-armed: no 1 / 0]]
+		nt-res: copy []
+		foreach nt-b nt-blks [append nt-res try nt-b]
+		append nt-res try [do/trace nt-tblk :nt-cb]		;-- nt-cb fails at the exit of `[2]`
+		nt-res
+	]
+
+	--test-- "near-throw-1"								;-- `return`, `exit`
+		--assert same? nt-blks/1 head nt-errs/1/near
+		--assert 2 = index? nt-errs/1/near
+		--assert same? nt-blks/2 head nt-errs/2/near
+		--assert 2 = index? nt-errs/2/near
+
+	--test-- "near-throw-2"								;-- `break`, `throw`, an error
+		--assert same? nt-blks/3 head nt-errs/3/near
+		--assert 4 = index? nt-errs/3/near
+		--assert same? nt-blks/4 head nt-errs/4/near
+		--assert 3 = index? nt-errs/4/near
+		--assert same? nt-blks/5 head nt-errs/5/near
+		--assert 3 = index? nt-errs/5/near
+
+	--test-- "near-throw-3"								;-- error in the same expression
+		--assert same? nt-blks/6 head nt-errs/6/near
+		--assert 1 = index? nt-errs/6/near
+
+	--test-- "near-throw-4"								;-- error in a trace callback at a block's exit
+		--assert same? nt-tblk head nt-errs/7/near
+		--assert 3 = index? nt-errs/7/near
+
+===end-group===
+
 
 
 ~~~end-file~~~

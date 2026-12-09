@@ -1044,7 +1044,7 @@ collector: context [
 		#if debug? = yes [if verbose > 1 [probe "marking globals"]]
 		if global-ctx <> null [mark-context as int-ptr! :global-ctx]
 		if _series/take-buffer <> null [keep as int-ptr! :_series/take-buffer]	;-- fixed series: unmarked below
-		if interpreter/near/node <> null [keep :interpreter/near/node]
+		if interpreter/near/node <> null [mark-block-node :interpreter/near/node]	;-- in full, as its copies (eval frames, errors) are
 		lexer/mark-buffers
 		mark-block-node :references/list/node
 		
