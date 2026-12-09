@@ -532,6 +532,96 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw image on 3 and 4 points"
+
+	ip-edge: function [									;-- last column of the red (r > b) run of row y, from column x
+		img [image!]
+		x [integer!]
+		y [integer!]
+		return: [integer!]
+	][
+		while [all [x <= img/size/x  p: img/(as-pair x y)  p/1 > p/3]][x: x + 1]
+		x - 1
+	]
+	ip-vedge: function [								;-- last row of the red (r > b) run of column x, from row y
+		img [image!]
+		x [integer!]
+		y [integer!]
+		return: [integer!]
+	][
+		while [all [y <= img/size/y  p: img/(as-pair x y)  p/1 > p/3]][y: y + 1]
+		y - 1
+	]
+	ip-rb: make image! [8x8 0.0.255]					;-- columns 1-4 red, 5-8 blue: the edge is at x = 4.0
+	repeat y 8 [repeat x 4 [ip-rb/(as-pair x y): red]]
+	ip-br: make image! [8x8 255.0.0]					;-- columns 1-4 blue, 5-8 red
+	repeat y 8 [repeat x 4 [ip-br/(as-pair x y): blue]]
+	ip-v: make image! [8x8 0.0.255]						;-- rows 1-4 red, 5-8 blue
+	repeat y 4 [repeat x 8 [ip-v/(as-pair x y): red]]
+	ip-t: make image! [8x8 255.0.0]						;-- columns 5-8 transparent
+	repeat y 8 [repeat x 4 [ip-t/(as-pair x + 4 y): 0.0.0.255]]
+
+	;-- stretched 6 times, the edge falls between columns 24 and 25: pixel centers 23.5 and 24.5 sample the
+	;-- source at 3.92 and 4.08, so column 24 is mostly red and column 25 mostly blue
+	--test-- "image-points-1"							;-- 4 points
+		dt-img: draw 48x48 [image ip-rb 0x0 48x0 0x48 48x48]
+		--assert [24 24 24] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 24  ip-edge dt-img 1 48]
+
+	--test-- "image-points-2"							;-- 3 points
+		dt-img: draw 48x48 [image ip-rb 0x0 48x0 0x48]
+		--assert [24 24 24] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 24  ip-edge dt-img 1 48]
+
+	--test-- "image-points-3"							;-- vertically
+		dt-img: draw 48x48 [image ip-v 0x0 48x0 0x48 48x48]
+		--assert [24 24 24] = reduce [ip-vedge dt-img 1 1  ip-vedge dt-img 24 1  ip-vedge dt-img 48 1]
+
+	--test-- "image-points-4"							;-- away from the origin
+		dt-img: draw 68x68 [image ip-rb 10x10 58x10 10x58 58x58]
+		--assert [34 34] = reduce [ip-edge dt-img 11 11  ip-edge dt-img 11 58]
+
+	--test-- "image-points-5"							;-- stretched 2.5 times: the edge at x = 10.0
+		dt-img: draw 20x20 [image ip-rb 0x0 20x0 0x20 20x20]
+		--assert [10 10] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 20]
+
+	--test-- "image-points-6"							;-- mirrored: ip-br's red half on the left
+		dt-img: draw 48x48 [image ip-br 48x0 0x0 48x48 0x48]
+		--assert [24 24] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 48]
+
+	--test-- "image-points-7"							;-- a parallelogram: the edge goes from 24x0 to 36x48
+		dt-img: draw 60x48 [image ip-rb 0x0 48x0 12x48]
+		--assert [24 30 36] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 7 24  ip-edge dt-img 13 48]
+
+	--test-- "image-points-8"							;-- a crop of columns 3-6 stretched 12 times
+		dt-img: draw 48x48 [image ip-rb 0x0 48x0 0x48 48x48 crop 2x0 4x8]
+		--assert [24 24] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 48]
+
+	--test-- "image-points-9"							;-- transparent pixels: no dark fringe over blue
+		dt-img: draw 48x48 [pen off fill-pen blue box -2x-2 50x50 image ip-t 0x0 48x0 0x48 48x48]
+		dt-sums: make block! 48
+		repeat x 48 [p: dt-img/(as-pair x 24) append dt-sums either p/2 > 2 [-1][p/1 + p/3]]
+		--assert to logic! all [
+			[24 24] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 48]
+			250 <= first sort copy dt-sums				;-- red + blue = 255 across the edge
+		]
+
+	;-- a perspective: the edge goes from the middle of the top side to the middle of the bottom one
+	--test-- "image-points-10"							;-- the bottom side half as long: x = 24 - y / 4
+		dt-img: draw 48x48 [image ip-rb 0x0 48x0 0x48 24x48]
+		--assert [24 18 12] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 24  ip-edge dt-img 1 48]
+
+	--test-- "image-points-11"							;-- the bottom side 4 px long
+		dt-img: draw 48x48 [image ip-rb 0x0 48x0 0x48 4x48]
+		--assert [24 19 13 8] = reduce [ip-edge dt-img 1 1  ip-edge dt-img 1 12  ip-edge dt-img 1 24  ip-edge dt-img 1 36]
+
+	--test-- "image-points-12"							;-- transposed: ip-rb's red half on the top
+		dt-img: draw 48x48 [image ip-rb 0x0 0x48 48x0 48x48]
+		--assert [24 24] = reduce [ip-vedge dt-img 1 1  ip-vedge dt-img 48 1]
+
+	--test-- "image-points-13"							;-- concave: no perspective fits it, nothing drawn
+		--assert equal? draw 48x48 [] draw 48x48 [image ip-rb 0x0 48x0 0x48 12x12]
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]

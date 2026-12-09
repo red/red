@@ -60,21 +60,6 @@ image-utils: context [
 		]
 	]
 
-	on-plane?: func [
-		vertex	[TRANS-VERTEX!]
-		x		[float32!]
-		y		[float32!]
-		return:	[logic!]
-	][
-		if any [
-			vector2d/ccw? x y vertex/v1x vertex/v1y vertex/v2x vertex/v2y
-			vector2d/ccw? x y vertex/v2x vertex/v2y vertex/v3x vertex/v3y
-			vector2d/ccw? x y vertex/v3x vertex/v3y vertex/v4x vertex/v4y
-			vector2d/ccw? x y vertex/v4x vertex/v4y vertex/v1x vertex/v1y
-		][return false]
-		true
-	]
-
 	crop: func [
 		src			[byte-ptr!]
 		sw			[integer!]		;-- src width
@@ -133,11 +118,6 @@ image-utils: context [
 			ps		[byte-ptr!]
 			pd		[byte-ptr!]
 			p		[pointer! [float32!]]
-			AB		[VECTOR2D! value]
-			BC		[VECTOR2D! value]
-			CD		[VECTOR2D! value]
-			DA		[VECTOR2D! value]
-			v		[VECTOR2D! value]
 			rgba	[int-ptr!]
 			xmin	[float32!]
 			ymin	[float32!]
@@ -154,10 +134,19 @@ image-utils: context [
 			j		[integer!]
 			fi		[float32!]
 			fj		[float32!]
-			dab		[float!]
-			dbc		[float!]
-			dcd		[float!]
-			dda		[float!]
+			ux		[float!]
+			uy		[float!]
+			wx		[float!]
+			wy		[float!]
+			det		[float!]
+			px		[float!]
+			py		[float!]
+			t1		[float!]
+			t2		[float!]
+			k		[float!]
+			qa		[float!]
+			qb		[float!]
+			qw		[float!]
 			fx		[float32!]
 			fy		[float32!]
 			x1		[integer!]
@@ -179,6 +168,7 @@ image-utils: context [
 			c2		[float32!]
 			c3		[float32!]
 			c4		[float32!]
+			wa		[float32!]
 	][
 		if any [
 			sw <= 0
@@ -207,14 +197,19 @@ image-utils: context [
 		dw/1: rect.w
 		dh/1: rect.h
 
-		vector2d/from-points AB vertex/v1x vertex/v1y vertex/v2x vertex/v2y
-		vector2d/from-points BC vertex/v2x vertex/v2y vertex/v3x vertex/v3y
-		vector2d/from-points CD vertex/v3x vertex/v3y vertex/v4x vertex/v4y
-		vector2d/from-points DA vertex/v4x vertex/v4y vertex/v1x vertex/v1y
-		vector2d/unit AB
-		vector2d/unit BC
-		vector2d/unit CD
-		vector2d/unit DA
+		;-- Direct2D's perspective: the unit square to the quad 0x0 1x0 0x1 t1xt2 of the basis (ul->ur, ul->ll)
+		ux: as float! vertex/v2x - vertex/v1x
+		uy: as float! vertex/v2y - vertex/v1y
+		wx: as float! vertex/v4x - vertex/v1x
+		wy: as float! vertex/v4y - vertex/v1y
+		det: ux * wy - (uy * wx)
+		if det = 0.0 [return null]							;-- ul, ur, ll aligned: no area
+		px: as float! vertex/v3x - vertex/v1x
+		py: as float! vertex/v3y - vertex/v1y
+		t1: px * wy - (py * wx) / det
+		t2: ux * py - (uy * px) / det
+		if any [t1 <= 0.0 t2 <= 0.0 t1 + t2 <= 1.0][return null]	;-- crossed or concave: no perspective fits it
+		k: t1 + t2 - 1.0
 
 		src.w: as float! sw
 		src.h: as float! sh
@@ -225,23 +220,20 @@ image-utils: context [
 		loop rect.h [
 			i: 0
 			loop rect.w [
-				fi: as float32! i + rect.x
-				fj: as float32! j + rect.y
-				if on-plane? vertex fi fj [
-					vector2d/from-points v vertex/v1x vertex/v1y fi fj
-					dab: vector2d/cross-product v AB
-					if dab < 0.0 [dab: 0.0 - dab]
-					vector2d/from-points v vertex/v2x vertex/v2y fi fj
-					dbc: vector2d/cross-product v BC
-					if dbc < 0.0 [dbc: 0.0 - dbc]
-					vector2d/from-points v vertex/v3x vertex/v3y fi fj
-					dcd: vector2d/cross-product v CD
-					if dcd < 0.0 [dcd: 0.0 - dcd]
-					vector2d/from-points v vertex/v4x vertex/v4y fi fj
-					dda: vector2d/cross-product v DA
-					if dda < 0.0 [dda: 0.0 - dda]
-					fx: as float32! src.w * (dda / (dda + dbc))
-					fy: as float32! src.h * (dab / (dab + dcd))
+				fi: (as float32! i + rect.x) + as float32! 0.5		;-- the pixel's center
+				fj: (as float32! j + rect.y) + as float32! 0.5
+				px: as float! fi - vertex/v1x
+				py: as float! fj - vertex/v1y
+				qa: px * wy - (py * wx) / det						;-- the pixel in the basis
+				qb: ux * py - (uy * px) / det
+				qw: t1 * t2 - (qa * t2 * (1.0 - t2)) - (qb * t1 * (1.0 - t1))
+				if qw > 0.0 [										;-- back to the unit square (else past the vanishing line)
+					qa: qa * k * t2 / qw
+					qb: qb * k * t1 / qw
+				]
+				if all [qw > 0.0 qa >= 0.0 qa <= 1.0 qb >= 0.0 qb <= 1.0][	;-- inside the quad, in any vertex order
+					fx: as float32! src.w * qa - 0.5				;-- source pixel x1 is centered on x1 + 0.5
+					fy: as float32! src.h * qb - 0.5
 					x1: as integer! fx
 					y1: as integer! fy
 					if all [
@@ -270,51 +262,61 @@ image-utils: context [
 
 							si: y1 * sw + x1
 							ps: as byte-ptr! (src + si)
-							ti: as integer! ps/1
-							c1: dx1y1 * as float32! ti
-							ti: as integer! ps/2
-							c2: dx1y1 * as float32! ti
-							ti: as integer! ps/3
-							c3: dx1y1 * as float32! ti
 							ti: as integer! ps/4
-							c4: dx1y1 * as float32! ti
+							wa: dx1y1 * as float32! ti			;-- weight x alpha: colors are mixed premultiplied
+							c4: wa
+							ti: as integer! ps/1
+							c1: wa * as float32! ti
+							ti: as integer! ps/2
+							c2: wa * as float32! ti
+							ti: as integer! ps/3
+							c3: wa * as float32! ti
 							si: y1 * sw + x2
 							ps: as byte-ptr! (src + si)
-							ti: as integer! ps/1
-							c1: c1 + (dx2y1 * as float32! ti)
-							ti: as integer! ps/2
-							c2: c2 + (dx2y1 * as float32! ti)
-							ti: as integer! ps/3
-							c3: c3 + (dx2y1 * as float32! ti)
 							ti: as integer! ps/4
-							c4: c4 + (dx2y1 * as float32! ti)
+							wa: dx2y1 * as float32! ti
+							c4: c4 + wa
+							ti: as integer! ps/1
+							c1: c1 + (wa * as float32! ti)
+							ti: as integer! ps/2
+							c2: c2 + (wa * as float32! ti)
+							ti: as integer! ps/3
+							c3: c3 + (wa * as float32! ti)
 							si: y2 * sw + x1
 							ps: as byte-ptr! (src + si)
-							ti: as integer! ps/1
-							c1: c1 + (dx1y2 * as float32! ti)
-							ti: as integer! ps/2
-							c2: c2 + (dx1y2 * as float32! ti)
-							ti: as integer! ps/3
-							c3: c3 + (dx1y2 * as float32! ti)
 							ti: as integer! ps/4
-							c4: c4 + (dx1y2 * as float32! ti)
+							wa: dx1y2 * as float32! ti
+							c4: c4 + wa
+							ti: as integer! ps/1
+							c1: c1 + (wa * as float32! ti)
+							ti: as integer! ps/2
+							c2: c2 + (wa * as float32! ti)
+							ti: as integer! ps/3
+							c3: c3 + (wa * as float32! ti)
 							si: y2 * sw + x2
 							ps: as byte-ptr! (src + si)
-							ti: as integer! ps/1
-							c1: c1 + (dx2y2 * as float32! ti)
-							ti: as integer! ps/2
-							c2: c2 + (dx2y2 * as float32! ti)
-							ti: as integer! ps/3
-							c3: c3 + (dx2y2 * as float32! ti)
 							ti: as integer! ps/4
-							c4: c4 + (dx2y2 * as float32! ti)
-							ti: as integer! c1
+							wa: dx2y2 * as float32! ti
+							c4: c4 + wa
+							ti: as integer! ps/1
+							c1: c1 + (wa * as float32! ti)
+							ti: as integer! ps/2
+							c2: c2 + (wa * as float32! ti)
+							ti: as integer! ps/3
+							c3: c3 + (wa * as float32! ti)
+							if c4 > as float32! 0.0 [			;-- back to straight colors
+								c1: c1 / c4
+								c2: c2 / c4
+								c3: c3 / c4
+							]
+							wa: as float32! 0.5					;-- rounded to the nearest
+							ti: as integer! c1 + wa
 							pd/1: as byte! ti
-							ti: as integer! c2
+							ti: as integer! c2 + wa
 							pd/2: as byte! ti
-							ti: as integer! c3
+							ti: as integer! c3 + wa
 							pd/3: as byte! ti
-							ti: as integer! c4
+							ti: as integer! c4 + wa
 							pd/4: as byte! ti
 						][
 							;-- simple transform
