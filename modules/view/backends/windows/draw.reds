@@ -270,6 +270,8 @@ start-draw: func [
 		this: rt/value
 		target/dc: this
 		dc: as ID2D1DeviceContext this/vtbl
+		dc/GetTarget this :rt	;-- the image's own bitmap, for OS-draw-image (released by d2d-release-target)
+		target/bitmap: rt/value
 		if hWnd <> null [		;-- to-image face
 			dc/setDpi this current-dpi current-dpi
 		]
@@ -2244,17 +2246,39 @@ OS-draw-image: func [
 		pt		[red-point2D!]
 		window?	[logic!]
 		imode	[integer!]
+		rt		[render-target!]
+		props	[D2D1_BITMAP_PROPERTIES1 value]
+		sz		[SIZE_U! value]
+		ibmp	[ID2D1Bitmap]
 ][
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	same-img?: ctx/image = image/node
-	if same-img? [dc/EndDraw this null null] ;-- same image as the drawing target, unlock the image
 	ithis: OS-image/get-handle image yes
 	if null? ithis [return 0]
 
 	window?: null? ctx/image					;-- window targets all draw on d2d-ctx: their bitmaps can be kept
 	bthis: null
 	if window? [bthis: OS-image/cached-bitmap image]
+	if same-img? [								;-- the image drawn on: a copy of what is drawn on it so far (an EndDraw
+		props/format: 87						;-- would break the command list of a pattern or of a shadowed command)
+		props/alphaMode: 1						;-- premultiplied BGRA, 96 DPI: as a bitmap made from the image
+		props/dpiX: as float32! 96.0
+		props/dpiY: as float32! 96.0
+		props/options: 0
+		props/colorContext: null
+		sz/width: IMAGE_WIDTH(image/size)
+		sz/height: IMAGE_HEIGHT(image/size)
+		if 0 <> dc/CreateBitmap2 this sz null 0 props :bmp [return DRAW_OUT_OF_MEMORY]
+		bthis: as this! bmp/value
+		ibmp: as ID2D1Bitmap bthis/vtbl
+		rt: as render-target! ctx/target
+		dc/Flush this null null					;-- draws the pending commands first
+		if 0 <> ibmp/CopyFromBitmap bthis null rt/bitmap null [
+			ibmp/Release bthis
+			return DRAW_OUT_OF_MEMORY
+		]
+	]
 	if null? bthis [
 		if 0 <> dc/CreateBitmapFromWicBitmap2 this ithis null :bmp [
 			return DRAW_OUT_OF_MEMORY
@@ -2262,7 +2286,6 @@ OS-draw-image: func [
 		bthis: as this! bmp/value
 		if window? [OS-image/keep-bitmap image bthis]
 	]
-	if same-img? [dc/BeginDraw this]
 	d2db: as IUnknown bthis/vtbl
 	either null? start [x: F32_0 y: F32_0][GET_PAIR_XY(start x y)]
 	width: as float32! IMAGE_WIDTH(image/size)

@@ -549,6 +549,18 @@ ID2D1CommandList: alias struct! [
 	Close							[function! [this [this!] return: [integer!]]]
 ]
 
+ID2D1Bitmap: alias struct! [
+	QueryInterface					[QueryInterface!]
+	AddRef							[AddRef!]
+	Release							[Release!]
+	GetFactory						[integer!]
+	GetSize							[integer!]
+	GetPixelSize					[integer!]
+	GetPixelFormat					[integer!]
+	GetDpi							[integer!]
+	CopyFromBitmap					[function! [this [this!] dst [int-ptr!] bitmap [this!] src [int-ptr!] return: [integer!]]]
+]
+
 IDXGIDevice1: alias struct! [
 	QueryInterface					[QueryInterface!]
 	AddRef							[AddRef!]
