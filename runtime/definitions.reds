@@ -283,7 +283,7 @@ Red/System [
 						DRAW_STATE_DATA
 						target			[int-ptr!]
 						hwnd			[int-ptr!]			;-- Window's handle
-						image			[int-ptr!]			;-- original image handle
+						image			[int-ptr!]			;-- red-image! drawn on, null on a window: its Red stack cell, the GC keeps its node current
 						pre-order?		[logic!]			;-- matrix order, default pre-order for row-major vector
 						draw-shape?		[logic!]
 						clip-axis		[integer!]			;-- bit N-1 set: clip N is an axis-aligned clip, not a layer

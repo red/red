@@ -262,7 +262,7 @@ start-draw: func [
 				throw RED_THROWN_ERROR
 			]
 		]
-		ctx/image: img/node
+		ctx/image: as int-ptr! img
 		this: rt/value
 		dc: as ID2D1DeviceContext this/vtbl
 		dc/QueryInterface this IID_ID2D1DeviceContext :rt	;-- Query ID2D1DeviceContext interface
@@ -2250,10 +2250,12 @@ OS-draw-image: func [
 		props	[D2D1_BITMAP_PROPERTIES1 value]
 		sz		[SIZE_U! value]
 		ibmp	[ID2D1Bitmap]
+		drawn	[red-image!]
 ][
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
-	same-img?: ctx/image = image/node
+	drawn: as red-image! ctx/image
+	same-img?: all [drawn <> null drawn/node = image/node]
 	ithis: OS-image/get-handle image yes
 	if null? ithis [return 0]
 
