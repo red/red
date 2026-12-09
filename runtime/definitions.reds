@@ -408,6 +408,8 @@ Red/System [
 					brush?			[logic!]
 					on-image?		[logic!]					;-- drawing on image?
 					anti-alias?		[logic!]					;-- set by OS-draw-anti-alias, for the shadow masks
+					image			[int-ptr!]					;-- red-image! drawn on, null on a face: its Red stack cell, the GC keeps its node current
+					image-ctx		[int-ptr!]					;-- its bitmap context: its pixels drawn so far
 					rect-y			[float32!]
 					pattern-ver		[integer!]
 					pattern-draw	[integer!]

@@ -54,6 +54,31 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw image into itself"
+	;-- it shows what the same draw drew before: a blue square on its magenta pixels, copied at 4x4
+	ds-blue?: func [color [tuple!]][color/1 < 128]		;-- blue or a blend of it, not magenta
+	ds-draw: func [cmds [block!] return: [image!]][		;-- draws on ds-img
+		ds-img: make image! [8x8 255.0.255]
+		draw ds-img compose [pen off fill-pen 0.0.200 box 0x0 4x4 (cmds)]
+	]
+
+	--test-- "draw-self-1"
+		ds-img: make image! [8x8 255.0.255]
+		draw ds-img [pen off fill-pen 0.0.200 box 6x6 8x8 image ds-img 0x0]
+		--assert ds-img/(8x8) = 0.0.200.0
+	--test-- "draw-self-2" --assert 0.0.200.0 = pick ds-draw [image ds-img 4x4] 5x5
+	--test-- "draw-self-3" --assert 0.0.200.0 = pick ds-draw [image ds-img 4x4] 8x8
+	--test-- "draw-self-4" --assert 255.0.255.0 = pick ds-draw [image ds-img 4x4] 6x2	;-- the rest is left
+	--test-- "draw-self-5" --assert 0.0.200.0 = pick ds-draw [image ds-img 4x4 crop 0x0 4x4] 5x5
+	--test-- "draw-self-6" --assert 0.0.200.0 = pick ds-draw [image ds-img 4x4 crop 0x0 4x4] 8x8
+	--test-- "draw-self-7" --assert ds-blue? pick ds-draw [image ds-img 4x4 8x8] 6x6
+	--test-- "draw-self-8" --assert ds-blue? pick ds-draw [image ds-img 4x4 8x4 4x8] 5x5
+	--test-- "draw-self-9" --assert ds-blue? pick ds-draw [image ds-img 4x4 8x4 4x8] 6x6
+	--test-- "draw-self-10" --assert ds-blue? pick ds-draw [image ds-img 4x4 8x4 4x8 8x8] 5x5
+	--test-- "draw-self-11" --assert ds-blue? pick ds-draw [image ds-img 4x4 8x4 4x8 8x8] 6x6
+
+===end-group===
+
 ===start-group=== "draw text decorations"
 	td-plain:  make font! [name: "Arial" size: 20]
 	td-under:  make td-plain [style: 'underline]

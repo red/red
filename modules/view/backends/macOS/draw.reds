@@ -64,7 +64,6 @@ draw-begin: func [
 	pattern?	[logic!]
 	return: 	[draw-ctx!]
 	/local
-		rc		[NSRect!]
 		nscolor [integer!]
 		saved	[int-ptr!]
 		m		[CGAffineTransform!]
@@ -73,9 +72,8 @@ draw-begin: func [
 		CGContextSaveGState CGCtx
 
 		either on-graphic? [							;-- draw on image!, flip the CTM
-			rc: as NSRect! img
-			ctx/rect-y: rc/y
-			CGContextTranslateCTM CGCtx as float32! 0.0 rc/y
+			ctx/rect-y: as float32! IMAGE_HEIGHT(img/size)
+			CGContextTranslateCTM CGCtx as float32! 0.0 ctx/rect-y
 			CGContextScaleCTM CGCtx as float32! 1.0 as float32! -1.0
 		][
 			CGContextTranslateCTM CGCtx as float32! 0.5 as float32! 0.5
@@ -106,6 +104,8 @@ draw-begin: func [
 	ctx/last-pt-y:		as float32! 0.0
 	ctx/path:			0
 	ctx/on-image?:		on-graphic?
+	ctx/image:			either all [on-graphic? not pattern?][as int-ptr! img][null]	;-- a pattern's: set by its caller
+	ctx/image-ctx:		CGCtx
 	ctx/dash-floor:		draw-list/count dash-values 4
 	ctx/dash-at:		ctx/dash-floor
 	ctx/dash-cnt:		0
@@ -1203,6 +1203,26 @@ CG-draw-image: func [						;@@ use CALayer to get very good performance?
 	CGContextTranslateCTM dc (as float32! 0.0) - tx (as float32! 0.0) - ty
 ]
 
+live-image: func [										;-- the pixels drawn so far on the image drawn on, as a new
+	dc		[draw-ctx!]									;-- image kept on the stack for the GC
+	img		[red-image!]								;-- the image drawn on
+	return: [red-image!]
+	/local
+		w	 [integer!]
+		h	 [integer!]
+		node [node!]
+][
+	w: IMAGE_WIDTH(img/size)
+	h: IMAGE_HEIGHT(img/size)
+	node: OS-image/make-node							;-- made before its stack cell: the GC can run here
+		null
+		OS-image/unpremultiply-data null as float32-ptr! OS-image/CGBitmapContextGetData as-integer dc/image-ctx w * h
+		IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED
+		w
+		h
+	image/init-image as red-image! stack/push* node
+]
+
 OS-draw-image: func [
 	dc			[draw-ctx!]
 	src			[red-image!]
@@ -1228,13 +1248,19 @@ OS-draw-image: func [
 		dst		[red-image! value]
 		handle	[integer!]
 		pt		[red-point2D!]
+		live?	[logic!]
+		drawn	[red-image!]
 ][
+	drawn: as red-image! dc/image
+	live?: all [drawn <> null drawn/node = src/node]	;-- the image drawn on: draw its pixels drawn so far
 	either any [
 		start + 2 = end
 		start + 3 = end
 	][
 		x: 0 y: 0 w: 0 h: 0
+		if live? [src: live-image dc src]
 		image/any-resize src dst crop1 start end :x :y :w :h
+		if live? [OS-image/delete src/node stack/pop 1]
 		if dst/header = TYPE_NONE [return 0]
 		handle: OS-image/to-cgimage dst
 		CG-draw-image dc/raw handle x y w h
@@ -1271,6 +1297,7 @@ OS-draw-image: func [
 			]
 			true [return 0]
 		]
+		if live? [src: live-image dc src]
 		handle: OS-image/to-cgimage src
 		unless null? crop1 [
 			handle: CGImageCreateWithImageInRect handle
@@ -1281,6 +1308,7 @@ OS-draw-image: func [
 		unless null? crop1 [
 			CGImageRelease handle
 		]
+		if live? [OS-image/delete src/node stack/pop 1]
 	]
 	0
 ]
@@ -2275,6 +2303,8 @@ OS-draw-brush-pattern: func [
 	CGContextTranslateCTM lctx F32_0 - x lh + y			;-- the tile's top-left at the layer's top-left
 	CGContextScaleCTM lctx F32_1 as float32! -1.0
 	draw-begin :pdc lctx null no yes
+	pdc/image: dc/image									;-- the image drawn on, for an `image` of it in the block
+	pdc/image-ctx: dc/image-ctx
 	catch RED_THROWN_ERROR [parse-draw pdc block catch?]
 	draw-end :pdc lctx no no yes
 	if system/thrown <> 0 [CGLayerRelease layer re-throw]
