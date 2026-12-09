@@ -121,6 +121,23 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 	--test-- "pattern-error1" --assert error? try [draw copy i [fill-pen pattern 2x2 [box 0x0] box 0x0 2x2]]
 ===end-group===
 
+===start-group=== "draw image into itself twice"
+	;-- a self-draw shows an earlier one: the blue square is copied right, then the top half down
+	dtw-draw: func [cmds [block!] return: [image!]][	;-- draws on dtw-img
+		dtw-img: make image! [8x8 255.0.255]
+		draw dtw-img compose [pen off fill-pen 0.0.200 box 0x0 4x4 image dtw-img 4x0 (cmds)]
+	]
+	--test-- "draw-self-twice-1" --assert 0.0.200.0 = pick dtw-draw [image dtw-img 0x4] 6x6
+	--test-- "draw-self-twice-2" --assert 0.0.200.0 = pick dtw-draw [image dtw-img 0x4 crop 4x0 4x4] 2x6
+	--test-- "draw-self-twice-3" --assert 0.0.200.0 = pick dtw-draw [image dtw-img 0x4 8x12] 6x6
+	--test-- "draw-self-twice-4" --assert 0.0.200.0 = pick dtw-draw [push [image dtw-img 0x4]] 6x6
+	--test-- "draw-self-twice-5"						;-- and the image drawn after that draw shows all of it
+		dtw-draw [fill-pen 0.200.0 box 0x4 4x8]
+		dtw-out: draw 8x8 [image dtw-img]
+		--assert dtw-out/(6x2) = 0.0.200.0
+		--assert dtw-out/(2x6) = 0.200.0.0
+===end-group===
+
 ===start-group=== "draw shadow"
 
 	dt-near?: func [a [tuple!] b [tuple!] return: [logic!]][	;-- GDI+ colors can be off by one

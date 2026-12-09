@@ -543,6 +543,7 @@ Red/System [
 					shadow-device	[tagMATRIX value]			;-- device-matrix, while recording
 					shadow-phase	[integer!]					;-- pass of a shadowed command, 0: none
 					shadow-cur		[integer!]					;-- record of the current pass
+					image			[int-ptr!]					;-- red-image! drawn on, null on a face: its Red stack cell, the GC keeps its node current
 				]
 
 				layout-ctx!: alias struct! [
@@ -651,6 +652,7 @@ Red/System [
 			shadow-device	[tagMATRIX value]			;-- device-matrix, while recording
 			shadow-phase	[integer!]					;-- pass of a shadowed command, 0: none
 			shadow-cur		[integer!]					;-- record of the current pass
+			image			[int-ptr!]					;-- red-image! drawn on, null on a face: its Red stack cell, the GC keeps its node current
 		]
 
 		layout-ctx!: alias struct! [

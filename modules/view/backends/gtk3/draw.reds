@@ -127,6 +127,7 @@ draw-begin: func [
 		fe		[cairo_font_extents_t! value]
 ][
 	ctx/cr:				cr
+	ctx/image:			as int-ptr! img					;-- a pattern's: set by its caller
 	ctx/pen-width:		1.0
 	ctx/grad-pen/reach:	0.5						;-- half the pen width
 	ctx/grad-brush/reach: 0.0
@@ -2624,6 +2625,18 @@ GDK-draw-image: func [
 	g_object_unref img
 ]
 
+mark-drawn: func [									;-- IMG's pixbuf was just taken: if the draw is on IMG,
+	dc		[draw-ctx!]								;-- it is out of date as soon as the draw goes on
+	img		[red-image!]
+	/local
+		drawn	[red-image!]
+][
+	drawn: as red-image! dc/image
+	if all [drawn <> null drawn/node = img/node][
+		OS-image/unlock-bitmap img OS-image/lock-bitmap img yes	;-- a write lock marks it modified
+	]
+]
+
 OS-draw-image: func [
 	dc			[draw-ctx!]
 	src			[red-image!]
@@ -2704,6 +2717,7 @@ OS-draw-image: func [
 			true [return 0]
 		]
 		pixbuf: OS-image/to-pixbuf src
+		mark-drawn dc src
 		unless null? crop1 [
 			pixbuf: gdk_pixbuf_new_subpixbuf pixbuf crop.x crop.y crop.w crop.h
 		]
@@ -4150,6 +4164,7 @@ OS-draw-brush-bitmap: func [
 	width:  OS-image/width? img/node
 	height: OS-image/height? img/node
 	pixbuf: OS-image/to-pixbuf img
+	mark-drawn dc img
 	either crop-1 = null [
 		x: 0
 		y: 0
@@ -4206,6 +4221,7 @@ OS-draw-brush-pattern: func [
 	surf: cairo_image_surface_create CAIRO_FORMAT_ARGB32 x y
 	cr: cairo_create surf
 	draw-begin :pdc cr null no yes						;-- not do-draw: in face mode it swallows the error
+	pdc/image: dc/image									;-- the image drawn on, for an `image` of it in the block
 	catch RED_THROWN_ERROR [parse-draw pdc block catch?]
 	draw-end :pdc cr no no yes
 	cairo_destroy cr
