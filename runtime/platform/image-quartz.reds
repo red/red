@@ -445,11 +445,17 @@ OS-image: context [
 				g: g / a
 				b: b / a
 			]
-			aa: (as-integer (a * as float32! 255.0)) << 24
-			rr: (as-integer (r * as float32! 255.0)) << 16
-			gg: (as-integer (g * as float32! 255.0)) << 8
+			aa: as-integer (a * as float32! 255.0)
+			rr: as-integer (r * as float32! 255.0)
+			gg: as-integer (g * as float32! 255.0)
 			bb: as-integer (b * as float32! 255.0)
-			p/value: aa or rr or gg or bb
+			if aa or rr or gg or bb and FFFFFF00h <> 0 [	;-- interpolation can undershoot or overshoot
+				if aa < 0 [aa: 0] if aa > 255 [aa: 255]
+				if rr < 0 [rr: 0] if rr > 255 [rr: 255]
+				if gg < 0 [gg: 0] if gg > 255 [gg: 255]
+				if bb < 0 [bb: 0] if bb > 255 [bb: 255]
+			]
+			p/value: aa << 24 or (rr << 16) or (gg << 8) or bb
 			p: p + 1
 			data: data + 4
 		]

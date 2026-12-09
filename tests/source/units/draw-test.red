@@ -111,6 +111,29 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 	]
 ===end-group===
 
+===start-group=== "draw stretched image edges"
+
+	se-blend?: function [								;-- every pixel of img a blend of c1 and c2, opaque
+		img [image!] c1 [tuple!] c2 [tuple!]
+		return: [logic!]
+	][
+		foreach px img [
+			unless all [px/4 = 0  t: px/1 - c1/1 * 1.0 / (c2/1 - c1/1)  12 >= absolute px/3 - (c2/3 - c1/3 * t + c1/3)][
+				return no
+			]
+		]
+		yes
+	]
+
+	--test-- "stretch-edge-1"							;-- channels interpolated below 0 or above 1
+		se-src: make image! [8x8 255.0.255]
+		draw se-src [pen off fill-pen 0.0.200 box 0x0 4x4]
+		se-img: make image! [8x8 255.0.255]
+		draw se-img [pen off fill-pen 0.0.200 box 0x0 4x4 image se-src 4x4 8x8]
+		--assert se-blend? se-img 0.0.200 255.0.255
+
+===end-group===
+
 ===start-group=== "draw empty images"
 	e: make image! 0x0
 	--test-- "empty4" --assert image? draw copy i [fill-pen bitmap e box 0x0 2x2]
