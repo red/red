@@ -911,7 +911,7 @@ Red [
 	--test-- "recycle-near-paren"						;-- a paren left in the Near: block only
 		rnp-blk: append/dup make block! 200000 append/dup make binary! 16 #{FF} 16 200000
 		rnp-b: [(
-			rnp-b/1: none								;-- the running paren is now referred to by the Near: block only
+			clear rnp-b									;-- the running paren is now past the tail: referred to by the Near: block only
 			recycle
 			recycle
 			rnp-junk: copy/deep rnp-blk					;-- reuses any freed node of the paren's values
