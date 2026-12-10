@@ -870,6 +870,37 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw image keeps the pixels of its image"
+	;-- 98.0.0 and 99.0.0 at opacity 64: premultiplied on 8 bits, the two are one value; 100.0.0 is transparent
+	ks-img: make image! [3x1 98.0.0.191]
+	ks-img/2: 99.0.0.191
+	ks-img/3: 100.0.0.255
+	ks-png: save/as #{} ks-img 'png
+	ks-ref: load/as ks-png 'png							;-- decoded, never drawn
+	ks-get-all: func [img [image!]][reduce [img/1 img/2 img/3]]
+	ks-draw-decoded: func [return: [image!] /local img][	;-- decoded, then drawn into another image (never read before)
+		img: load/as ks-png 'png
+		draw 3x1 [image img]
+		img
+	]
+
+	--test-- "draw-src-1"
+		ks-src: ks-draw-decoded
+		--assert (ks-get-all ks-ref) = ks-get-all ks-src
+	--test-- "draw-src-2"								;-- copied
+		ks-src: ks-draw-decoded
+		--assert (ks-get-all ks-ref) = ks-get-all copy ks-src
+	--test-- "draw-src-3"								;-- copied, then drawn again
+		ks-src: ks-draw-decoded
+		copy ks-src
+		draw 3x1 [image ks-src]
+		--assert (ks-get-all ks-ref) = ks-get-all ks-src
+	--test-- "draw-src-4"								;-- drawn as an image with the same pixels
+		ks-src: load/as ks-png 'png
+		--assert (draw 3x1 [image ks-ref]) = draw 3x1 [image ks-src]
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]

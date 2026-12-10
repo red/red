@@ -411,6 +411,12 @@ OS-image: context [
 			][
 				to-bgra inode/buffer premul?
 			]
+			if all [
+				premul?
+				null? inode/buffer								;-- decoded, never read: reads get the straight colors from a buffer
+			][													;-- of h, filled at the first read (as with no draw); draws read new-h
+				get-buffer img/node
+			]
 			if h <> null [COM_SAFE_RELEASE(unk h)]
 			h: new-h
 			inode/handle: new-h
