@@ -3251,6 +3251,10 @@ GPtrArray!: alias struct! [
 			cr			[handle!]
 			return:		[handle!]
 		]
+		cairo_copy_path_flat: "cairo_copy_path_flat" [
+			cr			[handle!]
+			return:		[handle!]
+		]
 		cairo_path_destroy: "cairo_path_destroy" [
 			path		[handle!]
 		]

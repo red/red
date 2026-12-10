@@ -622,6 +622,99 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw clip modes, rotated"
+
+	ct-fill: [pen off fill-pen 255.0.0 box -10x-10 50x50]	;-- past the edges: GDI+ fills a box short
+
+	ct-red?: func [c [tuple!]][to logic! all [c/1 > 200 c/2 < 100 c/3 < 100]]
+	ct-box?: func [x y x1 y1 x2 y2][to logic! all [x > x1 x < x2 y > y1 y < y2]]
+	ct-dia?: func [x y r][r > ((absolute x - 20) + (absolute y - 20))]	;-- a square turned 45 degrees around 20x20
+
+	ct-diff: function [									;-- number of pixels where the clips in cmds and the region
+		cmds  [block!]									;-- want gives for the pixel centers do not agree on what
+		want  [block!]									;-- ct-fill painted (the squares turned have no pixel
+		return: [integer!]								;-- center near their edges: they are painted or not)
+	][
+		img: draw 40x40 compose/deep cmds
+		want: func [x y] want
+		n: 0
+		repeat y 40 [
+			repeat x 40 [
+				if (to logic! want x - 0.5 y - 0.5) <> ct-red? img/(as-pair x y) [n: n + 1]
+			]
+		]
+		n
+	]
+
+	if system/platform = 'Linux [							;-- Direct2D and macOS intersect clips whatever the mode
+		--test-- "clip-rotated-1"							;-- the clip set before the rotation stays where it was
+			--assert 0 = ct-diff [clip 0x0 8x8 [rotate 45 20x20 clip 14x14 26x26 union [rotate -45 20x20 (ct-fill)]]]
+				[any [ct-box? x y 0 0 8 8 ct-dia? x y 8.4853]]
+		--test-- "clip-rotated-2"
+			--assert 0 = ct-diff [clip 0x0 20x20 [rotate 45 20x20 clip 14x14 26x26 xor [rotate -45 20x20 (ct-fill)]]]
+				[(ct-box? x y 0 0 20 20) xor (ct-dia? x y 8.4853)]
+		--test-- "clip-rotated-3"
+			--assert 0 = ct-diff [clip 12x12 28x28 [rotate 45 20x20 clip 16x16 24x24 exclude [rotate -45 20x20 (ct-fill)]]]
+				[all [ct-box? x y 12 12 28 28 not ct-dia? x y 5.6569]]
+		--test-- "clip-rotated-4"							;-- the rotated clip stays where it was
+			--assert 0 = ct-diff [rotate 45 20x20 clip 14x14 26x26 [rotate -45 20x20 clip 0x0 8x8 union [(ct-fill)]]]
+				[any [ct-box? x y 0 0 8 8 ct-dia? x y 8.4853]]
+		--test-- "clip-rotated-5"							;-- a union of both, then another clip
+			--assert 0 = ct-diff [
+				clip 0x0 8x8 rotate 45 20x20 clip 14x14 26x26 union
+				rotate -45 20x20 clip 32x32 40x40 union (ct-fill)
+			] [any [ct-box? x y 0 0 8 8 ct-dia? x y 8.4853 ct-box? x y 32 32 40 40]]
+	]
+
+===end-group===
+
+===start-group=== "draw clip modes, combined regions"
+
+	ct-dia-at?: func [x y cx r][r > ((absolute x - cx) + (absolute y - 20))]	;-- a square turned 45 degrees around cx x 20
+
+	if system/platform = 'Linux [							;-- Direct2D and macOS intersect clips whatever the mode
+		--test-- "clip-combined-1"							;-- union after xor
+			--assert 0 = ct-diff [
+				clip 4x4 20x20 rotate 45 20x20 clip 14x14 26x26 xor
+				rotate -45 20x20 clip 18x18 36x36 union (ct-fill)
+			] [any [(ct-box? x y 4 4 20 20) xor (ct-dia? x y 8.4853) ct-box? x y 18 18 36 36]]
+		--test-- "clip-combined-2"							;-- union after exclude
+			--assert 0 = ct-diff [
+				clip 4x4 28x28 rotate 45 20x20 clip 14x14 26x26 exclude
+				rotate -45 20x20 clip 30x30 38x38 union (ct-fill)
+			] [any [all [ct-box? x y 4 4 28 28 not ct-dia? x y 8.4853] ct-box? x y 30 30 38 38]]
+		--test-- "clip-combined-3"							;-- xor after a union of overlapping squares
+			--assert 0 = ct-diff [
+				rotate 45 16x20 clip 10x14 22x26 rotate -45 16x20
+				rotate 45 24x20 clip 18x14 30x26 union rotate -45 24x20
+				clip 18x4 22x36 xor (ct-fill)
+			] [(to logic! any [ct-dia-at? x y 16 8.4853 ct-dia-at? x y 24 8.4853]) xor ct-box? x y 18 4 22 36]
+		--test-- "clip-combined-4"							;-- union after intersect
+			--assert 0 = ct-diff [
+				rotate 45 20x20 clip 14x14 26x26 rotate -45 20x20
+				clip 12x4 28x36 intersect clip 30x30 38x38 union (ct-fill)
+			] [any [all [ct-dia? x y 8.4853 ct-box? x y 12 4 28 36] ct-box? x y 30 30 38 38]]
+		--test-- "clip-combined-5"							;-- union with a box drawn the other way round
+			--assert 0 = ct-diff [
+				clip 4x4 24x24 translate 40x0 scale -1 1 clip 4x16 24x36 union (ct-fill)
+			] [any [ct-box? x y 4 4 24 24 ct-box? x y 16 16 36 36]]
+		--test-- "clip-combined-7"							;-- a union keeps the edges of a box clip cairo snapped
+			--assert (draw 40x40 compose [
+				anti-alias off clip (4.4, 4.4) (15.4, 15.4) anti-alias on
+				clip 20x20 30x30 union (ct-fill)
+			]) = draw 40x40 compose [clip 4x4 15x15 clip 20x20 30x30 union (ct-fill)]
+	]
+	--test-- "clip-combined-6"							;-- an intersect keeps the anti-aliasing of the clip it cuts
+		--assert (draw 40x40 compose [
+			anti-alias off rotate 45 20x20 clip 14x14 26x26 rotate -45 20x20
+			anti-alias on clip 0x0 20x40 intersect (ct-fill)
+		]) = draw 40x40 compose [
+			clip 0x0 20x40 anti-alias off rotate 45 20x20 clip 14x14 26x26 intersect
+			rotate -45 20x20 anti-alias on (ct-fill)
+		]
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]

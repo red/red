@@ -515,11 +515,8 @@ Red/System [
 					shadow-cnt		[integer!]					;-- number of shadows
 					shadow-end		[integer!]					;-- records count at the push, pop cuts back to it
 					clip-path		[handle!]
-					clip-rule		[integer!]
-					clip-x1			[float!]
-					clip-y1			[float!]
-					clip-x2			[float!]
-					clip-y2			[float!]
+					cut-from		[integer!]					;-- intersects not yet in clip-path: clip-cuts records from it on
+					cut-own			[integer!]					;-- first clip-cuts record of this push level
 					on-image?		[logic!]
 				]
 
@@ -538,6 +535,7 @@ Red/System [
 					control-y		[float32!]
 					shape-curve?	[logic!]
 					shadow-base		[integer!]					;-- records count at draw-begin, draw-end cuts back to it
+					cut-base		[integer!]					;-- clip-cuts count at draw-begin, draw-end cuts back to it
 					shadow-cr		[handle!]					;-- context a shadowed command draws on
 					shadow-rec		[handle!]					;-- recording of a shadowed command, for its ink extents
 					shadow-mask		[handle!]					;-- mask a pass draws on
@@ -624,11 +622,8 @@ Red/System [
 			shadow-cnt		[integer!]					;-- number of shadows
 			shadow-end		[integer!]					;-- records count at the push, pop cuts back to it
 			clip-path		[handle!]
-			clip-rule		[integer!]
-			clip-x1			[float!]
-			clip-y1			[float!]
-			clip-x2			[float!]
-			clip-y2			[float!]
+			cut-from		[integer!]					;-- intersects not yet in clip-path: clip-cuts records from it on
+			cut-own			[integer!]					;-- first clip-cuts record of this push level
 			on-image?		[logic!]
 		]
 		
@@ -647,6 +642,7 @@ Red/System [
 			control-y		[float32!]
 			shape-curve?	[logic!]
 			shadow-base		[integer!]					;-- records count at draw-begin, draw-end cuts back to it
+			cut-base		[integer!]					;-- clip-cuts count at draw-begin, draw-end cuts back to it
 			shadow-cr		[handle!]					;-- context a shadowed command draws on
 			shadow-rec		[handle!]					;-- recording of a shadowed command, for its ink extents
 			shadow-mask		[handle!]					;-- mask a pass draws on

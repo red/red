@@ -53,6 +53,13 @@ Red/System [
 	CAIRO_FILL_RULE_EVEN_ODD
 ]
 
+#enum cairo_path_data_type_t! [
+	CAIRO_PATH_MOVE_TO
+	CAIRO_PATH_LINE_TO
+	CAIRO_PATH_CURVE_TO
+	CAIRO_PATH_CLOSE_PATH
+]
+
 #enum MATRIX-ORDER! [
 	MATRIX-APPEND
 	MATRIX-PREPEND
@@ -69,6 +76,25 @@ cairo_rectangle_list_t!: alias struct! [
 	status			[integer!]
 	rectangles		[int-ptr!]
 	num_rectangles	[integer!]
+]
+
+cairo_path_t!: alias struct! [
+	status			[integer!]
+	data			[byte-ptr!]					;-- 16-byte items: a header (type, length), then its points
+	num_data		[integer!]
+]
+
+clip-edge!: alias struct! [						;-- an edge of a clip outline, from top to bottom
+	x				[float!]					;-- at the top
+	y1				[float!]
+	y2				[float!]
+	dx				[float!]					;-- x change per y unit
+	key				[float!]					;-- x in the middle of the current band
+	top				[float!]					;-- trapezoid not emitted yet, this edge on its left: top and bottom
+	bottom			[float!]
+	right			[clip-edge!]				;-- its right edge, null: none
+	wa				[integer!]					;-- winding added to the old clip's count: 1 drawn down, -1 up
+	wb				[integer!]					;-- same for the new shape
 ]
 
 free-pango-cairo-font: func [
@@ -115,6 +141,50 @@ set-source-color: func [
 	set-source-color-alpha cr color 1.0
 ]
 
+clip-cuts: context [								;-- intersect shapes of the Draw contexts not yet folded into
+	list: as node! 0								;-- their clip-path, a cairo path each
+
+	count: func [return: [integer!]][draw-list/count list size? int-ptr!]
+
+	on-gc-mark: does [collector/keep as int-ptr! :list]	;-- keeps the list and updates list if the GC moves its node
+
+	add: func [
+		path	[handle!]
+		/local
+			p	[ptr-ptr!]
+	][
+		if null? list [
+			list: draw-list/make size? int-ptr!
+			collector/register as int-ptr! :on-gc-mark
+		]
+		p: as ptr-ptr! draw-list/add list size? int-ptr!
+		p/value: path
+	]
+
+	pick: func [
+		i		[integer!]
+		return:	[handle!]
+		/local
+			p	[ptr-ptr!]
+	][
+		p: as ptr-ptr! draw-list/pick list i size? int-ptr!
+		p/value
+	]
+
+	cut: func [										;-- destroys the paths past the first n records
+		n		[integer!]
+		/local
+			i	[integer!]
+	][
+		i: count
+		while [i > n][
+			i: i - 1
+			cairo_path_destroy pick i
+		]
+		draw-list/cut list n size? int-ptr!
+	]
+]
+
 draw-begin: func [
 	ctx			[draw-ctx!]
 	cr			[handle!]
@@ -145,11 +215,9 @@ draw-begin: func [
 	ctx/shadow-sil:		null
 	ctx/shadow-phase:	0
 	ctx/clip-path:		null
-	ctx/clip-rule:		CAIRO_FILL_RULE_WINDING
-	ctx/clip-x1:		0.0
-	ctx/clip-y1:		0.0
-	ctx/clip-x2:		0.0
-	ctx/clip-y2:		0.0
+	ctx/cut-base:		clip-cuts/count
+	ctx/cut-from:		ctx/cut-base
+	ctx/cut-own:		ctx/cut-base
 	ctx/matrix-order:	MATRIX-PREPEND
 	ctx/pattern?:		pattern?
 	ctx/font-antialias: CAIRO_ANTIALIAS_DEFAULT
@@ -211,6 +279,7 @@ draw-end: func [
 		cairo_path_destroy dc/clip-path
 		dc/clip-path: null
 	]
+	clip-cuts/cut dc/cut-base
 ]
 
 cairo-matrix-translate: func [
@@ -339,13 +408,17 @@ clone-cairo-path: func [
 	/local
 		saved	[handle!]
 		copy	[handle!]
+		m		[cairo_matrix_t! value]
 ][
 	if path = null [return null]
 	saved: cairo_copy_path cr
+	cairo_get_matrix cr m
+	cairo_identity_matrix cr						;-- copied as is, whatever the CTM
 	cairo_new_path cr
 	cairo_append_path cr path
 	copy: cairo_copy_path cr
 	cairo_new_path cr
+	cairo_set_matrix cr m
 	if saved <> null [
 		cairo_append_path cr saved
 		cairo_path_destroy saved
@@ -353,41 +426,263 @@ clone-cairo-path: func [
 	copy
 ]
 
-track-clip-path: func [
-	dc			[draw-ctx!]
-	path		[handle!]
-	rule		[integer!]
+clip-add-edge: func [								;-- adds the edge (x1, y1) -> (x2, y2) unless it is horizontal
+	e			[clip-edge!]
+	x1			[float!]
+	y1			[float!]
+	x2			[float!]
+	y2			[float!]
+	new?		[logic!]
+	return:		[clip-edge!]
 	/local
-		saved	[handle!]
-		x1		[float!]
-		y1		[float!]
-		x2		[float!]
-		y2		[float!]
+		t		[float!]
+		w		[integer!]
 ][
-	if path = null [
-		free-clip-path dc
-		exit
+	if y1 = y2 [return e]
+	w: 1
+	if y1 > y2 [
+		t: x1 x1: x2 x2: t
+		t: y1 y1: y2 y2: t
+		w: -1
 	]
-	x1: 0.0
-	y1: 0.0
-	x2: 0.0
-	y2: 0.0
-	if dc/clip-path <> null [cairo_path_destroy dc/clip-path]
-	dc/clip-path: clone-cairo-path dc/cr path
-	dc/clip-rule: rule
-	saved: cairo_copy_path dc/cr
-	cairo_new_path dc/cr
-	cairo_append_path dc/cr path
-	cairo_path_extents dc/cr :x1 :y1 :x2 :y2
-	cairo_new_path dc/cr
-	if saved <> null [
-		cairo_append_path dc/cr saved
-		cairo_path_destroy saved
+	e/x: x1
+	e/y1: y1
+	e/y2: y2
+	e/dx: x2 - x1 / (y2 - y1)
+	e/right: null
+	either new? [e/wa: 0 e/wb: w][e/wa: w e/wb: 0]
+	e + 1
+]
+
+clip-edge-above?: func [							;-- sorting order of the edges: by top
+	a			[byte-ptr!]
+	b			[byte-ptr!]
+	op			[integer!]
+	flags		[integer!]
+	return:		[integer!]
+	/local
+		e		[clip-edge!]
+		f		[clip-edge!]
+][
+	e: as clip-edge! a
+	f: as clip-edge! b
+	if e/y1 < f/y1 [return -1]
+	if e/y1 > f/y1 [return 1]
+	0
+]
+
+clip-emit: func [									;-- adds the trapezoid left of e, if any, to the current path
+	cr			[handle!]
+	e			[clip-edge!]
+	/local
+		f		[clip-edge!]
+		xl		[float!]
+		xr		[float!]
+][
+	f: e/right
+	if f = null [exit]
+	xl: e/top - e/y1 * e/dx + e/x
+	xr: e/top - f/y1 * f/dx + f/x
+	cairo_move_to cr xl e/top
+	cairo_line_to cr xr e/top
+	xl: e/bottom - e/y1 * e/dx + e/x
+	xr: e/bottom - f/y1 * f/dx + f/x
+	cairo_line_to cr xr e/bottom
+	cairo_line_to cr xl e/bottom
+	cairo_close_path cr
+	e/right: null
+]
+
+clip-path-edges: func [								;-- adds the edges of a flat path, sub-paths closed
+	e			[clip-edge!]
+	path		[cairo_path_t!]
+	new?		[logic!]
+	return:		[clip-edge!]
+	/local
+		p		[byte-ptr!]
+		end		[byte-ptr!]
+		h		[int-ptr!]
+		pt		[float-ptr!]
+		x		[float!]
+		y		[float!]
+		sx		[float!]
+		sy		[float!]
+][
+	p: path/data
+	end: p + (path/num_data * 16)
+	x: 0.0 y: 0.0 sx: 0.0 sy: 0.0
+	while [p < end][
+		h: as int-ptr! p
+		pt: as float-ptr! p + 16
+		either h/1 = CAIRO_PATH_LINE_TO [
+			e: clip-add-edge e x y pt/1 pt/2 new?
+			x: pt/1
+			y: pt/2
+		][												;-- a move or a close ends the sub-path
+			e: clip-add-edge e x y sx sy new?
+			if h/1 = CAIRO_PATH_MOVE_TO [sx: pt/1 sy: pt/2]
+			x: sx
+			y: sy
+		]
+		p: p + (h/2 * 16)
 	]
-	dc/clip-x1: x1
-	dc/clip-y1: y1
-	dc/clip-x2: x2
-	dc/clip-y2: y2
+	clip-add-edge e x y sx sy new?
+]
+
+clip-combine: func [								;-- puts the region `old <mode> new` in the current path, as trapezoids
+	cr			[handle!]
+	old			[cairo_path_t!]						;-- flat paths, nonzero rule
+	new			[cairo_path_t!]
+	mode		[integer!]
+	/local
+		edges	[clip-edge!]
+		end		[clip-edge!]
+		start	[clip-edge!]						;-- next edge to start
+		e		[clip-edge!]
+		f		[clip-edge!]
+		left	[clip-edge!]
+		act		[int-ptr!]							;-- edges crossing the current band, from left to right
+		heap	[int-ptr!]
+		n		[integer!]
+		cnt		[integer!]
+		i		[integer!]
+		j		[integer!]
+		ca		[integer!]
+		cb		[integer!]
+		y0		[float!]
+		y1		[float!]
+		ym		[float!]
+		yc		[float!]
+		yx		[float!]
+		lo		[float!]
+		hi		[float!]
+		d0		[float!]
+		d1		[float!]
+		x0		[float!]
+		in?		[logic!]
+		on?		[logic!]
+][
+	n: old/num_data + new/num_data					;-- edges <= data items
+	n: n * (4 + size? clip-edge!)
+	heap: null
+	either n <= 16384 [
+		edges: as clip-edge! system/stack/allocate n >> 2 + 1
+	][
+		heap: allocate-virtual n no
+		edges: as clip-edge! heap
+	]
+	end: clip-path-edges edges old no
+	end: clip-path-edges end new yes
+	n: (as-integer end - edges) / size? clip-edge!
+	_sort/qsort as byte-ptr! edges n size? clip-edge! 0 0 as-integer :clip-edge-above?
+	act: as int-ptr! end
+	cnt: 0
+	left: null
+	start: edges
+	y0: 0.0
+	if start < end [y0: start/y1]
+	while [any [cnt > 0 start < end]][				;-- one band between y0 and y1 per loop
+		j: 0
+		i: 1
+		while [i <= cnt][							;-- drops the edges ending at y0
+			e: as clip-edge! act/i
+			either e/y2 > y0 [j: j + 1 act/j: act/i][clip-emit cr e]
+			i: i + 1
+		]
+		cnt: j
+		while [all [start < end start/y1 <= y0]][	;-- adds the edges starting at y0
+			cnt: cnt + 1
+			act/cnt: as-integer start
+			start: start + 1
+		]
+		y1: 1E30
+		if start < end [y1: start/y1]
+		i: 1
+		while [i <= cnt][
+			e: as clip-edge! act/i
+			if e/y2 < y1 [y1: e/y2]
+			i: i + 1
+		]
+		if cnt = 0 [y0: y1 continue]
+		forever [									;-- shortens the band until no edges cross inside
+			ym: y1 - y0 / 2.0 + y0
+			i: 1
+			while [i <= cnt][						;-- sorts by x in the middle of the band
+				e: as clip-edge! act/i
+				e/key: ym - e/y1 * e/dx + e/x
+				j: i - 1
+				while [j > 0][
+					f: as clip-edge! act/j
+					if f/key <= e/key [break]
+					n: j + 1
+					act/n: act/j
+					j: j - 1
+				]
+				j: j + 1
+				act/j: as-integer e
+				i: i + 1
+			]
+			lo: y0 + 1E-9							;-- crossings closer to an end are ignored
+			hi: y1 - 1E-9
+			yc: y1
+			i: 1
+			while [i < cnt][
+				e: as clip-edge! act/i
+				j: i + 1
+				f: as clip-edge! act/j
+				x0: y0 - e/y1 * e/dx + e/x
+				d0: y0 - f/y1 * f/dx + f/x - x0
+				x0: y1 - e/y1 * e/dx + e/x
+				d1: y1 - f/y1 * f/dx + f/x - x0
+				if any [all [d0 < 0.0 d1 > 0.0] all [d0 > 0.0 d1 < 0.0]][
+					yx: d0 / (d0 - d1) * (y1 - y0) + y0
+					if all [yx > lo yx < hi yx < yc][yc: yx]
+				]
+				i: i + 1
+			]
+			if yc = y1 [break]
+			y1: yc
+		]
+		ca: 0
+		cb: 0
+		in?: no
+		i: 1
+		while [i <= cnt][							;-- the runs inside the result, as trapezoids
+			e: as clip-edge! act/i
+			ca: ca + e/wa
+			cb: cb + e/wb
+			on?: ca <> 0
+			either mode = union [
+				if cb <> 0 [on?: yes]
+			][
+				either mode = _xor [
+					if cb <> 0 [on?: not on?]
+				][
+					either mode = exclude [
+						if cb <> 0 [on?: no]
+					][
+						if cb = 0 [on?: no]
+					]
+				]
+			]
+			if on? xor in? [
+				either on? [left: e][
+					either all [left/right = e left/bottom = y0][
+						left/bottom: y1				;-- the trapezoid above goes on
+					][
+						clip-emit cr left
+						left/right: e
+						left/top: y0
+						left/bottom: y1
+					]
+				]
+				in?: on?
+			]
+			i: i + 1
+		]
+		y0: y1
+	]
+	if heap <> null [free-virtual heap]
 ]
 
 free-gradient: func [
@@ -412,7 +707,8 @@ free-clip-path: func [
 		cairo_path_destroy dc/clip-path
 		dc/clip-path: null
 	]
-	dc/clip-rule: CAIRO_FILL_RULE_WINDING
+	clip-cuts/cut dc/cut-own						;-- this push level's cuts; the outer ones stay
+	dc/cut-from: dc/cut-own							;-- for the outer levels
 ]
 
 abs-float: func [
@@ -3254,6 +3550,7 @@ OS-draw-state-push: func [
 	dc/grad-pen/shared?: yes						;-- the saved state owns the stops buffers
 	dc/grad-brush/shared?: yes
 	if dc/clip-path <> null [state/clip-path: clone-cairo-path dc/cr dc/clip-path]
+	dc/cut-own: clip-cuts/count						;-- the cuts so far stay the outer level's
 	state/shadow-end: shadow-chain/count
 ]
 
@@ -3377,28 +3674,19 @@ OS-set-clip: func [
 		x2		[float!]
 		y1		[float!]
 		y2		[float!]
-		cx1		[float!]
-		cy1		[float!]
-		cx2		[float!]
-		cy2		[float!]
 		saved	[cairo_matrix_t! value]
+		m		[cairo_matrix_t! value]
 		path	[handle!]
-		track-path [handle!]
+		shape	[handle!]
 		old-path [handle!]
 		pt		[red-point2D!]
 		clip-list [cairo_rectangle_list_t!]
-		rects	[cairo_rectangle_t!]
-		advanced? [logic!]
-		handled? [logic!]
 		old?	[logic!]
-		i		[integer!]
-		right	[float!]
-		bottom	[float!]
+		boxes?	[logic!]
+		n		[integer!]
 ][
 	cr: dc/cr
 	path: null
-	track-path: null
-	old-path: null
 	either rect? [
 		GET_PAIR_XY_F(upper x1 y1)
 		GET_PAIR_XY_F(lower x2 y2)
@@ -3408,196 +3696,60 @@ OS-set-clip: func [
 		path: cairo_copy_path dc/cr
 	]
 
-	advanced?: any [
-		mode = union
-		mode = _xor
-		mode = exclude
-	]
-	if advanced? [
-		handled?: no
-		clip-list: as cairo_rectangle_list_t! cairo_copy_clip_rectangle_list cr
-		if all [
-			clip-list <> null
-			clip-list/status = 0
-			clip-list/num_rectangles > 0
+	if mode <> replace [
+		cairo_get_matrix cr m							;-- the old clip may be from another CTM:
+		cairo_new_path cr								;-- combine both in device space
+		ctx-matrix-adapt dc saved
+		either rect? [
+			cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
 		][
-			rects: as cairo_rectangle_t! clip-list/rectangles
-			i: 0
-			old?: no
-			cx1: 0.0 cy1: 0.0 cx2: 0.0 cy2: 0.0
-			while [i < clip-list/num_rectangles][
-				if all [
-					rects/width > 0.0
-					rects/height > 0.0
-				][
-					right: rects/x + rects/width
-					bottom: rects/y + rects/height
-					either old? [
-						if rects/x < cx1 [cx1: rects/x]
-						if rects/y < cy1 [cy1: rects/y]
-						if right > cx2 [cx2: right]
-						if bottom > cy2 [cy2: bottom]
-					][
-						cx1: rects/x
-						cy1: rects/y
-						cx2: right
-						cy2: bottom
-						old?: yes
-					]
-				]
-				rects: rects + 1
-				i: i + 1
-			]
-			if old? [
-				rects: as cairo_rectangle_t! clip-list/rectangles
-				ctx-matrix-adapt dc saved
-				case [
-					mode = union [
-						cairo_reset_clip cr
-						cairo_new_path cr
-						append-clip-rectangles cr rects clip-list/num_rectangles
-						either rect? [
-							cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
-						][
-							cairo_append_path cr path
-						]
-						cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-						cairo_clip cr
-						handled?: yes
-					]
-					mode = _xor [
-						cairo_reset_clip cr
-						cairo_new_path cr
-						append-clip-rectangles cr rects clip-list/num_rectangles
-						either rect? [
-							cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
-						][
-							cairo_append_path cr path
-						]
-						cairo_set_fill_rule cr CAIRO_FILL_RULE_EVEN_ODD
-						cairo_clip cr
-						cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-						handled?: yes
-					]
-					mode = exclude [
-						cairo_reset_clip cr
-						cairo_new_path cr
-						append-clip-rectangles cr rects clip-list/num_rectangles
-						cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-						cairo_clip cr
-						cairo_new_path cr
-						cairo_rectangle cr cx1 cy1 cx2 - cx1 cy2 - cy1
-						either rect? [
-							cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
-						][
-							cairo_append_path cr path
-						]
-						cairo_set_fill_rule cr CAIRO_FILL_RULE_EVEN_ODD
-						cairo_clip cr
-						cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-						handled?: yes
-					]
-				]
-				ctx-matrix-unadapt dc saved
-			]
+			cairo_append_path cr path
 		]
-		if clip-list <> null [cairo_rectangle_list_destroy as handle! clip-list]
-			if all [
-				not handled?
-				dc/clip-path <> null
-				any [
-					dc/clip-rule = CAIRO_FILL_RULE_WINDING
-					mode = exclude
-					all [
-						any [
-							mode = union
-							mode = _xor
-						]
-						dc/clip-rule = CAIRO_FILL_RULE_EVEN_ODD
-						rect?
-						any [
-							x2 <= dc/clip-x1
-							x1 >= dc/clip-x2
-							y2 <= dc/clip-y1
-							y1 >= dc/clip-y2
-						]
-					]
+		cairo_identity_matrix cr
+		shape: cairo_copy_path_flat cr
+		cairo_new_path cr
+		old?: dc/clip-path <> null						;-- tracked: clip-path cut by the pending cuts
+		boxes?: no
+		if any [not old? mode <> intersect][			;-- cairo's boxes, if any, are exact (snapped)
+			clip-list: as cairo_rectangle_list_t! cairo_copy_clip_rectangle_list cr
+			if all [clip-list <> null clip-list/status = 0][
+				append-clip-rectangles cr as cairo_rectangle_t! clip-list/rectangles clip-list/num_rectangles
+				old?: yes
+				boxes?: yes
 			]
-		][
-			if any [
-				mode = union
-				mode = _xor
-			][
-				old-path: clone-cairo-path cr dc/clip-path
+			if clip-list <> null [cairo_rectangle_list_destroy as handle! clip-list]
+		]
+		if old? [
+			either mode = intersect [					;-- cairo intersects below (the clip keeps its
+				if boxes? [								;-- anti-aliasing), the shape waits as a cut
+					dc/clip-path: cairo_copy_path cr	;-- until another mode needs the region
+				]
+				clip-cuts/add shape
+				shape: null
 				cairo_new_path cr
-				cairo_append_path cr old-path
-				either rect? [
-					cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
-				][
-					cairo_append_path cr path
+			][
+				unless boxes? [cairo_append_path cr dc/clip-path]
+				old-path: cairo_copy_path_flat cr
+				cairo_new_path cr
+				n: dc/cut-from
+				while [all [not boxes? n < clip-cuts/count]][	;-- the pending cuts first
+					clip-combine cr as cairo_path_t! old-path as cairo_path_t! clip-cuts/pick n intersect
+					n: n + 1
+					cairo_path_destroy old-path
+					old-path: cairo_copy_path cr
+					cairo_new_path cr
 				]
-				track-path: cairo_copy_path cr
-				track-clip-path dc track-path either mode = union [
-					dc/clip-rule
-				][
-					CAIRO_FILL_RULE_EVEN_ODD
-				]
-				cairo_path_destroy track-path
+				clip-combine cr as cairo_path_t! old-path as cairo_path_t! shape mode
+				cairo_path_destroy old-path
+				free-clip-path dc
+				dc/clip-path: cairo_copy_path cr
+				cairo_reset_clip cr
+				cairo_clip cr
 			]
-			ctx-matrix-adapt dc saved
-			case [
-				mode = union [
-					cairo_reset_clip cr
-					cairo_new_path cr
-					cairo_append_path cr old-path
-					either rect? [
-						cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
-					][
-						cairo_append_path cr path
-					]
-					cairo_set_fill_rule cr dc/clip-rule
-					cairo_clip cr
-					cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-					handled?: yes
-				]
-				mode = _xor [
-					cairo_reset_clip cr
-					cairo_new_path cr
-					cairo_append_path cr old-path
-					either rect? [
-						cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
-					][
-						cairo_append_path cr path
-					]
-					cairo_set_fill_rule cr CAIRO_FILL_RULE_EVEN_ODD
-					cairo_clip cr
-					cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-					handled?: yes
-				]
-				mode = exclude [
-					cairo_reset_clip cr
-					cairo_new_path cr
-					cairo_append_path cr dc/clip-path
-					cairo_set_fill_rule cr dc/clip-rule
-					cairo_clip cr
-					cairo_new_path cr
-					cairo_rectangle cr dc/clip-x1 dc/clip-y1 dc/clip-x2 - dc/clip-x1 dc/clip-y2 - dc/clip-y1
-					either rect? [
-						cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
-					][
-						cairo_append_path cr path
-					]
-					cairo_set_fill_rule cr CAIRO_FILL_RULE_EVEN_ODD
-					cairo_clip cr
-					cairo_set_fill_rule cr CAIRO_FILL_RULE_WINDING
-					free-clip-path dc
-					handled?: yes
-				]
-			]
-			ctx-matrix-unadapt dc saved
 		]
-		if handled? [
-			if old-path <> null [cairo_path_destroy old-path]
+		cairo_set_matrix cr m
+		if shape <> null [cairo_path_destroy shape]
+		if all [old? mode <> intersect][
 			if path <> null [cairo_path_destroy path]
 			exit
 		]
@@ -3605,17 +3757,20 @@ OS-set-clip: func [
 
 	if mode = replace [cairo_reset_clip cr]
 	either mode = replace [
+		cairo_get_matrix cr m
 		cairo_new_path cr
+		ctx-matrix-adapt dc saved
 		either rect? [
 			cairo_rectangle cr x1 y1 x2 - x1 y2 - y1
 		][
 			cairo_append_path cr path
 		]
-		track-path: cairo_copy_path cr
-		track-clip-path dc track-path CAIRO_FILL_RULE_WINDING
-		cairo_path_destroy track-path
-	][
+		cairo_identity_matrix cr						;-- tracked in device space
 		free-clip-path dc
+		dc/clip-path: cairo_copy_path cr
+		cairo_set_matrix cr m
+	][
+		unless old? [free-clip-path dc]
 	]
 	cairo_new_path dc/cr
 	ctx-matrix-adapt dc saved
