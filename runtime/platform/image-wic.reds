@@ -58,6 +58,8 @@ OS-image: context [
 		size	[integer!]
 		extID	[integer!]								;-- external resources table ID
 		bitmap	[this!]									;-- D2D bitmap of handle, kept for window paints
+		keyed	[node!]									;-- key slot (image/get-keyed): copy with a key color transparent
+		key		[integer!]								;-- its key color
 	]
 
 	#import [
@@ -305,6 +307,7 @@ OS-image: context [
 		inode/buffer: buffer
 		inode/size: height << 16 or width
 		inode/bitmap: null
+		inode/keyed: null
 		inode/extID: externals/store node image/ext-type
 		node
 	]
@@ -345,6 +348,17 @@ OS-image: context [
 		inode: as img-node! (as series! img/node/value) + 1
 		COM_ADD_REF(unk bmp)
 		inode/bitmap: bmp
+	]
+
+	get-key-slot: func [
+		"Key slot of the image of NODE: its keyed copy and key color (image/get-keyed)"
+		node	[node!]
+		return: [int-ptr!]
+		/local
+			inode	[img-node!]
+	][
+		inode: as img-node! (as series! node/value) + 1
+		:inode/keyed
 	]
 
 	to-bgra: func [
@@ -452,6 +466,7 @@ OS-image: context [
 			inode/flags: inode/flags and (not (IMG_NODE_UPDATE_BUFFER or IMG_NODE_HAS_BUFFER))
 		]
 		if inode/flags and IMG_NODE_HAS_BUFFER = 0 [
+			if h <> null [COM_SAFE_RELEASE(unk h)]		;-- the stale buffer: drawing on the image marked it for update
 			h: to-bgra inode/handle no
 			IFAC: as IWICImagingFactory wic-factory/vtbl
 			IFAC/CreateBitmapFromSource wic-factory h WICBitmapCacheOnDemand :bitmap
@@ -611,6 +626,7 @@ OS-image: context [
 		flag: either write? [
 			inode: as img-node! (as series! img/node/value) + 1
 			inode/flags: inode/flags or IMG_NODE_MODIFIED
+			image/drop-keyed img/node
 			WICBitmapLockWrite
 		][WICBitmapLockRead]
 		rect/x: 0
@@ -646,6 +662,7 @@ OS-image: context [
 		inode: as img-node! (as series! img/node/value) + 1
 		inode/flags: inode/flags or IMG_NODE_UPDATE_BUFFER
 		drop-bitmap img/node
+		image/drop-keyed img/node
 	]
 
 	get-data: func [
@@ -758,6 +775,7 @@ OS-image: context [
 		lock/Release lthis
 		inode: as img-node! (as series! bitmap/value) + 1
 		inode/flags: inode/flags or IMG_NODE_MODIFIED
+		image/drop-keyed bitmap
 		0
 	]
 
@@ -769,6 +787,7 @@ OS-image: context [
 			][
 				COM_SAFE_RELEASE(unk inode/bitmap)		;-- not painted on a window since the last GC
 			]
+			image/mark-keyed :inode/keyed
 		]
 	]
 
@@ -782,6 +801,7 @@ OS-image: context [
 		COM_SAFE_RELEASE(unk inode/handle)
 		COM_SAFE_RELEASE(unk inode/buffer)
 		drop-bitmap node
+		inode/keyed: null							;-- the copy has its own record: the GC sweep frees it
 	]
 
 	resize: func [

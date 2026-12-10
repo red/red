@@ -21,6 +21,8 @@ OS-image: context [
 		buffer	[int-ptr!]
 		size	[integer!]
 		extID	[integer!]								;-- external resources table ID
+		keyed	[node!]									;-- key slot (image/get-keyed): copy with a key color transparent
+		key		[integer!]								;-- its key color
 	]
 
 	NSRect!: alias struct! [
@@ -257,7 +259,10 @@ OS-image: context [
 			inode/flags: IMG_NODE_HAS_BUFFER
 			inode/buffer: data-to-image inode/handle yes yes
 		]
-		if write? [inode/flags: inode/flags or IMG_NODE_MODIFIED]
+		if write? [
+			inode/flags: inode/flags or IMG_NODE_MODIFIED
+			image/drop-keyed img/node
+		]
 		as integer! inode
 	]
 
@@ -310,14 +315,28 @@ OS-image: context [
 			node/buffer: data-to-image node/handle yes yes
 		]
 		node/flags: node/flags or IMG_NODE_MODIFIED
+		image/drop-keyed bitmap
 		buf: node/buffer + index
 		buf/value: color
 		color
 	]
 	
+	get-key-slot: func [
+		"Key slot of the image of NODE: its keyed copy and key color (image/get-keyed)"
+		node	[node!]
+		return: [int-ptr!]
+		/local
+			inode	[img-node!]
+	][
+		inode: as img-node! (as series! node/value) + 1
+		:inode/keyed
+	]
+
 	mark: func [node [node!] /local inode [img-node!]][
 		inode: as img-node! (as series! node/value) + 1
-		externals/mark inode/extID node					;-- node may have been relocated by node compaction
+		if externals/mark inode/extID node [			;-- node may have been relocated by node compaction
+			image/mark-keyed :inode/keyed
+		]
 	]
 	
 	delete: func [node [node!] /local inode [img-node!]][
@@ -326,6 +345,7 @@ OS-image: context [
 		if inode/buffer <> null [free as byte-ptr! inode/buffer]
 		inode/handle: null
 		inode/buffer: null
+		inode/keyed: null							;-- the copy has its own record: the GC sweep frees it
 	]
 
 	resize: func [
@@ -393,12 +413,13 @@ OS-image: context [
 			node	[node!]
 			inode	[img-node!]
 	][
-		node: alloc-bytes 20
+		node: alloc-bytes size? img-node!
 		inode: as img-node! (as series! node/value) + 1
 		inode/flags: flags
 		inode/handle: handle
 		inode/buffer: buffer
 		inode/size: height << 16 or width
+		inode/keyed: null
 		inode/extID: externals/store node image/ext-type
 		node
 	]
@@ -732,6 +753,7 @@ OS-image: context [
 		inode: as img-node! (as series! img/node/value) + 1
 		CGImageRelease as-integer inode/handle
 		inode/handle: as int-ptr! CGBitmapContextCreateImage ctx
+		image/drop-keyed img/node
 		if inode/flags <> 0 [
 			data: as float32-ptr! CGBitmapContextGetData ctx
 			unpremultiply-data inode/buffer data IMAGE_WIDTH(img/size) * IMAGE_HEIGHT(img/size)

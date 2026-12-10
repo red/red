@@ -3400,7 +3400,7 @@ OS-to-image: func [
 ]
 
 OS-do-draw: func [
-	image		[red-image!]
+	img			[red-image!]
 	cmds		[red-block!]
 	/local
 		cr		[handle!]
@@ -3412,21 +3412,22 @@ OS-do-draw: func [
 		stride	[integer!]
 ][
 	;; DEBUG: print ["OS-do-draw " image lf]
-	w: IMAGE_WIDTH(image/size)
-	h: IMAGE_HEIGHT(image/size)
+	w: IMAGE_WIDTH(img/size)
+	h: IMAGE_HEIGHT(img/size)
 	stride: 0
-	bitmap: OS-image/lock-bitmap image yes
+	bitmap: OS-image/lock-bitmap img yes
 	data: OS-image/get-data bitmap :stride
 	;; DEBUG: print ["OS-do-draw data " data " size: " w "x" h " stride: " stride lf]
 	;stride: cairo_format_stride_for_width CAIRO_FORMAT_ARGB32 w
 	surf: cairo_image_surface_create_for_data as byte-ptr! data CAIRO_FORMAT_ARGB32 w h stride
 	cr: cairo_create surf
 	;; OLD: do-draw cr null cmds no yes yes yes
-	catch RED_THROWN_ERROR [do-draw cr image cmds yes no no no]
+	catch RED_THROWN_ERROR [do-draw cr img cmds yes no no no]
 	cairo_destroy cr
 	cairo_surface_destroy surf
 	;; USELESS NOW???: OS-image/post-transf OS-image/POST-ARGB-TO-ABGR
-	OS-image/unlock-bitmap image bitmap
+	OS-image/unlock-bitmap img bitmap
+	image/drop-keyed img/node							;-- a keyed copy made during the draw
 	if system/thrown = RED_THROWN_ERROR [re-throw]			;-- after the cleanup
 ]
 

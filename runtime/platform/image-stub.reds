@@ -94,6 +94,14 @@ OS-image: context [
 		alloc-cells 1					;-- 16 bytes
 	]
 	
+	get-key-slot: func [
+		"No key slot: Draw ignores the image key color on this backend (image/get-keyed)"
+		node	[node!]
+		return: [int-ptr!]
+	][
+		null
+	]
+
 	mark: func [node [node!] /local inode [img-node!]][
 		inode: as img-node! (as series! node/value) + 1
 		externals/mark inode/extID null					;-- no registry record holds the node here

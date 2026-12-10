@@ -2960,7 +2960,12 @@ OS-draw-image: func [
 		dst		[red-image! value]
 		pixbuf	[handle!]
 		pt		[red-point2D!]
+		kimg	[red-image! value]
 ][
+	if key-color <> null [
+		mark-drawn dc src								;-- the image drawn on: its keyed copy is out of date
+		src: image/get-keyed src key-color :kimg
+	]
 	either any [
 		start + 2 = end
 		start + 3 = end

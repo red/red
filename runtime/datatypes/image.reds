@@ -270,6 +270,125 @@ image: context [
 		]
 	]
 
+	;-- Key color of the Draw `image` command: the image is drawn through a copy of it whose pixels of that color
+	;-- are transparent. Its node keeps the copy and the color in a key slot (OS-image/get-key-slot): the copy is
+	;-- made again when the color or the pixels change, and a GC forgets it if it was not drawn since the last GC.
+
+	#define IMAGE_KEY_USED	01000000h						;-- key slot color flag: drawn since the last GC
+
+	get-keyed: func [
+		"Copy of SRC with its pixels of color KEY transparent (SRC if it has no pixel or no key slot)"
+		src		[red-image!]
+		key		[red-tuple!]								;-- its alpha is ignored
+		dst		[red-image!]								;-- receives the copy, which SRC's node keeps alive
+		return: [red-image!]
+		/local
+			slot	[int-ptr!]
+			color	[int-ptr!]
+			node	[node!]
+			rgb		[integer!]
+			w		[integer!]
+			h		[integer!]
+			sbmp	[integer!]
+			dbmp	[integer!]
+			ss		[integer!]
+			ds		[integer!]
+			s		[int-ptr!]
+			d		[int-ptr!]
+			p		[int-ptr!]
+			q		[int-ptr!]
+	][
+		w: IMAGE_WIDTH(src/size)
+		h: IMAGE_HEIGHT(src/size)
+		if any [
+			null? src/node
+			w <= 0
+			h <= 0
+		][return src]
+		slot: OS-image/get-key-slot src/node
+		if null? slot [return src]
+		rgb: key/array1										;-- tuple R G B bytes -> pixel 00RRGGBBh
+		rgb: rgb and FFh << 16 or (rgb and FF00h) or (rgb >> 16 and FFh)
+		color: slot + 1
+		if any [
+			zero? slot/value
+			color/value and 00FFFFFFh <> rgb
+		][
+			node: OS-image/make-image w h null null null	;-- can run the GC: no Red allocation after it
+			init-image dst node
+			sbmp: 0
+			assert system/thrown = 0
+			catch RED_THROWN_ERROR [
+				sbmp: OS-image/lock-bitmap src no
+				dbmp: OS-image/lock-bitmap dst yes
+			]
+			if system/thrown <> 0 [							;-- a lock failed: SRC unlocked (a lock left on it
+				if sbmp <> 0 [OS-image/unlock-bitmap src sbmp]	;-- fails its later writes), the copy freed,
+				OS-image/delete node						;-- then the error passed on
+				re-throw
+			]
+			ss: 0
+			s: OS-image/get-data sbmp :ss
+			ds: 0
+			d: OS-image/get-data dbmp :ds
+			loop h [
+				p: s
+				q: d
+				loop w [
+					q/value: either p/value and 00FFFFFFh = rgb [0][p/value]
+					p: p + 1
+					q: q + 1
+				]
+				s: as int-ptr! (as byte-ptr! s) + ss
+				d: as int-ptr! (as byte-ptr! d) + ds
+			]
+			OS-image/unlock-bitmap dst dbmp
+			OS-image/unlock-bitmap src sbmp
+			drop-keyed src/node								;-- the copy for another color or older pixels
+			slot: OS-image/get-key-slot src/node			;-- the GC may have moved SRC's node record
+			color: slot + 1
+			slot/value: as-integer node
+		]
+		color/value: rgb or IMAGE_KEY_USED
+		init-image dst as node! slot/value
+	]
+
+	drop-keyed: func [
+		"Release now the keyed copy of the image of NODE (its pixels changed); its record goes at the next GC"
+		node	[node!]
+		/local
+			slot	[int-ptr!]
+			old		[node!]
+	][
+		slot: OS-image/get-key-slot node
+		if all [
+			slot <> null
+			slot/value <> 0
+		][
+			old: as node! slot/value
+			slot/value: 0
+			OS-image/delete old								;-- the GC sweep calls it again: a no-op then
+		]
+	]
+
+	mark-keyed: func [
+		"GC: keep the keyed copy in SLOT if it was drawn since the last GC, else forget it (the sweep frees it)"
+		slot	[int-ptr!]									;-- an image node's key slot, on its first mark
+		/local
+			color	[int-ptr!]
+	][
+		if slot/value <> 0 [
+			color: slot + 1
+			either color/value and IMAGE_KEY_USED <> 0 [
+				color/value: color/value and 00FFFFFFh
+				collector/keep slot							;-- updates SLOT if the GC moved the copy's node
+				mark as node! slot/value
+			][
+				slot/value: 0
+			]
+		]
+	]
+
 	load-binary: func [
 		data	[red-binary!]
 		return: [red-image!]

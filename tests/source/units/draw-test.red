@@ -715,6 +715,161 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw image key color"
+
+	if image? try [draw 1x1 compose [text 0x0 (td-rt)]][	;-- not GDI+, which draws no key color
+		kc-make-sprite: function [						;-- 8x8 magenta, a red 4x4 square at 1x1, a green pixel at 0x0
+			return: [image!]
+		][
+			img: make image! [8x8 255.0.255]
+			repeat y 4 [repeat x 4 [img/(as-pair x + 1 y + 1): 255.0.0]]
+			img/1: 0.200.0
+			img
+		]
+
+		kc-clear: function [							;-- a copy of img with its pixels of the key color transparent
+			img [image!]
+			key [tuple!]
+			return: [image!]
+		][
+			img: copy img
+			repeat i length? img [
+				c: img/:i
+				if all [
+					c/1 = key/1
+					c/2 = key/2
+					c/3 = key/3
+				][img/:i: 0.0.0.255]
+			]
+			img
+		]
+
+		kc-draw: func [cmds [block!] return: [image!]][	;-- cmds drawn over a blue canvas
+			draw 60x60 compose [pen off fill-pen 0.0.255 box 0x0 60x60 (cmds)]
+		]
+
+		kc-count-diffs: function [						;-- pixels of img drawn with key, not as img cleared of it
+			img [image!]
+			args [block!]								;-- the image command's other arguments
+			key [tuple! word!]
+			return: [integer!]
+		][
+			keyed: compose [image (img) (args)]
+			insert any [find keyed 'crop tail keyed] key
+			if word? key [key: get key]
+			dt-diff kc-draw keyed kc-draw compose [image (kc-clear img key) (args)]
+		]
+
+		kc-s: kc-make-sprite
+
+		--test-- "key-color-1" --assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+		--test-- "key-color-2"							;-- the pixels drawn
+			--assert 0 = dt-diff
+				kc-draw [image kc-s 10x10 255.0.255]
+				kc-draw [fill-pen 255.0.0 box 11x11 15x15 fill-pen 0.200.0 box 10x10 11x11]
+		--test-- "key-color-3" --assert 0 = kc-count-diffs kc-s [] 255.0.255
+		--test-- "key-color-4" --assert 0 = kc-count-diffs kc-s [10x10 50x50] 255.0.255
+		--test-- "key-color-5" --assert 0 = kc-count-diffs kc-s [10x10 50x14 6x40] 255.0.255
+		--test-- "key-color-6" --assert 0 = kc-count-diffs kc-s [10x10 50x10 6x50 54x50] 255.0.255
+		--test-- "key-color-7" --assert 0 = kc-count-diffs kc-s [10x10 crop 1x1 5x5] 255.0.255
+		--test-- "key-color-8"							;-- the pixels drawn from a crop
+			--assert 0 = dt-diff
+				kc-draw [image kc-s 10x10 255.0.255 crop 1x1 5x5]
+				kc-draw [fill-pen 255.0.0 box 10x10 14x14]
+		--test-- "key-color-9" --assert 0 = kc-count-diffs kc-s [10x10 40x40 crop 1x1 5x5] 255.0.255
+		--test-- "key-color-10" --assert 0 = kc-count-diffs kc-s [10x10] 'magenta
+		--test-- "key-color-11"							;-- the key color at any alpha, other pixels keep theirs
+			kc-t: make image! [4x1 0.0.0]
+			kc-t/1: 255.0.255.128
+			kc-t/2: 255.0.0.128
+			kc-t/3: 255.0.255
+			kc-t/4: 0.255.0.200
+			--assert 0 = kc-count-diffs kc-t [10x10] 255.0.255
+		--test-- "key-color-12"							;-- one image, two key colors in one block
+			--assert 0 = dt-diff
+				kc-draw [image kc-s 0x0 255.0.255 image kc-s 20x20 255.0.0]
+				kc-draw compose [image (kc-clear kc-s 255.0.255) 0x0 image (kc-clear kc-s 255.0.0) 20x20]
+
+		--test-- "key-color-13"							;-- a pixel changed after a keyed draw
+			kc-draw [image kc-s 10x10 255.0.255]
+			kc-s/(3x3): 0.0.200
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+		--test-- "key-color-14"							;-- a pixel set to the key color
+			kc-s/(4x4): 255.0.255
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+		--test-- "key-color-15"							;-- another key color, then the first one again
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.0
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+		--test-- "key-color-16"							;-- pixels changed by `change`
+			change at kc-s 7 make image! [2x1 0.200.0]
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+		--test-- "key-color-17"							;-- a drawing on the image
+			draw kc-s [pen off fill-pen 0.0.200 box 2x2 4x4]
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+		--test-- "key-color-18"							;-- the image drawn on itself
+			kc-s: kc-make-sprite
+			draw kc-s [image kc-s 2x2 255.0.255]
+			kc-r: kc-make-sprite
+			draw kc-r compose [image (kc-clear kc-make-sprite 255.0.255) 2x2]
+			--assert 0 = dt-diff kc-s kc-r
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+
+		--test-- "key-color-19"							;-- through collections that move nodes
+			kc-s: kc-make-sprite
+			kc-draw [image kc-s 10x10 255.0.255]
+			loop 3 [recycle]
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+			kc-junk: make block! 100000
+			loop 100000 [append kc-junk make string! 1]
+			--assert 0 = kc-count-diffs kc-s [10x10] 255.0.255
+			kc-junk: none
+			kc-n: 0
+			loop 14 [
+				recycle
+				kc-n: kc-n + kc-count-diffs kc-s [10x10] 255.0.255
+			]
+			--assert 0 = kc-n
+		--test-- "key-color-20"							;-- an empty image, 1x1 ones
+			kc-img: kc-draw compose [
+				image (make image! 0x0) 0x0 255.0.255
+				image (make image! [1x1 255.0.255]) 1x1 255.0.255
+				image (make image! [1x1 255.0.0]) 2x2 255.0.255
+			]
+			--assert 0 = dt-diff kc-img kc-draw [fill-pen 255.0.0 box 2x2 3x3]
+
+		kc-draw-self: func [cmds [block!] return: [image!]][	;-- cmds drawn on kc-si: 8x8 blue, a magenta 4x4
+			kc-si: make image! [8x8 0.0.255]				;-- square at 0x0, red at its 1x1 pixel
+			draw kc-si compose [pen off fill-pen 255.0.255 box 0x0 4x4 fill-pen 255.0.0 box 1x1 2x2 (cmds)]
+		]
+
+		--test-- "key-color-21"							;-- the image drawn on itself: what is drawn on it so far
+			--assert 0 = dt-diff kc-draw-self [image kc-si 4x4 255.0.255] kc-draw-self [fill-pen 255.0.0 box 5x5 6x6]
+		--test-- "key-color-22"
+			--assert 0 = dt-diff
+				kc-draw-self [image kc-si 4x4 255.0.255 crop 0x0 4x4]
+				kc-draw-self [fill-pen 255.0.0 box 5x5 6x6]
+		--test-- "key-color-23"							;-- twice: the second shows the first
+			--assert 0 = dt-diff
+				kc-draw-self [image kc-si 4x0 255.0.255 image kc-si 0x4 255.0.255]
+				kc-draw-self [fill-pen 255.0.0 box 5x1 6x2 box 1x5 2x6 box 5x5 6x6]
+		--test-- "key-color-24"							;-- on 3 points
+			--assert 0 = dt-diff
+				kc-draw-self [image kc-si 4x4 12x4 4x12 255.0.255]
+				kc-draw-self [fill-pen 255.0.0 box 5x5 6x6]
+		--test-- "key-color-25"							;-- in a pushed block
+			--assert 0 = dt-diff kc-draw-self [push [image kc-si 4x4 255.0.255]] kc-draw-self [fill-pen 255.0.0 box 5x5 6x6]
+		--test-- "key-color-26"							;-- a translucent key color drawn into its image: as from
+			kc-ti: make image! [3x1 99.0.0.191]			;-- another image (99.0.0 and 0.0.200 at opacity 64,
+			kc-ti/2: 0.0.200.191						;-- 98.0.0 at opacity 254)
+			kc-ti/3: 98.0.0.1
+			kc-ts: copy kc-ti
+			draw kc-ts [image kc-ts 0x0 99.0.0]
+			kc-tc: draw copy kc-ti [image kc-ti 0x0 99.0.0]
+			--assert kc-ts/argb = kc-tc/argb
+	]
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]

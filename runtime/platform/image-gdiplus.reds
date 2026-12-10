@@ -463,6 +463,14 @@ OS-image: context [
 		GdipBitmapSetPixel get-bitmap bitmap index % width index / width color
 	]
 
+	get-key-slot: func [
+		"No key slot: Draw ignores the image key color on this backend (image/get-keyed)"
+		node	[node!]
+		return: [int-ptr!]
+	][
+		null
+	]
+
 	mark: func [node [node!] /local inode [img-node!]][
 		inode: as img-node! (as series! node/value) + 1
 		externals/mark inode/extID node					;-- node may have been relocated by node compaction

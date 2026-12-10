@@ -272,6 +272,11 @@ D2D1_BITMAP_PROPERTIES1: alias struct! [
 	colorContext	[int-ptr!]
 ]
 
+D2D1_MAPPED_RECT: alias struct! [
+	pitch			[integer!]
+	bits			[byte-ptr!]
+]
+
 DXGI_PRESENT_PARAMETERS: alias struct! [
 	DirtyRectsCount	[integer!]
 	pDirtyRects		[RECT_STRUCT]
@@ -559,6 +564,25 @@ ID2D1Bitmap: alias struct! [
 	GetPixelFormat					[integer!]
 	GetDpi							[integer!]
 	CopyFromBitmap					[function! [this [this!] dst [int-ptr!] bitmap [this!] src [int-ptr!] return: [integer!]]]
+]
+
+ID2D1Bitmap1: alias struct! [
+	QueryInterface					[QueryInterface!]
+	AddRef							[AddRef!]
+	Release							[Release!]
+	GetFactory						[integer!]
+	GetSize							[integer!]
+	GetPixelSize					[integer!]
+	GetPixelFormat					[integer!]
+	GetDpi							[integer!]
+	CopyFromBitmap					[function! [this [this!] dst [int-ptr!] bitmap [this!] src [int-ptr!] return: [integer!]]]
+	CopyFromRenderTarget			[integer!]
+	CopyFromMemory					[integer!]
+	GetColorContext					[integer!]
+	GetOptions						[integer!]
+	GetSurface						[integer!]
+	Map								[function! [this [this!] options [integer!] mapped [D2D1_MAPPED_RECT] return: [integer!]]]
+	Unmap							[function! [this [this!] return: [integer!]]]
 ]
 
 IDXGIDevice1: alias struct! [

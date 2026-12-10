@@ -2207,9 +2207,139 @@ create-4p-matrix: func [
 	true
 ]
 
+copy-keyed-target: func [								;-- a bitmap of what is drawn so far on the image drawn on,
+	ctx		[draw-ctx!]									;-- with its KEY color pixels transparent (null: no memory)
+	img		[red-image!]								;-- the image drawn on
+	key		[red-tuple!]
+	return: [this!]
+	/local
+		this	[this!]
+		dc		[ID2D1DeviceContext]
+		rt		[render-target!]
+		props	[D2D1_BITMAP_PROPERTIES1 value]
+		sz		[SIZE_U! value]
+		bmp		[ptr-value!]
+		cthis	[this!]
+		cbmp	[ID2D1Bitmap1]
+		mapped	[D2D1_MAPPED_RECT value]
+		node	[node!]
+		live	[red-image!]
+		bitmap	[integer!]
+		stride	[integer!]
+		w		[integer!]
+		h		[integer!]
+		s		[byte-ptr!]
+		d		[byte-ptr!]
+		p		[int-ptr!]
+		q		[int-ptr!]
+		v		[integer!]
+		a		[integer!]
+		r		[integer!]
+		g		[integer!]
+		b		[integer!]
+		kr		[integer!]
+		kg		[integer!]
+		kb		[integer!]
+		dr		[integer!]
+		dg		[integer!]
+		db		[integer!]
+		copied?	[logic!]
+		bthis	[this!]
+][
+	this: as this! ctx/dc
+	dc: as ID2D1DeviceContext this/vtbl
+	w: IMAGE_WIDTH(img/size)
+	h: IMAGE_HEIGHT(img/size)
+	kr: key/array1 and FFh
+	kg: key/array1 >> 8 and FFh
+	kb: key/array1 >> 16 and FFh
+	node: OS-image/make-image w h null null null	;-- can run the GC: made before its stack cell
+	live: image/init-image as red-image! stack/push* node
+	stride: 0
+	bitmap: OS-image/lock-bitmap live yes			;-- can throw: done before the bitmap to release
+	d: as byte-ptr! OS-image/get-data bitmap :stride
+	props/format: 87								;-- premultiplied BGRA, as the bitmap drawn on, read by the CPU
+	props/alphaMode: 1
+	props/dpiX: as float32! 96.0
+	props/dpiY: as float32! 96.0
+	props/options: 6								;-- D2D1_BITMAP_OPTIONS_CANNOT_DRAW or D2D1_BITMAP_OPTIONS_CPU_READ
+	props/colorContext: null
+	sz/width: w
+	sz/height: h
+	copied?: no
+	if 0 = dc/CreateBitmap2 this sz null 0 props :bmp [
+		cthis: as this! bmp/value
+		cbmp: as ID2D1Bitmap1 cthis/vtbl
+		rt: as render-target! ctx/target
+		dc/Flush this null null						;-- draws the pending commands first
+		if all [
+			0 = cbmp/CopyFromBitmap cthis null rt/bitmap null
+			0 = cbmp/Map cthis 1 mapped				;-- D2D1_MAP_OPTIONS_READ
+		][
+			s: mapped/bits
+			loop h [								;-- unpremultiplied, as the image has them after the draw
+				p: as int-ptr! s
+				q: as int-ptr! d
+				loop w [
+					v: p/value
+					a: v >>> 24
+					r: v >> 16 and FFh
+					g: v >> 8 and FFh
+					b: v and FFh
+					dr: r * 255 - (kr * a)			;-- 255 times the distance to the key premultiplied
+					dg: g * 255 - (kg * a)
+					db: b * 255 - (kb * a)
+					either all [					;-- the key premultiplied and rounded, as the bitmap
+						dr > -128					;-- has it: dropped (unpremultiplied, it can differ
+						dr < 128					;-- from the key)
+						dg > -128
+						dg < 128
+						db > -128
+						db < 128
+					][
+						v: 0
+					][
+						if all [
+							a <> 0
+							a <> 255
+						][
+							r: r * 255 + (a >> 1) / a
+							g: g * 255 + (a >> 1) / a
+							b: b * 255 + (a >> 1) / a
+							if r > 255 [r: 255]		;-- a color above its alpha
+							if g > 255 [g: 255]
+							if b > 255 [b: 255]
+							v: a << 24 or (r << 16) or (g << 8) or b
+						]
+					]
+					q/value: v
+					p: p + 1
+					q: q + 1
+				]
+				s: s + mapped/pitch
+				d: d + stride
+			]
+			cbmp/Unmap cthis
+			copied?: yes
+		]
+		cbmp/Release cthis
+	]
+	OS-image/unlock-bitmap live bitmap
+	bthis: null
+	if all [
+		copied?
+		0 = dc/CreateBitmapFromWicBitmap2 this OS-image/get-handle live yes null :bmp
+	][
+		bthis: as this! bmp/value
+	]
+	OS-image/delete live/node						;-- the bitmap has its pixels
+	stack/pop 1
+	bthis
+]
+
 OS-draw-image: func [
 	ctx			[draw-ctx!]
-	image		[red-image!]
+	img			[red-image!]
 	start		[red-pair!]
 	end			[red-pair!]
 	key-color	[red-tuple!]
@@ -2251,17 +2381,34 @@ OS-draw-image: func [
 		sz		[SIZE_U! value]
 		ibmp	[ID2D1Bitmap]
 		drawn	[red-image!]
+		source	[red-image!]
+		kimg	[red-image! value]
 ][
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	drawn: as red-image! ctx/image
-	same-img?: all [drawn <> null drawn/node = image/node]
-	ithis: OS-image/get-handle image yes
+	same-img?: all [drawn <> null drawn/node = img/node]
+	source: img									;-- the image whose pixels are drawn: IMG or its keyed copy
+	if all [
+		key-color <> null
+		not same-img?
+	][
+		source: image/get-keyed img key-color :kimg
+	]
+	ithis: OS-image/get-handle source yes
 	if null? ithis [return 0]
 
 	window?: null? ctx/image					;-- window targets all draw on d2d-ctx: their bitmaps can be kept
 	bthis: null
-	if window? [bthis: OS-image/cached-bitmap image]
+	if window? [bthis: OS-image/cached-bitmap source]
+	if all [									;-- the image drawn on, keyed: a copy of what is drawn on it so far
+		same-img?
+		key-color <> null
+	][
+		bthis: copy-keyed-target ctx img key-color
+		if null? bthis [return DRAW_OUT_OF_MEMORY]
+		same-img?: no
+	]
 	if same-img? [								;-- the image drawn on: a copy of what is drawn on it so far (an EndDraw
 		props/format: 87						;-- would break the command list of a pattern or of a shadowed command)
 		props/alphaMode: 1						;-- premultiplied BGRA, 96 DPI: as a bitmap made from the image
@@ -2269,8 +2416,8 @@ OS-draw-image: func [
 		props/dpiY: as float32! 96.0
 		props/options: 0
 		props/colorContext: null
-		sz/width: IMAGE_WIDTH(image/size)
-		sz/height: IMAGE_HEIGHT(image/size)
+		sz/width: IMAGE_WIDTH(img/size)
+		sz/height: IMAGE_HEIGHT(img/size)
 		if 0 <> dc/CreateBitmap2 this sz null 0 props :bmp [return DRAW_OUT_OF_MEMORY]
 		bthis: as this! bmp/value
 		ibmp: as ID2D1Bitmap bthis/vtbl
@@ -2286,12 +2433,12 @@ OS-draw-image: func [
 			return DRAW_OUT_OF_MEMORY
 		]
 		bthis: as this! bmp/value
-		if window? [OS-image/keep-bitmap image bthis]
+		if window? [OS-image/keep-bitmap source bthis]
 	]
 	d2db: as IUnknown bthis/vtbl
 	either null? start [x: F32_0 y: F32_0][GET_PAIR_XY(start x y)]
-	width: as float32! IMAGE_WIDTH(image/size)
-	height: as float32! IMAGE_HEIGHT(image/size)
+	width: as float32! IMAGE_WIDTH(source/size)
+	height: as float32! IMAGE_HEIGHT(source/size)
 	size/width: width
 	size/height: height
 

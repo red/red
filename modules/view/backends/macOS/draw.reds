@@ -1250,6 +1250,8 @@ OS-draw-image: func [
 		pt		[red-point2D!]
 		live?	[logic!]
 		drawn	[red-image!]
+		live	[red-image!]
+		kimg	[red-image! value]
 ][
 	drawn: as red-image! dc/image
 	live?: all [drawn <> null drawn/node = src/node]	;-- the image drawn on: draw its pixels drawn so far
@@ -1259,8 +1261,14 @@ OS-draw-image: func [
 	][
 		x: 0 y: 0 w: 0 h: 0
 		if live? [src: live-image dc src]
+		live: src
+		if key-color <> null [src: image/get-keyed src key-color :kimg]
 		image/any-resize src dst crop1 start end :x :y :w :h
-		if live? [OS-image/delete src/node stack/pop 1]
+		if live? [
+			image/drop-keyed live/node
+			OS-image/delete live/node
+			stack/pop 1
+		]
 		if dst/header = TYPE_NONE [return 0]
 		handle: OS-image/to-cgimage dst
 		CG-draw-image dc/raw handle x y w h
@@ -1298,6 +1306,8 @@ OS-draw-image: func [
 			true [return 0]
 		]
 		if live? [src: live-image dc src]
+		live: src
+		if key-color <> null [src: image/get-keyed src key-color :kimg]
 		handle: OS-image/to-cgimage src
 		unless null? crop1 [
 			handle: CGImageCreateWithImageInRect handle
@@ -1308,7 +1318,11 @@ OS-draw-image: func [
 		unless null? crop1 [
 			CGImageRelease handle
 		]
-		if live? [OS-image/delete src/node stack/pop 1]
+		if live? [
+			image/drop-keyed live/node
+			OS-image/delete live/node
+			stack/pop 1
+		]
 	]
 	0
 ]
