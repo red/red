@@ -437,13 +437,49 @@ OS-image: context [
 		no
 	]
 
+	straight-row: func [								;-- N premultiplied pixels from SRC, straight in DST:
+		src			[int-ptr!]							;-- color * 255 / alpha, rounded (TBL: update-buffer)
+		dst			[int-ptr!]
+		n			[integer!]
+		tbl			[int-ptr!]
+		/local
+			v		[integer!]
+			a		[integer!]
+			k		[integer!]
+			r		[integer!]
+			g		[integer!]
+			b		[integer!]
+			end		[int-ptr!]
+	][
+		copy-memory as byte-ptr! dst as byte-ptr! src n * 4	;-- opaque and transparent pixels are the same
+		end: src + n
+		while [src < end][
+			v: src/value
+			a: v >>> 24
+			if all [
+				a <> 255
+				a <> 0
+			][
+				k: tbl/a
+				r: v >> 16 and FFh
+				g: v >> 8 and FFh
+				b: v and FFh
+				if r > a [r: a]							;-- not premultiplied: taken as the brightest
+				if g > a [g: a]
+				if b > a [b: a]
+				dst/value: a << 24 or (r * k + 32768 >> 16 << 16) or (g * k + 32768 >> 16 << 8) or (b * k + 32768 >> 16)
+			]
+			src: src + 1
+			dst: dst + 1
+		]
+	]
+
 	update-buffer: func [								;-- after draws on the image of INODE: the pixels they
-		inode		[img-node!]							;-- changed get WIC's straight colors, the others keep
+		inode		[img-node!]							;-- changed get their straight colors, the others keep
 		/local											;-- the buffer's exact ones (premultiplied, several
-			unk		[IUnknown]							;-- colors can share a value)
-			cthis	[this!]
-			conv	[IWICFormatConverter]
-			row-rc	[RECT! value]
+			IFAC	[IWICImagingFactory]				;-- colors can share a value); with no buffer kept, a
+			unk		[IUnknown]							;-- new one gets every pixel
+			bitmap	[com-ptr! value]
 			blk		[this!]
 			tlk		[this!]
 			brow	[byte-ptr!]
@@ -451,6 +487,7 @@ OS-image: context [
 			bstride	[integer!]
 			tstride	[integer!]
 			w		[integer!]
+			tbl		[int-ptr!]
 			row		[int-ptr!]
 			heap	[int-ptr!]
 			s		[int-ptr!]
@@ -461,10 +498,24 @@ OS-image: context [
 			g		[integer!]
 			x		[integer!]
 			converted? [logic!]
+			new?	[logic!]
 	][
 		w: IMAGE_WIDTH(inode/size)
+		new?: null? inode/buffer
+		if new? [
+			IFAC: as IWICImagingFactory wic-factory/vtbl
+			if 0 <> IFAC/CreateBitmap wic-factory w IMAGE_HEIGHT(inode/size) as int-ptr! GUID_WICPixelFormat32bppBGRA WICBitmapCacheOnLoad :bitmap [exit]
+			inode/buffer: bitmap/value
+			inode/flags: inode/flags or IMG_NODE_HAS_BUFFER
+		]
+		tbl: system/stack/allocate 254					;-- 255 / alpha in 16.16, rounded up: c * 255 / alpha
+		a: 1											;-- rounded, exact for every c <= alpha
+		while [a < 255][
+			tbl/a: 255 << 16 + a - 1 / a
+			a: a + 1
+		]
 		heap: null
-		either w <= 1024 [row: system/stack/allocate w][	;-- a row of WIC's straight colors
+		either w <= 1024 [row: system/stack/allocate w][	;-- a row of straight colors
 			heap: allocate-virtual w * 4 no
 			row: heap
 		]
@@ -478,41 +529,37 @@ OS-image: context [
 			tstride: 0
 			brow: as byte-ptr! get-data as integer! blk :bstride
 			trow: as byte-ptr! get-data as integer! tlk :tstride
-			cthis: to-bgra inode/handle no					;-- as get-buffer makes a new buffer
-			conv: as IWICFormatConverter cthis/vtbl
-			row-rc/x: 0
-			row-rc/y: 0
-			row-rc/w: w
-			row-rc/h: 1
 			loop IMAGE_HEIGHT(inode/size) [
 				s: as int-ptr! brow
 				t: as int-ptr! trow
-				converted?: no
-				x: 1
-				while [x <= w][
-					v: s/x
-					a: v >>> 24
-					if a <> 255 [							;-- premultiplied as WIC does it: x * a / 255
-						rb: v and 00FF00FFh * a + 00800080h	;-- rounded = (y + (y >> 8)) >> 8, y = x * a + 128;
-						rb: rb >>> 8 and 00FF00FFh + rb >>> 8 and 00FF00FFh	;-- red and blue at once
-						g: v >>> 8 and FFh * a + 128
-						g: g >> 8 + g >> 8
-						v: a << 24 or rb or (g << 8)
-					]
-					if t/x <> v [							;-- drawn on
-						unless converted? [
-							conv/CopyPixels cthis as int-ptr! row-rc w * 4 w * 4 as byte-ptr! row
-							converted?: yes
+				either new? [
+					straight-row t s w tbl
+				][
+					converted?: no
+					x: 1
+					while [x <= w][
+						v: s/x
+						a: v >>> 24
+						if a <> 255 [							;-- premultiplied as WIC does it: x * a / 255
+							rb: v and 00FF00FFh * a + 00800080h	;-- rounded = (y + (y >> 8)) >> 8, y = x * a + 128;
+							rb: rb >>> 8 and 00FF00FFh + rb >>> 8 and 00FF00FFh	;-- red and blue at once
+							g: v >>> 8 and FFh * a + 128
+							g: g >> 8 + g >> 8
+							v: a << 24 or rb or (g << 8)
 						]
-						s/x: row/x
+						if t/x <> v [							;-- drawn on
+							unless converted? [
+								straight-row t row w tbl
+								converted?: yes
+							]
+							s/x: row/x
+						]
+						x: x + 1
 					]
-					x: x + 1
 				]
-				row-rc/y: row-rc/y + 1
 				brow: brow + bstride
 				trow: trow + tstride
 			]
-			COM_SAFE_RELEASE(unk cthis)
 			inode/flags: inode/flags and (not IMG_NODE_UPDATE_BUFFER)
 		]
 		COM_SAFE_RELEASE(unk tlk)
@@ -541,11 +588,8 @@ OS-image: context [
 			inode/flags and IMG_NODE_MODIFIED <> 0
 			premul? <> pre?
 		][
-			if all [
-				inode/flags and IMG_NODE_UPDATE_BUFFER <> 0	;-- drawn on: the buffer kept through the draws
-				inode/buffer <> null							;-- gets their pixels first
-			][
-				get-buffer img/node
+			if inode/flags and IMG_NODE_UPDATE_BUFFER <> 0 [	;-- drawn on: the buffer gets their pixels first
+				get-buffer img/node								;-- (made if none was kept)
 			]
 			new-h: either null? inode/buffer [
 				to-bgra h premul?
@@ -615,10 +659,10 @@ OS-image: context [
 		h: inode/buffer
 		if all [
 			inode/flags and IMG_NODE_UPDATE_BUFFER <> 0
-			inode/flags and IMG_NODE_WICBITMAP <> 0
-			h <> null										;-- kept through the draws (get-wicbitmap)
-		][
+			inode/flags and IMG_NODE_WICBITMAP <> 0			;-- drawn on: the buffer kept through the draws
+		][													;-- (get-wicbitmap) or a new one
 			update-buffer inode								;-- clears UPDATE_BUFFER, unless a lock fails
+			h: inode/buffer
 		]
 		if inode/flags and IMG_NODE_UPDATE_BUFFER <> 0 [
 			inode/flags: inode/flags and (not (IMG_NODE_UPDATE_BUFFER or IMG_NODE_HAS_BUFFER))

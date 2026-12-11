@@ -870,6 +870,72 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw translucent colors on an image"
+	;-- colors are straight: 255.0.0 at opacity 155 on a transparent pixel reads 255.0.0.100
+	da-near?: func [a [tuple!] b [tuple!]][				;-- each value within 1 (blended on 8 bits)
+		repeat i 4 [if 1 < absolute a/:i - b/:i [return false]]
+		true
+	]
+	da-fill: [pen off fill-pen 255.0.0.100 box 0x0 4x4]
+
+	--test-- "draw-alpha-1"								;-- on a transparent image
+		da-img: make image! [4x4 0.0.0.255]
+		draw da-img da-fill
+		--assert da-img/6 = 255.0.0.100
+	--test-- "draw-alpha-2"								;-- on transparent pixels that have a color
+		da-img: make image! [4x4 10.200.30.255]
+		draw da-img da-fill
+		--assert da-img/6 = 255.0.0.100
+	--test-- "draw-alpha-3"								;-- on translucent pixels: 225.07 24.43 3.66 78.43
+		da-img: make image! [4x4 10.200.30.200]
+		draw da-img da-fill
+		--assert da-near? da-img/6 225.24.4.78
+	--test-- "draw-alpha-4"								;-- two draws, no read between: 71.83 0 183.17 39.22
+		da-img: make image! [4x4 0.0.0.255]
+		draw da-img da-fill
+		draw da-img [pen off fill-pen 0.0.255.100 box 0x0 4x4]
+		--assert da-near? da-img/6 72.0.183.39
+	--test-- "draw-alpha-5"								;-- a translucent image drawn on it
+		da-img: make image! [4x4 0.0.0.255]
+		da-src: make image! [4x4 0.0.255.100]
+		draw da-img [image da-src]
+		--assert da-img/6 = 0.0.255.100
+	--test-- "draw-alpha-6"								;-- drawn on itself: shows the fill
+		da-img: make image! [8x4 0.0.0.255]
+		draw da-img [pen off fill-pen 255.0.0.100 box 0x0 4x4 image da-img 4x0]
+		--assert da-img/(6x2) = 255.0.0.100
+	--test-- "draw-alpha-7"								;-- the same, with a translucent pixel in the image
+		da-img: make image! [8x4 0.0.0.255]
+		da-img/(8x4): 10.200.30.200
+		draw da-img [pen off fill-pen 255.0.0.100 box 0x0 4x4 image da-img 4x0]
+		--assert da-img/(6x2) = 255.0.0.100
+	--test-- "draw-alpha-8"								;-- a translucent pixel poked after a draw on an opaque image
+		da-img: make image! [4x4 10.200.30]
+		draw da-img [pen off fill-pen 0.0.255 box 0x0 1x1]
+		da-img/6: 10.200.30.200
+		draw da-img da-fill
+		--assert da-near? da-img/6 225.24.4.78
+	--test-- "draw-alpha-9"								;-- its alpha set after a draw on it opaque
+		da-img: make image! [4x4 10.200.30]
+		draw da-img [pen off fill-pen 0.0.255 box 0x0 1x1]
+		da-img/alpha: append/dup copy #{} #{C8} 16
+		draw da-img da-fill
+		--assert da-near? da-img/6 225.24.4.78
+	--test-- "draw-alpha-10"							;-- two pixels side by side: 239.51 2.82 8.45 39.22
+		da-img: make image! [2x1 10.200.30.200]
+		da-img/2: 200.10.30.100
+		draw da-img [pen off fill-pen 255.0.0.100 box 0x0 2x1]
+		--assert da-near? da-img/1 225.24.4.78
+		--assert da-near? da-img/2 240.3.8.39
+	--test-- "draw-alpha-11"								;-- two draws, read through a copy: 71.83 0 183.17 39.22
+		da-img: make image! [4x4 0.0.0.255]
+		draw da-img da-fill
+		draw da-img [pen off fill-pen 0.0.255.100 box 0x0 4x4]
+		da-img: copy da-img
+		--assert da-img/6 = 72.0.183.39
+
+===end-group===
+
 ===start-group=== "draw image keeps the pixels of its image"
 	;-- 98.0.0 and 99.0.0 at opacity 64: premultiplied on 8 bits, the two are one value; 100.0.0 is transparent
 	ks-img: make image! [3x1 98.0.0.191]
