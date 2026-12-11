@@ -901,6 +901,55 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw on an image keeps the pixels it leaves"
+	;-- 98.0.0, 99.0.0 and 100.0.0 at opacity 64: premultiplied on 8 bits, the three are one value
+	kp-colors: [98.0.0.191 99.0.0.191 100.0.0.191]
+	kp-make-image: func [return: [image!] /local img][
+		img: make image! [4x1 0.0.0]
+		repeat i 3 [img/:i: kp-colors/:i]
+		img
+	]
+	kp-get-left: func [img [image!]][reduce [img/1 img/2 img/3]]	;-- the 3 pixels left by kp-mark
+	kp-mark: [pen off fill-pen 0.0.255 box 3x0 4x1]		;-- draws on the 4th pixel only
+	kp-mark2: [pen off fill-pen 0.255.0 box 3x0 4x1]
+
+	--test-- "draw-keep-1"
+		kp-img: kp-make-image
+		draw kp-img kp-mark
+		--assert kp-colors = kp-get-left kp-img
+	--test-- "draw-keep-2" --assert kp-img/4 = 0.0.255.0
+	--test-- "draw-keep-3"								;-- a second draw, after a read
+		draw kp-img kp-mark2
+		--assert kp-colors = kp-get-left kp-img
+	--test-- "draw-keep-4"								;-- two draws, no read between
+		kp-img: kp-make-image
+		draw kp-img kp-mark
+		draw kp-img kp-mark2
+		--assert kp-colors = kp-get-left kp-img
+	--test-- "draw-keep-5"								;-- copied after a draw
+		kp-img: kp-make-image
+		draw kp-img kp-mark
+		kp-copy: copy kp-img
+		--assert kp-colors = kp-get-left kp-copy
+	--test-- "draw-keep-6" --assert kp-copy/4 = 0.0.255.0
+	--test-- "draw-keep-7"								;-- copied after a draw, a read, a draw: has the second draw
+		kp-img: kp-make-image
+		draw kp-img kp-mark
+		pick kp-img 1
+		draw kp-img kp-mark2
+		kp-copy: copy kp-img
+		--assert kp-copy/4 = 0.255.0.0
+	--test-- "draw-keep-8" --assert kp-img/4 = 0.255.0.0
+	if system/platform <> 'macOS [						;-- macOS draws in a premultiplied context: such a color is lost
+		--test-- "draw-keep-9"							;-- a transparent pixel's color, in an otherwise opaque image
+			kp-img: make image! [4x1 255.255.255.0]
+			kp-img/1: 98.0.0.255
+			draw kp-img kp-mark
+			--assert kp-img/1 = 98.0.0.255
+	]
+
+===end-group===
+
 ;-- TODO: test more commands once the coordinate system mess is dealt with
 
 ]]
