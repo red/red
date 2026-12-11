@@ -244,6 +244,22 @@ img: make image! 2x2
 		]
 		img2: try [load/as save/as make binary! 0 img 'png 'png]
 		--assert to logic! all [image? img2 img2/rgb = img/rgb]
+
+	--test-- "PNG keeps every color at every alpha, transparent pixels included"
+		img-rgb: make binary! 196608
+		img-alpha: make binary! 65536
+		repeat y 256 [
+			repeat x 256 [
+				append img-rgb x - 1
+				append img-rgb 256 - x
+				append img-rgb x - 1
+				append img-alpha y - 1
+			]
+		]
+		img: make image! reduce [256x256 img-rgb img-alpha]
+		img2: load/as save/as make binary! 0 img 'png 'png
+		--assert img2/rgb = img-rgb
+		--assert img2/alpha = img-alpha
 ===end-group===
 
 ===start-group=== "image save errors"

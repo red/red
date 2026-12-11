@@ -940,13 +940,52 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		kp-copy: copy kp-img
 		--assert kp-copy/4 = 0.255.0.0
 	--test-- "draw-keep-8" --assert kp-img/4 = 0.255.0.0
-	if system/platform <> 'macOS [						;-- macOS draws in a premultiplied context: such a color is lost
-		--test-- "draw-keep-9"							;-- a transparent pixel's color, in an otherwise opaque image
-			kp-img: make image! [4x1 255.255.255.0]
-			kp-img/1: 98.0.0.255
-			draw kp-img kp-mark
-			--assert kp-img/1 = 98.0.0.255
+	--test-- "draw-keep-9"								;-- a transparent pixel's color, in an otherwise opaque image
+		kp-img: make image! [4x1 255.255.255.0]
+		kp-img/1: 98.0.0.255
+		draw kp-img kp-mark
+		--assert kp-img/1 = 98.0.0.255
+
+	kp-make-grid: function [								;-- every (color, alpha) pair on 256x256, plus a row to draw on
+		return: [image!]
+	][
+		rgb: make binary! 197376
+		alpha: make binary! 65792
+		repeat y 256 [
+			repeat x 256 [
+				append rgb x - 1
+				append rgb 256 - x
+				append rgb x - 1
+				append alpha y - 1
+			]
+		]
+		append/dup rgb #{00} 768
+		append/dup alpha #{00} 256
+		make image! reduce [256x257 rgb alpha]
 	]
+	kp-get-grid: func [img [image!]][						;-- the 65,536 pixels left by kp-row-mark
+		reduce [copy/part img/rgb 196608 copy/part img/alpha 65536]
+	]
+	kp-row-mark: [pen off fill-pen 0.0.255 box 0x256 1x257]
+
+	--test-- "draw-keep-10"								;-- every pair, 82.173.82.5 and transparent colors included
+		kp-img: kp-make-grid
+		kp-left: kp-get-grid kp-img
+		draw kp-img kp-row-mark
+		--assert kp-left = kp-get-grid kp-img
+	--test-- "draw-keep-11"								;-- then saved and loaded as PNG
+		kp-img: load/as save/as #{} kp-img 'png 'png
+		--assert kp-left = kp-get-grid kp-img
+	--test-- "draw-keep-12"								;-- decoded, drawn on before any read
+		kp-png: save/as copy #{} kp-make-grid 'png
+		kp-img: load/as kp-png 'png
+		draw kp-img kp-row-mark
+		--assert kp-left = kp-get-grid kp-img
+	--test-- "draw-keep-13"								;-- decoded, drawn on before any read, then saved and loaded
+		kp-img: load/as kp-png 'png
+		draw kp-img kp-row-mark
+		kp-img: load/as save/as copy #{} kp-img 'png 'png
+		--assert kp-left = kp-get-grid kp-img
 
 ===end-group===
 

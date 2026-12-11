@@ -12,11 +12,17 @@ Red/System [
 
 #define IMG_NODE_HAS_BUFFER		1
 #define IMG_NODE_MODIFIED		2
+#define IMG_NODE_USED			4
+
+#define kCGImageCachingDefault		0			;-- CGImageSetCachingFlags values
+#define kCGImageCachingTransient	1
+#define RTLD_DEFAULT				-2
 
 OS-image: context [
 
 	img-node!: alias struct! [
-		flags	[integer!]	;-- bit 0: if set, has buffer | bit 1: if set, buffer has been modified
+		flags	[integer!]	;-- bit 0: if set, has buffer | bit 1: if set, buffer has been modified | bit 2: if set,
+							;-- handle requested by to-cgimage since it was made
 		handle	[int-ptr!]
 		buffer	[int-ptr!]
 		size	[integer!]
@@ -121,6 +127,38 @@ OS-image: context [
 				image		[integer!]
 				return:		[integer!]
 			]
+			CGImageGetBitmapInfo: "CGImageGetBitmapInfo" [
+				image		[integer!]
+				return:		[integer!]
+			]
+			CGImageGetBitsPerComponent: "CGImageGetBitsPerComponent" [
+				image		[integer!]
+				return:		[integer!]
+			]
+			CGImageGetBitsPerPixel: "CGImageGetBitsPerPixel" [
+				image		[integer!]
+				return:		[integer!]
+			]
+			CGImageGetBytesPerRow: "CGImageGetBytesPerRow" [
+				image		[integer!]
+				return:		[integer!]
+			]
+			CGImageGetColorSpace: "CGImageGetColorSpace" [
+				image		[integer!]
+				return:		[integer!]
+			]
+			CGImageGetDataProvider: "CGImageGetDataProvider" [
+				image		[integer!]
+				return:		[integer!]
+			]
+			CGImageGetDecode: "CGImageGetDecode" [
+				image		[integer!]
+				return:		[float32-ptr!]
+			]
+			CGImageGetRenderingIntent: "CGImageGetRenderingIntent" [
+				image		[integer!]
+				return:		[integer!]
+			]
 			CGImageRelease: "CGImageRelease" [
 				image		[integer!]
 			]
@@ -207,6 +245,32 @@ OS-image: context [
 			kUTTypeGIF: "kUTTypeGIF" [integer!]
 			kUTTypePNG: "kUTTypePNG" [integer!]
 			kUTTypeBMP: "kUTTypeBMP" [integer!]
+		]
+		LIBC-file cdecl [
+			dlsym: "dlsym" [
+				handle		[integer!]
+				symbol		[c-string!]
+				return:		[integer!]
+			]
+		]
+	]
+
+	caching-flags!: alias function! [[cdecl] image [integer!] flags [integer!]]
+	caching-fn: 0							;-- CGImageSetCachingFlags (not public): 0 not looked up yet, -1 absent
+
+	set-caching: func [						;-- CG keeps the conversion of each image drawn into a context of
+		image	[integer!]					;-- another format (w * h * 16 bytes into an image, 4 into a window,
+		flags	[integer!]					;-- ~32 kept after their image is gone); a transient image leaves none
+		/local
+			fun [caching-flags!]
+	][
+		if zero? caching-fn [
+			caching-fn: dlsym RTLD_DEFAULT "CGImageSetCachingFlags"
+			if zero? caching-fn [caching-fn: -1]
+		]
+		if all [image <> 0 caching-fn <> -1][	;-- no CGImage for an empty image or crop
+			fun: as caching-flags! caching-fn
+			fun image flags
 		]
 	]
 
@@ -434,8 +498,8 @@ OS-image: context [
 		all [info > 0 info < 5]
 	]
 
-	unpremultiply-data: func [
-		buf			[int-ptr!]
+	unpremultiply-data: func [				;-- straight ARGB pixels, rounded to the nearest
+		buf			[int-ptr!]				;-- null: a new buffer, else the image's pixels, updated
 		data		[float32-ptr!]			;-- pre-multiplied RGBA 128bit float32
 		num			[integer!]				;-- number of pixel
 		return:		[int-ptr!]
@@ -450,7 +514,9 @@ OS-image: context [
 			gg		[integer!]
 			bb		[integer!]
 			aa		[integer!]
+			keep?	[logic!]
 	][
+		keep?: buf <> null					;-- a pixel left transparent keeps its color, which DATA lost
 		if null? buf [buf: as int-ptr! allocate num * 4]
 		p: buf
 		loop num [
@@ -466,21 +532,114 @@ OS-image: context [
 				g: g / a
 				b: b / a
 			]
-			aa: as-integer (a * as float32! 255.0)
-			rr: as-integer (r * as float32! 255.0)
-			gg: as-integer (g * as float32! 255.0)
-			bb: as-integer (b * as float32! 255.0)
+			aa: as-integer (a * as float32! 255.0) + as float32! 0.5
+			rr: as-integer (r * as float32! 255.0) + as float32! 0.5
+			gg: as-integer (g * as float32! 255.0) + as float32! 0.5
+			bb: as-integer (b * as float32! 255.0) + as float32! 0.5
 			if aa or rr or gg or bb and FFFFFF00h <> 0 [	;-- interpolation can undershoot or overshoot
 				if aa < 0 [aa: 0] if aa > 255 [aa: 255]
 				if rr < 0 [rr: 0] if rr > 255 [rr: 255]
 				if gg < 0 [gg: 0] if gg > 255 [gg: 255]
 				if bb < 0 [bb: 0] if bb > 255 [bb: 255]
 			]
-			p/value: aa << 24 or (rr << 16) or (gg << 8) or bb
+			unless all [keep? aa = 0 p/value >>> 24 = 0][
+				p/value: aa << 24 or (rr << 16) or (gg << 8) or bb
+			]
 			p: p + 1
 			data: data + 4
 		]
 		buf
+	]
+
+	premultiply-data: func [				;-- straight ARGB pixels to pre-multiplied RGBA 128bit float32,
+		buf			[int-ptr!]				;-- the values CG gives them: c * k * (a * k), k = 1 / 255
+		data		[float32-ptr!]
+		num			[integer!]				;-- number of pixel
+		/local
+			k		[float32-ptr!]			;-- k/(i + 1): i * k
+			f		[float32!]
+			p		[float32-ptr!]
+			z		[int-ptr!]
+			i		[integer!]
+			v		[integer!]
+	][
+		k: as float32-ptr! system/stack/allocate 256
+		f: (as float32! 1.0) / as float32! 255.0
+		p: k
+		i: 0
+		while [i < 256][
+			p/value: (as float32! i) * f
+			p: p + 1
+			i: i + 1
+		]
+		loop num [
+			v: buf/value
+			either v >>> 24 = 0 [
+				z: as int-ptr! data
+				z/1: 0 z/2: 0 z/3: 0 z/4: 0
+			][
+				p: k + (v >>> 24)
+				f: p/value
+				data/4: f
+				p: k + (v >> 16 and FFh)
+				data/1: p/value * f
+				p: k + (v >> 8 and FFh)
+				data/2: p/value * f
+				p: k + (v and FFh)
+				data/3: p/value * f
+			]
+			buf: buf + 1
+			data: data + 4
+		]
+	]
+
+	straight-copy: func [				;-- IMAGE (colors not premultiplied, alpha INFO) reading its alpha
+		image	[integer!]				;-- as padding: drawn, it gives the color of every pixel, those
+		info	[integer!]				;-- fully transparent included; 0 if refused
+		width	[integer!]
+		height	[integer!]
+		return: [integer!]
+		/local
+			bmp-info [integer!]
+	][
+		bmp-info: CGImageGetBitmapInfo image
+		CGImageCreate
+			width
+			height
+			CGImageGetBitsPerComponent image
+			CGImageGetBitsPerPixel image
+			CGImageGetBytesPerRow image
+			CGImageGetColorSpace image
+			bmp-info and FFFFFFE0h or (info + 2)	;-- kCGImageAlphaNoneSkipLast or First
+			CGImageGetDataProvider image
+			CGImageGetDecode image
+			no
+			CGImageGetRenderingIntent image
+	]
+
+	draw-alpha: func [					;-- sets the alpha of the BUF pixels to IMAGE's
+		buf		[int-ptr!]
+		image	[integer!]
+		width	[integer!]
+		height	[integer!]
+		/local
+			alpha	[byte-ptr!]
+			p		[byte-ptr!]
+			ctx		[integer!]
+			rect	[NSRect!]
+	][
+		alpha: as byte-ptr! allocate-virtual width * height no	;-- zeroed: drawing leaves transparent pixels untouched
+		ctx: CGBitmapContextCreate alpha width height 8 width 0 7	;-- kCGImageAlphaOnly
+		rect: make-rect 0 0 width height
+		CGContextDrawImage ctx rect/x rect/y rect/w rect/h image
+		CGContextRelease ctx
+		p: alpha
+		loop width * height [
+			buf/value: buf/value and 00FFFFFFh or ((as-integer p/value) << 24)
+			buf: buf + 1
+			p: p + 1
+		]
+		free-virtual as int-ptr! alpha
 	]
 
 	data-to-image: func [				;-- convert CGImage or NSData to OS handle or internal buffer
@@ -502,6 +661,8 @@ OS-image: context [
 			alpha?		[logic!]
 			buf			[byte-ptr!]
 			p			[byte-ptr!]
+			src			[integer!]
+			straight?	[logic!]
 	][
 		either cgimage? [
 			image: as-integer data
@@ -520,8 +681,16 @@ OS-image: context [
 		width: CGImageGetWidth as int-ptr! image
 		height: CGImageGetHeight as int-ptr! image
 
+		src: 0
+		info: CGImageGetAlphaInfo image
+		if any [info = 3 info = 4][				;-- kCGImageAlphaLast or First: colors not premultiplied
+			src: straight-copy image info width height
+		]
+		straight?: src <> 0
+		unless straight? [src: image]
+
 		bytes-row: width * 4
-		either alpha? [
+		either all [alpha? not straight?][
 			info: 2101h		;-- kCGImageAlphaPremultipliedLast | kCGBitmapFloatComponents
 			n: 4
 		][
@@ -532,12 +701,17 @@ OS-image: context [
 		rect: make-rect 0 0 width height
 		buf: zero-alloc height * bytes-row * n		;-- drawing leaves transparent pixels untouched
 		ctx: CGBitmapContextCreate buf width height 8 * n bytes-row * n color-space info
-		CGContextDrawImage ctx rect/x rect/y rect/w rect/h image
+		CGContextDrawImage ctx rect/x rect/y rect/w rect/h src
 
-		if alpha? [
-			p: buf
-			buf: as byte-ptr! unpremultiply-data null as float32-ptr! buf width * height
-			free p
+		either straight? [
+			CGImageRelease src
+			draw-alpha as int-ptr! buf image width height
+		][
+			if alpha? [
+				p: buf
+				buf: as byte-ptr! unpremultiply-data null as float32-ptr! buf width * height
+				free p
+			]
 		]
 
 		CGColorSpaceRelease color-space
@@ -704,41 +878,63 @@ OS-image: context [
 		as int-ptr! img
 	]
 
-	to-cgimage: func [
-		img		[red-image!]
+	to-cgimage: func [					;-- the CGImage of new pixels is transient: drawn once, it leaves
+		img		[red-image!]			;-- nothing in CG's cache; requested again, it gets cached
 		return: [integer!]
 		/local
 			inode	[img-node!]
 			cgimage [int-ptr!]
 	][
 		inode: as img-node! (as series! img/node/value) + 1
-		if inode/flags and IMG_NODE_MODIFIED <> 0 [
-			cgimage: make-cgimage img
-			if inode/handle <> null [CGImageRelease as-integer inode/handle]
-			inode/handle: cgimage
-			inode/flags: IMG_NODE_HAS_BUFFER
+		case [
+			inode/flags and IMG_NODE_MODIFIED <> 0 [
+				cgimage: make-cgimage img
+				set-caching as-integer cgimage kCGImageCachingTransient
+				if inode/handle <> null [CGImageRelease as-integer inode/handle]
+				inode/handle: cgimage
+				inode/flags: IMG_NODE_HAS_BUFFER or IMG_NODE_USED
+			]
+			inode/flags and IMG_NODE_USED <> 0 [
+				set-caching as-integer inode/handle kCGImageCachingDefault
+			]
+			inode/flags and IMG_NODE_HAS_BUFFER <> 0 [	;-- first request of ctx-to-image's
+				inode/flags: inode/flags or IMG_NODE_USED
+			]
+			true []								;-- decoded, never read: CG's default caching
 		]
 		as-integer inode/handle
 	]
 
-	to-bitmap-ctx: func [
-		img		[integer!]
+	to-bitmap-ctx: func [				;-- a float context holding IMG's pixels, to draw on
+		img		[red-image!]
 		return: [int-ptr!]
 		/local
+			inode		[img-node!]
 			color-space [integer!]
 			width		[integer!]
 			height		[integer!]
 			rect		[NSRect!]
 			ctx			[integer!]
+			handle		[integer!]
 	][
-		color-space: CGColorSpaceCreateDeviceRGB
-		width: CGImageGetWidth as int-ptr! img
-		height: CGImageGetHeight as int-ptr! img
+		lock-bitmap img no						;-- decoded, never read: its pixels, before the copy of the draw loses
+		inode: as img-node! (as series! img/node/value) + 1	;-- the colors of the transparent ones
+		handle: as-integer inode/handle
+		width: IMAGE_WIDTH(img/size)
+		height: IMAGE_HEIGHT(img/size)
 
-		rect: make-rect 0 0 width height
+		color-space: CGColorSpaceCreateDeviceRGB
 		ctx: CGBitmapContextCreate null width height 32 width * 16 color-space 2101h
-		CGContextDrawImage ctx rect/x rect/y rect/w rect/h img
 		CGColorSpaceRelease color-space
+		either any [							;-- CG keeps the float conversion of each integer image drawn
+			inode/flags and IMG_NODE_MODIFIED <> 0	;-- here (w * h * 16 bytes, ~32 kept): the buffer goes in
+			32 <> CGImageGetBitsPerComponent handle	;-- directly unless the handle is the float copy of the last draw
+		][
+			premultiply-data inode/buffer as float32-ptr! CGBitmapContextGetData ctx width * height
+		][
+			rect: make-rect 0 0 width height
+			CGContextDrawImage ctx rect/x rect/y rect/w rect/h handle
+		]
 		as int-ptr! ctx
 	]
 
@@ -753,12 +949,11 @@ OS-image: context [
 		inode: as img-node! (as series! img/node/value) + 1
 		CGImageRelease as-integer inode/handle
 		inode/handle: as int-ptr! CGBitmapContextCreateImage ctx
+		set-caching as-integer inode/handle kCGImageCachingTransient	;-- as to-cgimage's
 		image/drop-keyed img/node
-		if inode/flags <> 0 [
-			data: as float32-ptr! CGBitmapContextGetData ctx
-			unpremultiply-data inode/buffer data IMAGE_WIDTH(img/size) * IMAGE_HEIGHT(img/size)
-			inode/flags: IMG_NODE_HAS_BUFFER
-		]
+		data: as float32-ptr! CGBitmapContextGetData ctx
+		unpremultiply-data inode/buffer data IMAGE_WIDTH(img/size) * IMAGE_HEIGHT(img/size)
+		inode/flags: IMG_NODE_HAS_BUFFER
 		CGContextRelease ctx
 	]
 
@@ -776,6 +971,8 @@ OS-image: context [
 			ok			[integer!]
 			bin			[red-binary!]
 			s			[series!]
+			inode		[img-node!]
+			copy?		[logic!]
 	][
 		switch format [
 			IMAGE_BMP  [type: kUTTypeBMP]
@@ -786,16 +983,24 @@ OS-image: context [
 			default    [probe "Cannot find image encoder" return null]
 		]
 
-		img: to-cgimage image
+		inode: as img-node! (as series! image/node/value) + 1
+		copy?: inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- the buffer is exact, the CGImage can be
+		either copy? [									;-- the float copy of a draw
+			img: as-integer make-cgimage image
+		][
+			img: to-cgimage image
+		]
 		data: CFDataCreateMutable 0 0					;-- for any target: SAVE writes the file
 		dst: CGImageDestinationCreateWithData data type 1 0
 		if zero? dst [
 			CFRelease data
+			if copy? [CGImageRelease img]
 			fire [TO_ERROR(access bad-media)]
 		]
 		CGImageDestinationAddImage dst img 0
 		ok: (as integer! CGImageDestinationFinalize dst) and FFh	;-- C bool: only AL is set
 		CFRelease dst
+		if copy? [CGImageRelease img]
 		if zero? ok [
 			CFRelease data
 			fire [TO_ERROR(access bad-media)]

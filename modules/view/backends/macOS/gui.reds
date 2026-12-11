@@ -2658,7 +2658,7 @@ OS-do-draw: func [
 	/local
 		ctx [int-ptr!]
 ][
-	ctx: OS-image/to-bitmap-ctx OS-image/to-cgimage img
+	ctx: OS-image/to-bitmap-ctx img
 	catch RED_THROWN_ERROR [do-draw ctx img cmds yes no no no]
 	if system/thrown = RED_THROWN_ERROR [OS-image/CGContextRelease as-integer ctx re-throw]	;-- image left as it was
 	OS-image/ctx-to-image img as-integer ctx

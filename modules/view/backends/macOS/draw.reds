@@ -1313,6 +1313,7 @@ OS-draw-image: func [
 			handle: CGImageCreateWithImageInRect handle
 						as float32! crop.x as float32! crop.y
 						as float32! crop.w as float32! crop.h
+			OS-image/set-caching handle kCGImageCachingTransient	;-- made for this draw only
 		]
 		CG-draw-image dc/raw handle x y w h
 		unless null? crop1 [
