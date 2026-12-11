@@ -870,6 +870,50 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw image into itself as a bitmap brush"
+	;-- a brush of the image drawn on shows what the same draw drew before it: as a brush of a copy made there
+	if system/platform <> 'macOS [						;-- macOS has no bitmap brush
+		dsb-count-diffs: func [							;-- dt-diff of an image of color drawn with all steps in one block,
+			color	[tuple!]							;-- dsb-src being that image, and one drawn with each step in turn,
+			steps	[block!]							;-- dsb-src being a copy of it made before the step
+			return: [integer!]
+			/local
+				img ref [image!]
+				cmds step [block!]
+		][
+			ref: make image! reduce [8x8 color]
+			cmds: make block! 16
+			foreach step steps [
+				dsb-src: copy ref
+				draw ref step
+				append cmds step
+			]
+			img: make image! reduce [8x8 color]
+			dsb-src: img
+			draw img cmds
+			dt-diff img ref
+		]
+		dsb-fill: [pen off fill-pen 0.0.200 box 0x0 4x4]
+		dsb-stroke: [pen 0.0.200 fill-pen 0.0.200 box 0x0 4x4]		;-- no `pen off`: GDI+ then strokes no `pen bitmap`
+		dsb-box: [pen off fill-pen bitmap dsb-src box 4x4 8x8]
+
+		--test-- "draw-self-brush-1" --assert 0 = dsb-count-diffs 255.0.255 reduce [dsb-fill dsb-box]
+		--test-- "draw-self-brush-2" --assert 0 = dsb-count-diffs 255.0.255.100 reduce [dsb-fill dsb-box]
+		--test-- "draw-self-brush-3"
+			--assert 0 = dsb-count-diffs 255.0.255 reduce [dsb-stroke [line-width 4 pen bitmap dsb-src 0x0 4x4 line 0x6 8x6]]
+		--test-- "draw-self-brush-4"
+			--assert 0 = dsb-count-diffs 255.0.255.100 reduce [dsb-stroke [line-width 4 pen bitmap dsb-src 0x0 4x4 line 0x6 8x6]]
+		--test-- "draw-self-brush-5"					;-- each brush shows the pixels drawn before it
+			--assert 0 = dsb-count-diffs 255.0.255 reduce [
+				dsb-fill
+				[pen off fill-pen bitmap dsb-src box 4x4 8x8 fill-pen 0.200.0 box 0x0 4x4]
+				[pen off fill-pen bitmap dsb-src box 0x4 4x8]
+			]
+		--test-- "draw-self-brush-6"
+			--assert 0 = dsb-count-diffs 255.0.255 reduce [dsb-fill [pen off fill-pen pattern 8x8 [fill-pen bitmap dsb-src box 0x0 8x8] box 4x4 8x8]]
+	]
+===end-group===
+
 ===start-group=== "draw translucent colors on an image"
 	;-- colors are straight: 255.0.0 at opacity 155 on a transparent pixel reads 255.0.0.100
 	da-near?: func [a [tuple!] b [tuple!]][				;-- each value within 1 (blended on 8 bits)

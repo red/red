@@ -2207,6 +2207,42 @@ create-4p-matrix: func [
 	true
 ]
 
+copy-target: func [										;-- a bitmap of what is drawn so far on the image drawn on
+	ctx		[draw-ctx!]									;-- (null: no memory); the draw locks the image's own bitmap,
+	img		[red-image!]								;-- and an EndDraw would break the command list of a pattern
+	return: [this!]										;-- or of a shadowed command
+	/local
+		this	[this!]
+		dc		[ID2D1DeviceContext]
+		rt		[render-target!]
+		props	[D2D1_BITMAP_PROPERTIES1 value]
+		sz		[SIZE_U! value]
+		bmp		[ptr-value!]
+		bthis	[this!]
+		ibmp	[ID2D1Bitmap]
+][
+	this: as this! ctx/dc
+	dc: as ID2D1DeviceContext this/vtbl
+	props/format: 87									;-- premultiplied BGRA, 96 DPI: as a bitmap made from the image
+	props/alphaMode: 1
+	props/dpiX: as float32! 96.0
+	props/dpiY: as float32! 96.0
+	props/options: 0
+	props/colorContext: null
+	sz/width: IMAGE_WIDTH(img/size)
+	sz/height: IMAGE_HEIGHT(img/size)
+	if 0 <> dc/CreateBitmap2 this sz null 0 props :bmp [return null]
+	bthis: as this! bmp/value
+	ibmp: as ID2D1Bitmap bthis/vtbl
+	rt: as render-target! ctx/target
+	dc/Flush this null null								;-- draws the pending commands first
+	if 0 <> ibmp/CopyFromBitmap bthis null rt/bitmap null [
+		ibmp/Release bthis
+		return null
+	]
+	bthis
+]
+
 copy-keyed-target: func [								;-- a bitmap of what is drawn so far on the image drawn on,
 	ctx		[draw-ctx!]									;-- with its KEY color pixels transparent (null: no memory)
 	img		[red-image!]								;-- the image drawn on
@@ -2376,10 +2412,6 @@ OS-draw-image: func [
 		pt		[red-point2D!]
 		window?	[logic!]
 		imode	[integer!]
-		rt		[render-target!]
-		props	[D2D1_BITMAP_PROPERTIES1 value]
-		sz		[SIZE_U! value]
-		ibmp	[ID2D1Bitmap]
 		drawn	[red-image!]
 		source	[red-image!]
 		kimg	[red-image! value]
@@ -2409,24 +2441,9 @@ OS-draw-image: func [
 		if null? bthis [return DRAW_OUT_OF_MEMORY]
 		same-img?: no
 	]
-	if same-img? [								;-- the image drawn on: a copy of what is drawn on it so far (an EndDraw
-		props/format: 87						;-- would break the command list of a pattern or of a shadowed command)
-		props/alphaMode: 1						;-- premultiplied BGRA, 96 DPI: as a bitmap made from the image
-		props/dpiX: as float32! 96.0
-		props/dpiY: as float32! 96.0
-		props/options: 0
-		props/colorContext: null
-		sz/width: IMAGE_WIDTH(img/size)
-		sz/height: IMAGE_HEIGHT(img/size)
-		if 0 <> dc/CreateBitmap2 this sz null 0 props :bmp [return DRAW_OUT_OF_MEMORY]
-		bthis: as this! bmp/value
-		ibmp: as ID2D1Bitmap bthis/vtbl
-		rt: as render-target! ctx/target
-		dc/Flush this null null					;-- draws the pending commands first
-		if 0 <> ibmp/CopyFromBitmap bthis null rt/bitmap null [
-			ibmp/Release bthis
-			return DRAW_OUT_OF_MEMORY
-		]
+	if same-img? [								;-- the image drawn on: a copy of what is drawn on it so far
+		bthis: copy-target ctx img
+		if null? bthis [return DRAW_OUT_OF_MEMORY]
 	]
 	if null? bthis [
 		if 0 <> dc/CreateBitmapFromWicBitmap2 this ithis null :bmp [
@@ -2630,6 +2647,8 @@ OS-draw-brush-bitmap: func [
 		ithis	[this!]
 		bmp		[ptr-value!]
 		unk		[IUnknown]
+		bthis	[this!]
+		drawn	[red-image!]
 ][
 	ithis: OS-image/get-handle img yes
 	if null? ithis [							;-- empty image: paints nothing
@@ -2640,10 +2659,18 @@ OS-draw-brush-bitmap: func [
 	height: as float32! OS-image/height? img/node
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
-	dc/CreateBitmapFromWicBitmap2 this ithis null :bmp
-	_OS-draw-brush-bitmap ctx as this! bmp/value width height crop-1 crop-2 mode brush?
-	ithis: as this! bmp/value
-	COM_SAFE_RELEASE(unk ithis)
+	drawn: as red-image! ctx/image
+	either all [
+		drawn <> null
+		drawn/node = img/node
+	][
+		bthis: copy-target ctx img				;-- the image drawn on: what is drawn on it so far
+	][
+		dc/CreateBitmapFromWicBitmap2 this ithis null :bmp
+		bthis: as this! bmp/value
+	]
+	_OS-draw-brush-bitmap ctx bthis width height crop-1 crop-2 mode brush?
+	COM_SAFE_RELEASE(unk bthis)
 ]
 
 OS-draw-brush-pattern: func [
