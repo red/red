@@ -977,6 +977,93 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		draw da-img [pen off fill-pen 0.0.255.100 box 0x0 4x4]
 		da-img: copy da-img
 		--assert da-img/6 = 72.0.183.39
+	--test-- "draw-alpha-12"							;-- a wide line, no fill: the pixels past its path
+		da-img: make image! [8x8 0.0.0.255]
+		draw da-img [pen 255.0.0.100 line-width 6 line 4x0 4x8]
+		--assert da-near? da-img/(2x4) 255.0.0.100
+	--test-- "draw-alpha-13"							;-- a shadow, apart from what casts it
+		da-img: make image! [12x12 0.0.0.255]
+		draw da-img [pen off fill-pen 255.0.0 shadow 6x6 0 0 0.0.0 box 0x0 4x4]
+		--assert da-near? da-img/(9x9) 0.0.0.0
+	--test-- "draw-alpha-14"							;-- text
+		da-img: make image! [40x20 0.0.0.255]
+		draw da-img [pen 255.0.0 text 0x0 "MMM"]
+		--assert da-img/alpha <> append/dup copy #{} #{FF} 800
+	if image? try [draw 1x1 compose [text 0x0 (rtd-layout ["M"])]][	;-- GDI+ draws no rich-text on images
+		--test-- "draw-alpha-15"						;-- rich-text, no background color
+			da-rt: rtd-layout ["MMM"]
+			da-rt/color: none
+			da-img: make image! [40x20 0.0.0.255]
+			draw da-img compose [text 0x0 (da-rt)]
+			--assert da-img/alpha <> append/dup copy #{} #{FF} 800
+		--test-- "draw-alpha-16"						;-- rich-text on its background color
+			da-rt: rtd-layout ["M"]
+			da-rt/size: 40x20
+			da-rt/color: 0.0.255
+			da-img: make image! [40x20 0.0.0.255]
+			draw da-img compose [text 0x0 (da-rt)]
+			--assert da-near? da-img/(40x20) 0.0.255.0
+	]
+	--test-- "draw-alpha-17"							;-- an image drawn bigger, turned
+		da-img: make image! [20x20 0.0.0.255]
+		da-src: make image! [2x2 255.0.0.100]
+		draw da-img [rotate 90 10x10 image da-src 0x0 8x8]
+		--assert da-near? da-img/(17x5) 255.0.0.100
+	--test-- "draw-alpha-18"							;-- an opaque image, its last pixel made transparent
+		da-img: make image! [4x4 10.200.30]
+		da-img/16: 0.0.0.255
+		draw da-img da-fill
+		--assert da-img/16 = 255.0.0.100
+	--test-- "draw-alpha-19"							;-- an opaque image, its alpha changed
+		da-img: make image! [4x4 10.200.30]
+		da-img/alpha: #{000000000000000000000000000000FF}
+		draw da-img da-fill
+		--assert da-img/16 = 255.0.0.100
+	--test-- "draw-alpha-20"							;-- made with an alpha binary, its last pixel transparent
+		da-img: make image! reduce [4x4 #{0A0B0C} #{000000000000000000000000000000FF}]
+		draw da-img da-fill
+		--assert da-img/16 = 255.0.0.100
+	--test-- "draw-alpha-21"							;-- a part of a transparent image
+		da-img: copy/part make image! [8x8 0.0.0.255] 4x4
+		draw da-img da-fill
+		--assert da-img/16 = 255.0.0.100
+	--test-- "draw-alpha-22"							;-- a copy of a transparent image
+		da-img: copy make image! [4x4 0.0.0.255]
+		draw da-img da-fill
+		--assert da-img/16 = 255.0.0.100
+	--test-- "draw-alpha-23"							;-- drawn twice, its last pixel transparent
+		da-img: make image! [4x4 10.200.30]
+		da-img/16: 0.0.0.255
+		draw da-img [pen off fill-pen 0.0.255 box 0x0 1x1]
+		draw da-img da-fill
+		--assert da-img/16 = 255.0.0.100
+	--test-- "draw-alpha-24"							;-- a transparent PNG image loaded
+		da-img: load/as save/as #{} make image! [4x4 0.0.0.255] 'png 'png
+		draw da-img da-fill
+		--assert da-img/16 = 255.0.0.100
+	--test-- "draw-alpha-25"							;-- opacity 1 on a transparent pixel: the color itself
+		da-img: make image! [4x4 0.0.0.255]
+		draw da-img [pen off fill-pen 100.150.200.254 box 0x0 4x4]
+		--assert da-img/6 = 100.150.200.254
+	--test-- "draw-alpha-26"							;-- opacity 5 on a translucent pixel: 17.64 195.76 44.43 196.08
+		da-img: make image! [4x4 10.200.30.200]
+		draw da-img [pen off fill-pen 100.150.200.250 box 0x0 4x4]
+		--assert da-img/6 = 18.196.44.196
+	--test-- "draw-alpha-27"							;-- a gradient
+		da-img: make image! [4x4 0.0.0.255]
+		draw da-img [pen off fill-pen linear 255.0.0.100 255.0.0.100 0x0 4x0 box 0x0 4x4]
+		--assert da-near? da-img/6 255.0.0.100
+	--test-- "draw-alpha-28"							;-- text keeps its place
+		da-img: make image! [40x20 0.0.0.255]
+		draw da-img [pen 255.0.0 text 20x0 "MM"]
+		da-n: 0
+		repeat da-y 20 [repeat da-x 18 [if da-img/(as-pair da-x da-y) <> 0.0.0.255 [da-n: da-n + 1]]]
+		--assert da-n = 0
+		--assert da-img/alpha <> append/dup copy #{} #{FF} 800
+	--test-- "draw-alpha-29"							;-- a second shape leaves the first one's pixels
+		da-img: make image! [8x8 0.0.0.255]
+		draw da-img [pen off fill-pen 255.0.0.100 box 0x0 8x8 fill-pen 0.0.255.100 box 0x0 2x2]
+		--assert da-img/(3x3) = 255.0.0.100
 
 ===end-group===
 

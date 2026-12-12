@@ -27,12 +27,14 @@ Red/System [
 #define IMG_NODE_PREMULTIPLIED	16
 #define IMG_NODE_UPDATE_BUFFER	32
 #define IMG_NODE_PAINTED		64
+#define IMG_NODE_OPAQUE			128						;-- with WICBITMAP and no MODIFIED: every pixel is opaque
 
 OS-image: context [
 
 	wic-factory: as this! 0
 	GUID_WICPixelFormat32bppBGRA: declare tagGUID
 	GUID_WICPixelFormat32bppPBGRA: declare tagGUID
+	GUID_WICPixelFormat128bppPRGBAFloat: declare tagGUID
 	GUID_ContainerFormatBmp: declare tagGUID
 	GUID_ContainerFormatPng: declare tagGUID
 	GUID_ContainerFormatJpeg: declare tagGUID
@@ -625,6 +627,7 @@ OS-image: context [
 			h		[this!]
 			IFAC	[IWICImagingFactory]
 			bitmap	[com-ptr! value]
+			opaque	[integer!]
 	][
 		inode: as img-node! (as series! img/node/value) + 1
 		h: get-handle img yes
@@ -633,16 +636,216 @@ OS-image: context [
 			IFAC/CreateBitmapFromSource wic-factory h WICBitmapCacheOnLoad :bitmap
 			inode/handle: bitmap/value
 			if inode/buffer <> null [
-				either keep-straight? inode/buffer img/size [
+				opaque: inode/flags and IMG_NODE_OPAQUE		;-- found opaque (exact-target?): no scan, draws keep it so
+				either all [
+					zero? opaque
+					keep-straight? inode/buffer img/size
+				][
 					inode/flags: IMG_NODE_WICBITMAP or IMG_NODE_PREMULTIPLIED or IMG_NODE_HAS_BUFFER	;-- for the pixels the draw leaves (update-buffer)
 				][
 					COM_SAFE_RELEASE(unk inode/buffer)
-					inode/flags: IMG_NODE_WICBITMAP or IMG_NODE_PREMULTIPLIED
+					inode/flags: IMG_NODE_WICBITMAP or IMG_NODE_PREMULTIPLIED or opaque
 				]
 			]
 			COM_SAFE_RELEASE(unk h)
 			bitmap/value
 		]
+	]
+
+	exact-target?: func [								;-- yes: IMG has a pixel that is not opaque, a draw on it
+		img			[red-image!]						;-- goes on a float bitmap (make-float, set-float); no:
+		return:		[logic!]							;-- OPAQUE set, trusted while the image is unchanged
+		/local
+			inode	[img-node!]
+			unk		[IUnknown]
+			lk		[this!]
+			row		[byte-ptr!]
+			p		[int-ptr!]
+			stride	[integer!]
+	][
+		inode: as img-node! (as series! img/node/value) + 1
+		if inode/flags and (IMG_NODE_OPAQUE or IMG_NODE_WICBITMAP or IMG_NODE_MODIFIED) = (IMG_NODE_OPAQUE or IMG_NODE_WICBITMAP) [
+			return no									;-- drawn on opaque, untouched since
+		]
+		inode/flags: inode/flags and (not IMG_NODE_OPAQUE)
+		lk: lock-wic get-buffer img/node img/size WICBitmapLockRead	;-- the buffer gets earlier draws' pixels first
+		if null? lk [return no]
+		stride: 0
+		row: as byte-ptr! get-data as integer! lk :stride
+		loop IMAGE_HEIGHT(img/size) [
+			p: as int-ptr! row
+			loop IMAGE_WIDTH(img/size) [
+				if p/value >>> 24 <> 255 [
+					COM_SAFE_RELEASE(unk lk)
+					return yes
+				]
+				p: p + 1
+			]
+			row: row + stride
+		]
+		COM_SAFE_RELEASE(unk lk)
+		inode/flags: inode/flags or IMG_NODE_OPAQUE		;-- with WICBITMAP, set by get-wicbitmap: no scan next time
+		no
+	]
+
+	make-float: func [									;-- a 128-bit float WIC bitmap of IMG's pixels, premultiplied
+		img			[red-image!]						;-- as D2D's Premultiply effect does, for a draw on it
+		return:		[this!]								;-- (draw.reds); null if none can be made
+		/local
+			IFAC	[IWICImagingFactory]
+			bitmap	[com-ptr! value]
+			unk		[IUnknown]
+			bmp		[this!]
+			slk		[this!]
+			dlk		[this!]
+			f		[float32-ptr!]
+			d		[float32-ptr!]
+			s		[int-ptr!]
+			srow	[byte-ptr!]
+			drow	[byte-ptr!]
+			sstride	[integer!]
+			dstride	[integer!]
+			v		[integer!]
+			a		[integer!]
+			r		[integer!]
+			g		[integer!]
+			b		[integer!]
+			t		[float!]
+			fa		[float32!]
+	][
+		IFAC: as IWICImagingFactory wic-factory/vtbl
+		if 0 <> IFAC/CreateBitmap wic-factory IMAGE_WIDTH(img/size) IMAGE_HEIGHT(img/size) as int-ptr! GUID_WICPixelFormat128bppPRGBAFloat WICBitmapCacheOnLoad :bitmap [
+			return null
+		]
+		bmp: bitmap/value
+		slk: lock-wic get-buffer img/node img/size WICBitmapLockRead
+		dlk: lock-wic bmp img/size WICBitmapLockWrite
+		if any [null? slk null? dlk][
+			COM_SAFE_RELEASE(unk slk)
+			COM_SAFE_RELEASE(unk dlk)
+			COM_SAFE_RELEASE(unk bmp)
+			return null
+		]
+		f: as float32-ptr! system/stack/allocate 256	;-- C / 255 for each byte C, as D2D reads it
+		v: 0
+		while [v < 256][
+			t: as float! v
+			t: t / 255.0
+			v: v + 1
+			f/v: as float32! t
+		]
+		sstride: 0
+		dstride: 0
+		srow: as byte-ptr! get-data as integer! slk :sstride
+		drow: as byte-ptr! get-data as integer! dlk :dstride
+		loop IMAGE_HEIGHT(img/size) [
+			s: as int-ptr! srow
+			d: as float32-ptr! drow
+			loop IMAGE_WIDTH(img/size) [
+				v: s/value
+				a: v >>> 24 + 1
+				r: v >> 16 and FFh + 1
+				g: v >> 8 and FFh + 1
+				b: v and FFh + 1
+				fa: f/a
+				d/1: f/r * fa							;-- one rounding to float32, as D2D's premultiply
+				d/2: f/g * fa
+				d/3: f/b * fa
+				d/4: fa
+				s: s + 1
+				d: d + 4
+			]
+			srow: srow + sstride
+			drow: drow + dstride
+		]
+		COM_SAFE_RELEASE(unk slk)
+		COM_SAFE_RELEASE(unk dlk)
+		bmp
+	]
+
+	float-rows: func [									;-- H rows of W premultiplied float RGBA pixels from S, PITCH
+		s			[byte-ptr!]							;-- bytes apart, put in D, STRIDE bytes apart, as straight
+		pitch		[integer!]							;-- 8-bit ARGB rounded as GTK's formulas (half up); a pixel
+		d			[byte-ptr!]							;-- of alpha 0 is left as it was if KEY is -1 (nothing drawn:
+		stride		[integer!]							;-- a draw never lowers an alpha), else made 0, as is one of
+		w			[integer!]							;-- the color KEY (RRGGBBh)
+		h			[integer!]
+		key			[integer!]
+		/local
+			p		[float32-ptr!]
+			q		[int-ptr!]
+			v		[integer!]
+			a		[integer!]
+			r		[integer!]
+			g		[integer!]
+			b		[integer!]
+			k		[float!]
+			t		[float!]
+	][
+		loop h [
+			p: as float32-ptr! s
+			q: as int-ptr! d
+			loop w [
+				k: as float! p/4
+				t: k * 255.0 + 0.5
+				a: as integer! t
+				v: 0
+				if a > 0 [
+					k: 255.0 / k
+					t: (as float! p/1) * k + 0.5000153	;-- 1.5E-5 of a level more: a half level that float32
+					r: as integer! t						;-- rounding left just under goes up too
+					t: (as float! p/2) * k + 0.5000153
+					g: as integer! t
+					t: (as float! p/3) * k + 0.5000153
+					b: as integer! t
+					if r > 255 [r: 255]
+					if g > 255 [g: 255]
+					if b > 255 [b: 255]
+					v: a << 24 or (r << 16) or (g << 8) or b
+					if v and 00FFFFFFh = key [v: 0]
+				]
+				if any [v <> 0 key >= 0][q/value: v]
+				p: p + 4
+				q: q + 1
+			]
+			s: s + pitch
+			d: d + stride
+		]
+	]
+
+	set-float: func [									;-- the pixels drawn on the float bitmap SRC (make-float)
+		img			[red-image!]						;-- put in IMG's buffer (float-rows), the handle remade from
+		src			[this!]								;-- it when next needed, SRC freed; no if a lock failed: the
+		return:		[logic!]							;-- buffer is left as it was
+		/local
+			inode	[img-node!]
+			unk		[IUnknown]
+			slk		[this!]
+			blk		[this!]
+			s		[byte-ptr!]
+			d		[byte-ptr!]
+			sstride	[integer!]
+			bstride	[integer!]
+			ok?		[logic!]
+	][
+		slk: lock-wic src img/size WICBitmapLockRead
+		blk: lock-wic get-buffer img/node img/size WICBitmapLockWrite
+		ok?: all [slk <> null blk <> null]
+		if ok? [
+			sstride: 0
+			bstride: 0
+			s: as byte-ptr! get-data as integer! slk :sstride
+			d: as byte-ptr! get-data as integer! blk :bstride
+			float-rows s sstride d bstride IMAGE_WIDTH(img/size) IMAGE_HEIGHT(img/size) -1
+			inode: as img-node! (as series! img/node/value) + 1
+			inode/flags: inode/flags and (not (IMG_NODE_WICBITMAP or IMG_NODE_OPAQUE)) or IMG_NODE_MODIFIED
+			drop-bitmap img/node
+			image/drop-keyed img/node
+		]
+		COM_SAFE_RELEASE(unk slk)
+		COM_SAFE_RELEASE(unk blk)
+		COM_SAFE_RELEASE(unk src)
+		ok?
 	]
 
 	get-buffer: func [
@@ -693,6 +896,7 @@ OS-image: context [
 		UuidFromString "EC5EC8A9-C395-4314-9C77-54D7A935FF70" :IID_IWICImagingFactory
 		UuidFromString "6FDDC324-4E03-4BFE-B185-3D77768DC90F" GUID_WICPixelFormat32bppBGRA
 		UuidFromString "6FDDC324-4E03-4BFE-B185-3D77768DC910" GUID_WICPixelFormat32bppPBGRA
+		UuidFromString "6FDDC324-4E03-4BFE-B185-3D77768DC91A" GUID_WICPixelFormat128bppPRGBAFloat
 		UuidFromString "0AF1D87E-FCFE-4188-BDEB-A7906471CBE3" GUID_ContainerFormatBmp
 		UuidFromString "1B7CFAF4-713F-473C-BBCD-6137425FAEAF" GUID_ContainerFormatPng
 		UuidFromString "19E4A5AA-5662-4FC5-A0C0-1758028E1057" GUID_ContainerFormatJpeg

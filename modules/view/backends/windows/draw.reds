@@ -220,6 +220,7 @@ start-draw: func [
 		factory [ID2D1Factory]
 		rc		[RECT_F! value]
 		wrc		[RECT_STRUCT value]
+		ctrl	[D2D1_RENDERING_CONTROLS value]
 		sym		[integer!]
 		font-clr? [logic!]
 		on-image? [logic!]
@@ -246,17 +247,34 @@ start-draw: func [
 		if on-graphic? [t-mode: 2]	;-- gray scale for transparent target
 	][
 		t-mode: 2
-		wic-bmp: OS-image/get-wicbitmap img
-		OS-image/mark-updated img
+		either all [								;-- `draw` on an image with translucent pixels: on a float
+			null? hWnd								;-- bitmap, whose pixels draw-end puts in the image
+			IMAGE_WIDTH(img/size) <= 32768			;-- (set-float); a wider one takes master's path: D2D's
+			OS-image/exact-target? img				;-- float targets vary from draw to draw past x = 32768
+		][
+			wic-bmp: OS-image/make-float img		;-- the image's pixels, premultiplied in float
+			ctx/exact: wic-bmp
+		][
+			wic-bmp: OS-image/get-wicbitmap img
+			OS-image/mark-updated img
+		]
 		;-- create a bitmap target
 		target: as render-target! zero-alloc size? render-target!
 		target/brushes: as int-ptr! allocate D2D_MAX_BRUSHES * 2 * size? int-ptr!
 
 		zero-memory as byte-ptr! :props size? D2D1_RENDER_TARGET_PROPERTIES
+		if ctx/exact <> null [
+			props/format: 2							;-- DXGI_FORMAT_R32G32B32A32_FLOAT
+			props/alphaMode: 1						;-- D2D1_ALPHA_MODE_PREMULTIPLIED
+		]
 		factory: as ID2D1Factory d2d-factory/vtbl
-		if 0 <> factory/CreateWicBitmapRenderTarget d2d-factory wic-bmp :props :rt [
+		if any [
+			null? wic-bmp
+			0 <> factory/CreateWicBitmapRenderTarget d2d-factory wic-bmp :props :rt
+		][
 			release-ctx ctx							;-- no draw-end follows an error (draw-begin)
 			d2d-release-target target
+			COM_SAFE_RELEASE(IUnk ctx/exact)
 			either null? hWnd [fire [TO_ERROR(internal no-memory)]][	;-- a `draw` on an image: raised
 				report TO_ERROR(internal no-memory) null null null		;-- `to-image` of a face: reported
 				throw RED_THROWN_ERROR
@@ -274,6 +292,11 @@ start-draw: func [
 		target/bitmap: rt/value
 		if hWnd <> null [		;-- to-image face
 			dc/setDpi this current-dpi current-dpi
+		]
+		if ctx/exact <> null [					;-- layers and effects on float buffers too
+			dc/GetRenderingControls this :ctrl
+			ctrl/bufferPrecision: 5					;-- D2D1_BUFFER_PRECISION_32BPC_FLOAT
+			dc/SetRenderingControls this :ctrl
 		]
 	]
 	ctx/dc: as ptr-ptr! this
@@ -430,6 +453,8 @@ draw-end: func [
 		clr		[red-tuple!]
 		rc		[RECT_STRUCT value]
 		hWnd?	[logic!]
+		exact?	[logic!]
+		IUnk	[IUnknown]
 ][
 	if ctx/dpi-binding <> -1 [unbind-window-dpi ctx/dpi-binding]
 	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
@@ -450,6 +475,11 @@ draw-end: func [
 	]
 	dc/EndDraw this null null
 	if hWnd? [dc/SetTarget this null]
+	exact?: yes
+	if ctx/exact <> null [
+		COM_SAFE_RELEASE(IUnk ctx/exact-text)		;-- the 8-bit target of its texts (exact-text)
+		exact?: OS-image/set-float as red-image! ctx/image ctx/exact	;-- the float bitmap's pixels put in the image
+	]
 
 	release-ctx ctx		;@@ Possible improvement: cache resources for window target
 
@@ -483,6 +513,12 @@ draw-end: func [
 	][						;-- image! target
 		d2d-release-target rt
 		dc/Release this
+		if all [
+			not exact?
+			system/thrown = 0						;-- an error of the draw comes first
+		][
+			fire [TO_ERROR(internal no-memory)]		;-- all freed: its pixels could not be put in the image
+		]
 	]
 ]
 
@@ -581,6 +617,137 @@ OS-draw-pen: func [
 	]
 ]
 
+exact-text: func [										;-- the text of LAYOUT at X Y on the float bitmap: drawn on
+	ctx		[draw-ctx!]									;-- an 8-bit target, then its box put on the float one, as on
+	layout	[this!]										;-- an 8-bit target (D2D draws grayscale text heavier on a
+	x		[float32!]									;-- float target); the target is kept for the draw's next
+	y		[float32!]									;-- texts, unless the text is recorded (pattern, shadow)
+	flags	[integer!]
+	/local
+		this	[this!]
+		dc		[ID2D1DeviceContext]
+		lay		[IDWriteTextLayout]
+		tm		[DWRITE_TEXT_METRICS value]
+		img		[red-image!]
+		rt		[render-target!]
+		m		[D2D_MATRIX_3X2_F value]
+		bm		[D2D_MATRIX_3X2_F value]
+		rc		[RECT_F! value]
+		dst		[RECT_F! value]
+		size	[SIZE_F! value]
+		pixels	[SIZE_U! value]
+		fmt		[int-ptr!]
+		brt		[ptr-value!]
+		cdc		[com-ptr! value]
+		tgt		[com-ptr! value]
+		bmp		[com-ptr! value]
+		bthis	[this!]
+		bdc		[ID2D1DeviceContext]
+		px		[float32!]
+		py		[float32!]
+		pad		[float32!]
+		x0		[integer!]
+		y0		[integer!]
+		x1		[integer!]
+		y1		[integer!]
+		i		[integer!]
+		hr		[integer!]
+		ok?		[logic!]
+		keep?	[logic!]
+		IUnk	[IUnknown]
+][
+	this: as this! ctx/dc
+	dc: as ID2D1DeviceContext this/vtbl
+	img: as red-image! ctx/image
+	lay: as IDWriteTextLayout layout/vtbl
+	lay/GetMetrics layout :tm							;-- its box, with a margin of its height for what the
+	pad: tm/height										;-- glyphs draw past it (its layout box is unbounded)
+	dc/GetTransform this :m
+	x0: IMAGE_WIDTH(img/size)							;-- the device box of its corners
+	y0: IMAGE_HEIGHT(img/size)
+	x1: 0
+	y1: 0
+	i: 0
+	while [i < 4][
+		px: either i and 1 = 0 [x + tm/left - pad][x + tm/left + tm/widthTrailing + pad]
+		py: either i and 2 = 0 [y + tm/top - pad][y + tm/top + tm/height + pad]
+		dst/left: (m/_11 * px) + (m/_21 * py) + m/_31
+		dst/top: (m/_12 * px) + (m/_22 * py) + m/_32
+		hr: as integer! floor as float! dst/left
+		if hr < x0 [x0: hr]
+		hr: as integer! ceil as float! dst/left
+		if hr > x1 [x1: hr]
+		hr: as integer! floor as float! dst/top
+		if hr < y0 [y0: hr]
+		hr: as integer! ceil as float! dst/top
+		if hr > y1 [y1: hr]
+		i: i + 1
+	]
+	if x0 < 0 [x0: 0]
+	if y0 < 0 [y0: 0]
+	if x1 > IMAGE_WIDTH(img/size) [x1: IMAGE_WIDTH(img/size)]
+	if y1 > IMAGE_HEIGHT(img/size) [y1: IMAGE_HEIGHT(img/size)]
+	if any [x1 <= x0 y1 <= y0][exit]					;-- nothing on the image
+
+	rt: as render-target! ctx/target
+	dc/GetTarget this :tgt
+	keep?: tgt/value = rt/bitmap						;-- not recorded: its bitmap is drawn now
+	COM_SAFE_RELEASE(IUnk tgt/value)
+	bthis: either keep? [ctx/exact-text][null]
+	if null? bthis [									;-- the size of the image if kept, else of the box
+		pixels/width: either keep? [IMAGE_WIDTH(img/size)][x1 - x0]
+		pixels/height: either keep? [IMAGE_HEIGHT(img/size)][y1 - y0]
+		size/width: as float32! pixels/width
+		size/height: as float32! pixels/height
+		fmt: system/stack/allocate 2					;-- D2D1_PIXEL_FORMAT
+		fmt/1: 87										;-- premultiplied B8G8R8A8, as an image drawn on
+		fmt/2: 1
+		if 0 <> dc/CreateCompatibleRenderTarget this size pixels fmt 0 :brt [fire [TO_ERROR(internal no-memory)]]
+		bthis: as this! brt/value
+		bdc: as ID2D1DeviceContext bthis/vtbl
+		hr: bdc/QueryInterface bthis IID_ID2D1DeviceContext :cdc	;-- for GetTarget
+		bdc/Release bthis
+		if hr <> 0 [fire [TO_ERROR(internal no-memory)]]
+		bthis: cdc/value
+		if keep? [ctx/exact-text: bthis]
+	]
+	bdc: as ID2D1DeviceContext bthis/vtbl
+	rc/left: F32_0										;-- the box, at 0x0 in the 8-bit target
+	rc/top: F32_0
+	rc/right: as float32! x1 - x0
+	rc/bottom: as float32! y1 - y0
+	matrix2d/identity bm
+	bdc/BeginDraw bthis
+	bdc/SetTransform bthis :bm
+	bdc/PushAxisAlignedClip bthis rc 1					;-- D2D1_ANTIALIAS_MODE_ALIASED: only the box changes
+	bdc/Clear bthis to-dx-color FF000000h null			;-- transparent
+	bdc/SetTextAntialiasMode bthis 2					;-- grayscale, as on an image
+	copy-memory as byte-ptr! :bm as byte-ptr! :m size? D2D_MATRIX_3X2_F
+	px: as float32! x0
+	py: as float32! y0
+	bm/_31: m/_31 - px
+	bm/_32: m/_32 - py
+	bdc/SetTransform bthis :bm
+	bdc/DrawTextLayout bthis x y layout ctx/pen flags
+	bdc/PopAxisAlignedClip bthis
+	ok?: 0 = bdc/EndDraw bthis null null
+	bdc/GetTarget bthis :bmp
+	unless keep? [bdc/Release bthis]
+	if any [not ok? null? bmp/value][
+		COM_SAFE_RELEASE(IUnk bmp/value)
+		fire [TO_ERROR(internal no-memory)]
+	]
+	dst/left: px
+	dst/top: py
+	dst/right: as float32! x1
+	dst/bottom: as float32! y1
+	matrix2d/identity bm
+	dc/SetTransform this :bm
+	dc/DrawBitmap2 this as int-ptr! bmp/value dst as float32! 1.0 0 rc null	;-- D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
+	dc/SetTransform this :m
+	COM_SAFE_RELEASE(IUnk bmp/value)
+]
+
 draw-text: func [									;-- BG?: paint a text-box face's color behind its text
 	ctx		[draw-ctx!]
 	pos		[red-pair!]
@@ -657,7 +824,9 @@ draw-text: func [									;-- BG?: paint a text-box face's color behind its text
 	]
 	txt-box-draw-background ctx/target pos layout
 	flags: either win8+? [4][0]	;-- 4: D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT
-	dc/DrawTextLayout this x y layout ctx/pen flags
+	either ctx/exact <> null [exact-text ctx layout x y flags][
+		dc/DrawTextLayout this x y layout ctx/pen flags
+	]
 	if color? [
 		brush/SetColor pen to-dx-color ctx/pen-color null
 	]
@@ -2224,6 +2393,7 @@ copy-target: func [										;-- a bitmap of what is drawn so far on the image d
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	props/format: 87									;-- premultiplied BGRA, 96 DPI: as a bitmap made from the image
+	if ctx/exact <> null [props/format: 2]				;-- the float bitmap drawn on: R32G32B32A32_FLOAT
 	props/alphaMode: 1
 	props/dpiX: as float32! 96.0
 	props/dpiY: as float32! 96.0
@@ -2295,6 +2465,7 @@ copy-keyed-target: func [								;-- a bitmap of what is drawn so far on the ima
 	bitmap: OS-image/lock-bitmap live yes			;-- can throw: done before the bitmap to release
 	d: as byte-ptr! OS-image/get-data bitmap :stride
 	props/format: 87								;-- premultiplied BGRA, as the bitmap drawn on, read by the CPU
+	if ctx/exact <> null [props/format: 2]			;-- the float bitmap drawn on: R32G32B32A32_FLOAT
 	props/alphaMode: 1
 	props/dpiX: as float32! 96.0
 	props/dpiY: as float32! 96.0
@@ -2313,6 +2484,10 @@ copy-keyed-target: func [								;-- a bitmap of what is drawn so far on the ima
 			0 = cbmp/Map cthis 1 mapped				;-- D2D1_MAP_OPTIONS_READ
 		][
 			s: mapped/bits
+			if ctx/exact <> null [					;-- the float bitmap drawn on: its own conversion,
+				OS-image/float-rows s mapped/pitch d stride w h kr << 16 or (kg << 8) or kb
+				h: 0								;-- no row left for the 8-bit loop
+			]
 			loop h [								;-- unpremultiplied, as the image has them after the draw
 				p: as int-ptr! s
 				q: as int-ptr! d

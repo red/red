@@ -277,6 +277,12 @@ D2D1_MAPPED_RECT: alias struct! [
 	bits			[byte-ptr!]
 ]
 
+D2D1_RENDERING_CONTROLS: alias struct! [
+	bufferPrecision	[integer!]
+	tileWidth		[integer!]
+	tileHeight		[integer!]
+]
+
 DXGI_PRESENT_PARAMETERS: alias struct! [
 	DirtyRectsCount	[integer!]
 	pDirtyRects		[RECT_STRUCT]
@@ -1095,7 +1101,7 @@ ID3D11DeviceContext: alias struct! [
 	CreateGradientStopCollection	[CreateGradientStopCollection*]
 	CreateLinearGradientBrush		[CreateLinearGradientBrush*]
 	CreateRadialGradientBrush		[CreateRadialGradientBrush*]
-	CreateCompatibleRenderTarget	[function! [this [this!] size [SIZE_F! value] target [ptr-ptr!] return: [integer!]]]
+	CreateCompatibleRenderTarget	[function! [this [this!] size [SIZE_F!] pixels [SIZE_U!] format [int-ptr!] options [integer!] target [ptr-ptr!] return: [integer!]]]
 	CreateLayer						[function! [this [this!] size [SIZE_F!] layer [ptr-ptr!] return: [integer!]]]
 	CreateMesh						[integer!]
 	DrawLine						[DrawLine*]
@@ -1163,8 +1169,8 @@ ID2D1DeviceContext: alias struct! [
     GetDevice						[function! [this [this!] dev [int-ptr!]]]
     SetTarget						[function! [this [this!] bmp [this!]]]
     GetTarget						[function! [this [this!] bmp [com-ptr!]]]
-    SetRenderingControls			[integer!]
-    GetRenderingControls			[integer!]
+    SetRenderingControls			[function! [this [this!] controls [D2D1_RENDERING_CONTROLS]]]
+    GetRenderingControls			[function! [this [this!] controls [D2D1_RENDERING_CONTROLS]]]
     SetPrimitiveBlend				[integer!]
     GetPrimitiveBlend				[integer!]
     SetUnitMode						[integer!]
