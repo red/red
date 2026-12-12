@@ -97,6 +97,17 @@ clip-edge!: alias struct! [						;-- an edge of a clip outline, from top to bott
 	wb				[integer!]					;-- same for the new shape
 ]
 
+ink!: alias struct! [							;-- a command painting on an image's mask (begin-ink)
+	img				[int-ptr!]					;-- the image's Red stack cell, null: not on a mask
+	left			[integer!]					;-- the box it paints in, in pixels (right, bottom: past the last)
+	top				[integer!]
+	right			[integer!]
+	bottom			[integer!]
+	group?			[logic!]					;-- painted on a group, else its coverage on the mask
+	color			[integer!]					;-- the solid color, straight ARGB (alpha: the opacity)
+	source			[handle!]					;-- cairo's source, set back by end-ink
+]
+
 free-pango-cairo-font: func [
 	dc		[draw-ctx!]
 ][
@@ -948,15 +959,214 @@ blur-mask: func [								;-- blurs mask with a box of size device units
 	]
 ]
 
+get-ink-image: func [							;-- the image whose mask cr paints on (set-ink-image), or null
+	cr			[handle!]
+	return:		[int-ptr!]
+][
+	cairo_surface_get_user_data cairo_get_target cr as int-ptr! :get-ink-image
+]
+
+set-ink-image: func [							;-- surf is the mask of an image (OS-image/begin-draw):
+	surf		[handle!]						;-- each command painted on it is blended on the image
+	img			[int-ptr!]						;-- its Red stack cell: the GC keeps its node current
+][
+	cairo_surface_set_user_data surf as int-ptr! :get-ink-image img null
+]
+
+begin-ink: func [								;-- if cr paints on an image's mask: a solid source paints its coverage, others
+	cr			[handle!]						;-- (all if GROUP?) a group of the box X1 Y1 X2 Y2; end-ink blends it
+	ink			[ink!]
+	x1			[float!]
+	y1			[float!]
+	x2			[float!]
+	y2			[float!]
+	group?		[logic!]
+	/local
+		surf	[handle!]
+		pat		[handle!]
+		path	[handle!]
+		m		[cairo_matrix_t! value]
+		x		[float!]
+		y		[float!]
+		l		[float!]
+		t		[float!]
+		r		[float!]
+		b		[float!]
+		i		[integer!]
+][
+	surf: cairo_get_target cr
+	ink/img: cairo_surface_get_user_data surf as int-ptr! :get-ink-image
+	if null? ink/img [exit]
+	cairo_get_matrix cr m
+	i: 0
+	while [i < 4][									;-- its corners in device space
+		x: either i and 1 = 0 [x1][x2]
+		y: either i < 2 [y1][y2]
+		cairo_matrix_transform_point m :x :y
+		either i = 0 [
+			l: x
+			r: x
+			t: y
+			b: y
+		][
+			if x < l [l: x]
+			if x > r [r: x]
+			if y < t [t: y]
+			if y > b [b: y]
+		]
+		i: i + 1
+	]
+	l: l - 1.0										;-- the pixels its antialiased edges reach
+	t: t - 1.0
+	r: r + 2.0										;-- the same, past the last one
+	b: b + 2.0
+	x: as-float cairo_image_surface_get_width surf
+	y: as-float cairo_image_surface_get_height surf
+	if l < 0.0 [l: 0.0]
+	if t < 0.0 [t: 0.0]
+	if r > x [r: x]
+	if b > y [b: y]
+	unless all [									;-- out of the image, or not numbers
+		l < r
+		t < b
+	][
+		ink/img: null
+		exit
+	]
+	ink/left: as-integer l
+	ink/top: as-integer t
+	ink/right: as-integer r
+	ink/bottom: as-integer b
+	pat: cairo_get_source cr
+	ink/group?: any [
+		group?
+		CAIRO_PATTERN_TYPE_SOLID <> cairo_pattern_get_type pat
+	]
+	either ink/group? [
+		cairo_save cr								;-- its matrix and clip, set back by end-ink
+		cairo_identity_matrix cr					;-- its path kept exact in device space (current point too)
+		path: cairo_copy_path cr
+		cairo_new_path cr
+		cairo_rectangle cr as-float ink/left as-float ink/top as-float ink/right - ink/left as-float ink/bottom - ink/top
+		cairo_clip cr								;-- the group is the box
+		cairo_append_path cr path
+		cairo_path_destroy path
+		cairo_set_matrix cr m
+		cairo_push_group_with_content cr CAIRO_CONTENT_COLOR_ALPHA
+	][
+		x: 0.0
+		y: 0.0
+		l: 0.0
+		t: 0.0
+		cairo_pattern_get_rgba pat :x :y :l :t
+		ink/color: (as-integer t * 255.0 + 0.5) << 24
+			or ((as-integer x * 255.0 + 0.5) << 16)
+			or ((as-integer y * 255.0 + 0.5) << 8)
+			or as-integer l * 255.0 + 0.5
+		ink/source: cairo_pattern_reference pat
+		cairo_set_source_rgba cr 0.0 0.0 0.0 1.0	;-- its coverage only, the color blended exact
+	]
+]
+
+end-ink: func [									;-- cr painted what begin-ink prepared: blended on the image
+	cr			[handle!]
+	ink			[ink!]
+	/local
+		surf	[handle!]
+		pat		[handle!]
+		sp		[integer!]
+		x		[float!]
+		y		[float!]
+][
+	if null? ink/img [exit]
+	either ink/group? [
+		pat: cairo_pop_group cr
+		sp: 0
+		cairo_pattern_get_surface pat :sp
+		surf: as handle! sp
+		cairo_surface_flush surf
+		x: 0.0
+		y: 0.0
+		cairo_surface_get_device_offset surf :x :y		;-- its first pixel at -offset
+		OS-image/blend-group as red-image! ink/img
+			as int-ptr! cairo_image_surface_get_data surf
+			cairo_image_surface_get_stride surf
+			as-integer 0.0 - x
+			as-integer 0.0 - y
+			cairo_image_surface_get_width surf
+			cairo_image_surface_get_height surf
+		cairo_pattern_destroy pat
+		cairo_restore cr
+	][
+		surf: cairo_get_target cr
+		cairo_surface_flush surf
+		OS-image/blend-mask as red-image! ink/img cairo_image_surface_get_stride surf ink/left ink/top ink/right ink/bottom ink/color
+		cairo_surface_mark_dirty_rectangle surf ink/left ink/top ink/right - ink/left ink/bottom - ink/top
+		cairo_set_source cr ink/source
+		cairo_pattern_destroy ink/source
+	]
+]
+
+begin-ink-path: func [							;-- cr fills or strokes its path next (begin-ink)
+	cr			[handle!]
+	ink			[ink!]
+	stroke?		[logic!]
+	/local
+		x1		[float!]
+		y1		[float!]
+		x2		[float!]
+		y2		[float!]
+][
+	ink/img: null
+	if null? get-ink-image cr [exit]
+	x1: 0.0
+	y1: 0.0
+	x2: 0.0
+	y2: 0.0
+	either stroke? [cairo_stroke_extents cr :x1 :y1 :x2 :y2][cairo_path_extents cr :x1 :y1 :x2 :y2]
+	begin-ink cr ink x1 y1 x2 y2 no
+]
+
+begin-ink-text: func [							;-- cr shows layout at its current point next (begin-ink)
+	cr			[handle!]
+	ink			[ink!]
+	layout		[handle!]
+	/local
+		rc		[tagRECT value]
+		x		[float!]
+		y		[float!]
+][
+	ink/img: null
+	if null? get-ink-image cr [exit]
+	x: 0.0
+	y: 0.0
+	cairo_get_current_point cr :x :y
+	pango_layout_get_pixel_extents layout rc null
+	x: (as-float rc/x) + x
+	y: (as-float rc/y) + y
+	begin-ink cr ink x y (as-float rc/width) + x (as-float rc/height) + y yes	;-- its colors: in its attributes
+]
+
 paint-shadow-mask: func [						;-- paints color through mask, placed by its device offset
 	cr			[handle!]
 	mask		[handle!]
 	color		[integer!]
+	/local
+		x		[float!]
+		y		[float!]
+		ink		[ink! value]
 ][
 	cairo_save cr
 	cairo_identity_matrix cr
+	x: 0.0
+	y: 0.0
+	cairo_surface_get_device_offset mask :x :y		;-- its first pixel at -offset
+	x: 0.0 - x
+	y: 0.0 - y
 	set-source-color cr color
+	begin-ink cr ink x y (as-float cairo_image_surface_get_width mask) + x (as-float cairo_image_surface_get_height mask) + y no
 	cairo_mask_surface cr mask 0.0 0.0
+	end-ink cr ink
 	cairo_restore cr
 	cairo_surface_destroy mask
 ]
@@ -1068,6 +1278,7 @@ do-draw-pen: func [
 		y1		[float!]
 		x2		[float!]
 		y2		[float!]
+		ink		[ink! value]
 ][
 	cr: dc/cr
 	either all [dc/pen? dc/line-width?][
@@ -1086,7 +1297,9 @@ do-draw-pen: func [
 		][
 			set-source-color cr dc/pen-color
 		]
+		begin-ink-path cr ink yes
 		cairo_stroke cr
+		end-ink cr ink
 		if restore? [cairo_pattern_set_matrix pattern saved]
 	][
 		cairo_new_path cr
@@ -1104,6 +1317,7 @@ do-draw-path: func [
 		y1		[float!]
 		x2		[float!]
 		y2		[float!]
+		ink		[ink! value]
 ][
 	cr: dc/cr
 	if dc/brush? [
@@ -1122,7 +1336,9 @@ do-draw-path: func [
 		][
 			set-source-color cr dc/brush-color
 		]
+		begin-ink-path cr ink no
 		cairo_fill_preserve cr
+		end-ink cr ink
 		if restore? [cairo_pattern_set_matrix pattern saved]
 	]
 	do-draw-pen dc
@@ -2496,6 +2712,7 @@ OS-draw-font: func [
 			lc		[layout-ctx!]
 			mask?	[logic!]
 			pat		[handle!]
+			ink		[ink! value]
 	][
 		cr: dc/cr
 		cairo_save cr
@@ -2527,6 +2744,7 @@ OS-draw-font: func [
 			pango_attr_list_unref attrs
 		]
 		mask?: gtk-text-has-emoji? text
+		begin-ink-text cr ink layout
 		either mask? [
 			cairo_push_group cr
 			pango_cairo_show_layout cr layout
@@ -2536,6 +2754,7 @@ OS-draw-font: func [
 		][
 			pango_cairo_show_layout cr layout
 		]
+		end-ink cr ink
 		g_object_unref layout
 		cairo_restore cr
 	]
@@ -2568,6 +2787,7 @@ draw-text-box: func [
 		th		[integer!]
 		hsym	[integer!]
 		vsym	[integer!]
+		ink		[ink! value]
 ][
 	values: object/get-values tbox
 	text: as red-string! values + FACE_OBJ_TEXT
@@ -2598,7 +2818,9 @@ draw-text-box: func [
 		GET_PAIR_XY_F(size w h)
 		set-source-color cr get-tuple-color color
 		cairo_rectangle cr x y w h
+		begin-ink-path cr ink no
 		cairo_fill cr
+		end-ink cr ink
 	]
 	para: as red-object! values + FACE_OBJ_PARA
 	if all [
@@ -2643,7 +2865,9 @@ draw-text-box: func [
 	]
 	cairo_move_to cr text-x text-y
 	if force? [set-source-color cr clr]
+	begin-ink-text cr ink layout
 	pango_cairo_show_layout cr layout
+	end-ink cr ink
 	if null? state [g_object_unref layout]
 ]
 
@@ -2888,6 +3112,7 @@ GDK-draw-image: func [
 		absw	[integer!]
 		absh	[integer!]
 		saved	[cairo_matrix_t! value]
+		ink		[ink! value]
 ][
 	if any [
 		null? image
@@ -2913,7 +3138,9 @@ GDK-draw-image: func [
 		ctx-matrix-adapt dc saved
 	]
 	gdk_cairo_set_source_pixbuf cr img 0.0 0.0
+	begin-ink cr ink -1.0 -1.0 (as-float absw + 1) (as-float absh + 1) no	;-- + the pixels its filter reaches
 	cairo_paint cr
+	end-ink cr ink
 	unless null? dc [
 		ctx-matrix-unadapt dc saved
 	]
@@ -2930,6 +3157,7 @@ mark-drawn: func [									;-- IMG's pixbuf was just taken: if the draw is on IM
 	drawn: as red-image! dc/image
 	if all [drawn <> null drawn/node = img/node][
 		OS-image/unlock-bitmap img OS-image/lock-bitmap img yes	;-- a write lock marks it modified
+		OS-image/keep-opaque img						;-- a draw never lowers an alpha
 	]
 ]
 

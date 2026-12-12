@@ -3162,6 +3162,10 @@ GPtrArray!: alias struct! [
 		cairo_push_group: "cairo_push_group" [
 			cr			[handle!]
 		]
+		cairo_push_group_with_content: "cairo_push_group_with_content" [
+			cr			[handle!]
+			content		[integer!]
+		]
 		cairo_pop_group: "cairo_pop_group" [
 			cr			[handle!]
 			return:		[handle!]
@@ -3418,6 +3422,14 @@ GPtrArray!: alias struct! [
 			surf		[int-ptr!]
 			return:		[integer!]
 		]
+		cairo_pattern_get_rgba: "cairo_pattern_get_rgba" [
+			pattern		[handle!]
+			red			[float-ptr!]
+			green		[float-ptr!]
+			blue		[float-ptr!]
+			alpha		[float-ptr!]
+			return:		[integer!]
+		]
 		cairo_pattern_get_type: "cairo_pattern_get_type" [
 			pattern		[handle!]
 			return:		[integer!]
@@ -3634,6 +3646,23 @@ GPtrArray!: alias struct! [
 			x_offset	[float!]
 			y_offset	[float!]
 		]
+		cairo_surface_get_device_offset: "cairo_surface_get_device_offset" [
+			surf		[handle!]
+			x_offset	[float-ptr!]
+			y_offset	[float-ptr!]
+		]
+		cairo_surface_set_user_data: "cairo_surface_set_user_data" [
+			surf		[handle!]
+			key			[int-ptr!]
+			data		[int-ptr!]
+			destroy		[int-ptr!]
+			return:		[integer!]
+		]
+		cairo_surface_get_user_data: "cairo_surface_get_user_data" [
+			surf		[handle!]
+			key			[int-ptr!]
+			return:		[int-ptr!]
+		]
 		cairo_image_surface_get_data: "cairo_image_surface_get_data" [
 			surf		[handle!]
 			return:		[byte-ptr!]
@@ -3646,11 +3675,22 @@ GPtrArray!: alias struct! [
 			surf		[handle!]
 			return:		[integer!]
 		]
+		cairo_image_surface_get_stride: "cairo_image_surface_get_stride" [
+			surf		[handle!]
+			return:		[integer!]
+		]
 		cairo_surface_flush: "cairo_surface_flush" [
 			surf		[handle!]
 		]
 		cairo_surface_mark_dirty: "cairo_surface_mark_dirty" [
 			surf		[handle!]
+		]
+		cairo_surface_mark_dirty_rectangle: "cairo_surface_mark_dirty_rectangle" [
+			surf		[handle!]
+			x			[integer!]
+			y			[integer!]
+			width		[integer!]
+			height		[integer!]
 		]
 		cairo_format_stride_for_width: "cairo_format_stride_for_width" [
 			format		[cairo_format_t!]

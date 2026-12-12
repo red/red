@@ -615,6 +615,7 @@ image: context [
 			]
 		]
 		OS-image/unlock-bitmap img bitmap
+		if method = EXTRACT_RGB [OS-image/keep-opaque img]	;-- the alphas untouched
 		ownership/check as red-value! img words/_poke as red-value! bin img/head 0
 		bin
 	]
@@ -1207,7 +1208,7 @@ image: context [
 			head n i1 i2
 			w1 h1 w2 h2
 			x x1 y1 x2 y2
-			stride1 stride2 [integer!]
+			stride1 stride2 anded [integer!]
 	][
 		if cnt > 1 [--NOT_IMPLEMENTED--]
 		if part > -1 [--NOT_IMPLEMENTED--]
@@ -1248,11 +1249,13 @@ image: context [
 				x2: 0
 				y2: 0
 				n: 0
+				anded: -1									;-- the pixels copied, ANDed: opaque if all are
 				while [all [y1 < h1 y2 < h2]] [
 					while [all [x1 < w1 x2 < w2]] [
 						i1: y1 * w1 + x1 + 1
 						i2: y2 * w2 + x2 + 1
 						bin1/i1: bin2/i2
+						anded: anded and bin2/i2
 						n: n + 1
 						x1: x1 + 1
 						x2: x2 + 1
@@ -1265,6 +1268,7 @@ image: context [
 
 				OS-image/unlock-bitmap img bmp1
 				OS-image/unlock-bitmap img2 bmp2
+				if anded >>> 24 = 255 [OS-image/keep-opaque img]	;-- only opaque pixels written
 
 				x1: x + w2
 				if x1 > w1 [x1: w1]

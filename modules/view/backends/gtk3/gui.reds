@@ -3408,23 +3408,33 @@ OS-do-draw: func [
 		w		[integer!]
 		h		[integer!]
 		bitmap	[integer!]
+		buffer	[int-ptr!]
 		data	[int-ptr!]
 		stride	[integer!]
+		mstride	[integer!]
 ][
 	;; DEBUG: print ["OS-do-draw " image lf]
 	w: IMAGE_WIDTH(img/size)
 	h: IMAGE_HEIGHT(img/size)
 	stride: 0
-	bitmap: OS-image/lock-bitmap img yes
-	data: OS-image/get-data bitmap :stride
+	bitmap: OS-image/lock-bitmap img no					;-- begin-draw marks it written
+	buffer: OS-image/get-data bitmap :stride
+	mstride: cairo_format_stride_for_width CAIRO_FORMAT_A8 w
+	data: OS-image/begin-draw img mstride				;-- BUFFER, or a mask of MSTRIDE bytes per row
 	;; DEBUG: print ["OS-do-draw data " data " size: " w "x" h " stride: " stride lf]
 	;stride: cairo_format_stride_for_width CAIRO_FORMAT_ARGB32 w
-	surf: cairo_image_surface_create_for_data as byte-ptr! data CAIRO_FORMAT_ARGB32 w h stride
+	either data = buffer [
+		surf: cairo_image_surface_create_for_data as byte-ptr! data CAIRO_FORMAT_ARGB32 w h stride
+	][
+		surf: cairo_image_surface_create_for_data as byte-ptr! data CAIRO_FORMAT_A8 w h mstride
+		set-ink-image surf as int-ptr! img				;-- each command blended on the image (begin-ink)
+	]
 	cr: cairo_create surf
 	;; OLD: do-draw cr null cmds no yes yes yes
 	catch RED_THROWN_ERROR [do-draw cr img cmds yes no no no]
 	cairo_destroy cr
 	cairo_surface_destroy surf
+	OS-image/end-draw img
 	;; USELESS NOW???: OS-image/post-transf OS-image/POST-ARGB-TO-ABGR
 	OS-image/unlock-bitmap img bitmap
 	image/drop-keyed img/node							;-- a keyed copy made during the draw

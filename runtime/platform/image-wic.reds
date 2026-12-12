@@ -1060,6 +1060,10 @@ OS-image: context [
 		lock/Release this
 	]
 
+	keep-opaque: func [						;-- OPAQUE is found again once modified (exact-target?)
+		img			[red-image!]
+	][]
+
 	mark-updated: func [
 		img			[red-image!]
 		/local

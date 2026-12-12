@@ -35,6 +35,9 @@ OS-image: context [
 		extID	[integer!]								;-- external resources table ID
 		keyed	[node!]									;-- key slot (image/get-keyed): copy with a key color transparent
 		key		[integer!]								;-- its key color
+		mask	[int-ptr!]								;-- during a draw: its commands' coverage (begin-draw)
+		opaque	[integer!]								;-- its first OPAQUE pixels are opaque (draws keep them so)
+		kept	[integer!]								;-- OPAQUE before the last write lock (keep-opaque)
 	]
 
 	#either OS = 'Windows [
@@ -188,6 +191,8 @@ OS-image: context [
 		]
 		if write? [
 			inode/flags: inode/flags or IMG_NODE_MODIFIED
+			inode/kept: inode/opaque					;-- set back by keep-opaque
+			inode/opaque: 0								;-- any pixel can change
 			image/drop-keyed img/node
 		]
 		as integer! inode
@@ -197,6 +202,15 @@ OS-image: context [
 		img			[red-image!]
 		data		[integer!]
 	][]
+
+	keep-opaque: func [									;-- the write since IMG's write lock kept each alpha
+		img		[red-image!]							;-- or made it opaque: what was known opaque still is
+		/local
+			inode	[img-node!]
+	][
+		inode: as img-node! (as series! img/node/value) + 1
+		inode/opaque: inode/kept
+	]
 
 	get-data: func [
 		handle		[integer!]
@@ -208,6 +222,269 @@ OS-image: context [
 		inode: as img-node! handle
 		stride/value: IMAGE_WIDTH(inode/size) * 4
 		inode/buffer
+	]
+
+	;-- cairo draws premultiplied pixels, the image's are straight: on an image with a translucent pixel, each
+	;-- command is blended on its pixels as soon as it is painted, exact: a solid color through its coverage
+	;-- on a mask (blend-mask), other sources from a group (blend-group).
+
+	begin-draw: func [									;-- the pixels cairo draws on for IMG: its own if all are opaque,
+		img		[red-image!]							;-- else a zeroed mask of STRIDE bytes per row (end-draw frees it)
+		stride	[integer!]
+		return: [int-ptr!]
+		/local
+			inode	[img-node!]
+			p		[int-ptr!]
+			end		[int-ptr!]
+			n		[integer!]
+	][
+		inode: as img-node! (as series! img/node/value) + 1
+		inode/flags: inode/flags or IMG_NODE_MODIFIED	;-- written by the draw (locked for reading)
+		image/drop-keyed img/node
+		n: IMAGE_WIDTH(inode/size) * IMAGE_HEIGHT(inode/size)
+		p: inode/buffer + inode/opaque					;-- the first pixel not known opaque
+		end: inode/buffer + n
+		while [p < end][
+			if p/value >>> 24 <> 255 [
+				inode/opaque: (as-integer p - inode/buffer) >> 2		;-- the next draw looks there first
+				inode/mask: allocate-virtual stride * IMAGE_HEIGHT(inode/size) no	;-- pages made where drawn
+				return inode/mask
+			]
+			p: p + 1
+		]
+		inode/opaque: n
+		inode/buffer
+	]
+
+	blend-mask: func [									;-- blends COLOR (straight, alpha = opacity) through IMG's mask (STRIDE
+		img		[red-image!]							;-- bytes per row) in the box X1 Y1 X2 Y2 (past the last), then clears it
+		stride	[integer!]
+		x1		[integer!]
+		y1		[integer!]
+		x2		[integer!]
+		y2		[integer!]
+		color	[integer!]
+		/local
+			inode	[img-node!]
+			w		[integer!]
+			n		[integer!]
+			row		[byte-ptr!]
+			dst		[int-ptr!]
+			m		[byte-ptr!]
+			d		[int-ptr!]
+			so		[integer!]
+			rgb		[integer!]
+			srb		[integer!]
+			sg		[integer!]
+			cov		[integer!]
+			sa		[integer!]
+			c		[integer!]
+			ca		[integer!]
+			t		[integer!]
+			a		[integer!]
+			half	[integer!]
+			rb		[integer!]
+			g		[integer!]
+			lm		[integer!]
+			lc		[integer!]
+			lr		[integer!]
+	][
+		if any [
+			x2 <= x1
+			y2 <= y1
+		][exit]
+		inode: as img-node! (as series! img/node/value) + 1
+		w: IMAGE_WIDTH(inode/size)
+		n: x2 - x1
+		so: color >>> 24
+		rgb: color and 00FFFFFFh
+		srb: color and 00FF00FFh
+		sg: color >>> 8 and FFh
+		row: (as byte-ptr! inode/mask) + (y1 * stride + x1)
+		dst: inode/buffer + (y1 * w + x1)
+		lm: 0											;-- no pair yet (a covered pixel is not 0)
+		lc: 0
+		lr: 0
+		loop y2 - y1 [
+			m: row
+			d: dst
+			loop n [
+				cov: as-integer m/value
+				if cov <> 0 [
+					c: d/value
+					either all [								;-- the pair before: its result
+						cov = lm
+						c = lc
+					][
+						d/value: lr
+					][
+						lm: cov
+						lc: c
+						sa: cov * so + 128				;-- coverage * opacity / 255, rounded as cairo
+						sa: sa >>> 8 + sa >>> 8
+						ca: c >>> 24
+						case [
+							sa = 0 [0]
+							any [								;-- the color alone
+								sa = 255
+								ca = 0
+							][
+								d/value: sa << 24 or rgb
+							]
+							ca = 255 [					;-- (color * sa + c * (255 - sa)) / 255, rounded
+								t: 255 - sa
+								rb: srb * sa + (c and 00FF00FFh * t) + 00800080h
+								rb: rb >>> 8 and 00FF00FFh + rb >>> 8 and 00FF00FFh
+								g: sg * sa + (c >>> 8 and FFh * t) + 128
+								g: g >>> 8 + g >>> 8
+								d/value: FF000000h or rb or (g << 8)
+							]
+							true [						;-- color = (color * sa * 255 + c * t) / a, alpha = a / 255
+								t: ca * (255 - sa)
+								a: sa * 255 + t
+								half: a >> 1
+								sa: sa * 255
+								d/value: a + 127 / 255 << 24
+									or ((rgb >>> 16 * sa) + (c >> 16 and FFh * t) + half / a << 16)
+									or ((sg * sa) + (c >> 8 and FFh * t) + half / a << 8)
+									or ((rgb and FFh * sa) + (c and FFh * t) + half / a)
+							]
+						]
+						lr: d/value
+					]
+				]
+				m: m + 1
+				d: d + 1
+			]
+			set-memory row null-byte n
+			row: row + stride
+			dst: dst + w
+		]
+	]
+
+	blend-group: func [									;-- blends a group's premultiplied DATA (GW x GH pixels, STRIDE bytes
+		img		[red-image!]							;-- per row) over IMG's pixels at X Y
+		data	[int-ptr!]
+		stride	[integer!]
+		x		[integer!]
+		y		[integer!]
+		gw		[integer!]
+		gh		[integer!]
+		/local
+			inode	[img-node!]
+			w		[integer!]
+			row		[int-ptr!]
+			dst		[int-ptr!]
+			p		[int-ptr!]
+			d		[int-ptr!]
+			tbl		[int-ptr!]
+			s		[integer!]
+			c		[integer!]
+			sa		[integer!]
+			ca		[integer!]
+			t		[integer!]
+			a		[integer!]
+			half	[integer!]
+			k		[integer!]
+			r		[integer!]
+			g		[integer!]
+			b		[integer!]
+			rb		[integer!]
+			ls		[integer!]
+			lc		[integer!]
+			lr		[integer!]
+	][
+		if any [
+			null? data
+			gw <= 0
+			gh <= 0
+		][exit]
+		tbl: system/stack/allocate 254					;-- 255 / alpha in 16.16 rounded up: exact for x <= alpha
+		a: 1
+		while [a < 255][
+			tbl/a: 255 << 16 + a - 1 / a
+			a: a + 1
+		]
+		inode: as img-node! (as series! img/node/value) + 1
+		w: IMAGE_WIDTH(inode/size)
+		row: data
+		dst: inode/buffer + (y * w + x)
+		ls: 0											;-- no pair yet (a drawn pixel is not 0)
+		lc: 0
+		lr: 0
+		loop gh [
+			p: row
+			d: dst
+			loop gw [
+				s: p/value							;-- premultiplied
+				sa: s >>> 24
+				if sa <> 0 [
+					c: d/value						;-- straight
+					either all [								;-- the pair before: its result
+						s = ls
+						c = lc
+					][
+						d/value: lr
+					][
+						ls: s
+						lc: c
+						ca: c >>> 24
+						case [
+							any [								;-- s alone, straight: color * 255 / alpha, rounded
+								sa = 255
+								ca = 0
+							][
+								if sa <> 255 [
+									k: tbl/sa
+									r: s >> 16 and FFh
+									g: s >> 8 and FFh
+									b: s and FFh
+									if r > sa [r: sa]	;-- not premultiplied: taken as the brightest
+									if g > sa [g: sa]
+									if b > sa [b: sa]
+									s: sa << 24 or (r * k + 32768 >> 16 << 16) or (g * k + 32768 >> 16 << 8) or (b * k + 32768 >> 16)
+								]
+								d/value: s
+							]
+							ca = 255 [				;-- s + c * (255 - s.alpha) / 255, rounded as cairo
+								t: 255 - sa
+								rb: c and 00FF00FFh * t + 00800080h
+								rb: rb >>> 8 and 00FF00FFh + rb >>> 8 and 00FF00FFh
+								g: c >>> 8 and FFh * t + 128
+								g: g >>> 8 + g >>> 8
+								d/value: FF000000h or (s and 00FF00FFh + rb) or (s >>> 8 and FFh + g << 8)
+							]
+							true [					;-- color = (s * 255 * 255 + c * t) / a, alpha = a / 255
+								t: ca * (255 - sa)
+								a: sa * 255 + t
+								half: a >> 1
+								d/value: a + 127 / 255 << 24
+									or ((s >> 16 and FFh * 65025) + (c >> 16 and FFh * t) + half / a << 16)
+									or ((s >> 8 and FFh * 65025) + (c >> 8 and FFh * t) + half / a << 8)
+									or ((s and FFh * 65025) + (c and FFh * t) + half / a)
+							]
+						]
+						lr: d/value
+					]
+				]
+				p: p + 1
+				d: d + 1
+			]
+			row: as int-ptr! (as byte-ptr! row) + stride
+			dst: dst + w
+		]
+	]
+
+	end-draw: func [									;-- after a draw on IMG (begin-draw)
+		img		[red-image!]
+		/local
+			inode	[img-node!]
+	][
+		inode: as img-node! (as series! img/node/value) + 1
+		if inode/mask <> null [
+			free-virtual inode/mask
+			inode/mask: null
+		]
 	]
 
 	get-pixel: func [
@@ -242,6 +519,12 @@ OS-image: context [
 			node/buffer: pixbuf-to-buf node/handle
 		]
 		node/flags: node/flags or IMG_NODE_MODIFIED
+		if all [
+			color >>> 24 <> 255
+			index < node/opaque
+		][
+			node/opaque: index
+		]
 		image/drop-keyed bitmap
 		buf: node/buffer + index
 		buf/value: color
@@ -305,6 +588,14 @@ OS-image: context [
 		inode/buffer: buffer
 		inode/size: height << 16 or width
 		inode/keyed: null
+		inode/mask: null
+		inode/opaque: 0
+		if all [
+			handle <> null
+			not gdk_pixbuf_get_has_alpha handle
+		][
+			inode/opaque: width * height				;-- a pixbuf with no alpha: opaque
+		]
 		inode/extID: externals/store node image/ext-type
 		node
 	]
@@ -417,9 +708,13 @@ OS-image: context [
 			alpha	[byte-ptr!]
 			len		[integer!]
 			len2	[integer!]
+			known	[integer!]
+			node	[node!]
+			inode	[img-node!]
 	][
 		scan0: as int-ptr! allocate width * height * 4
 		y: 0
+		known: width * height							;-- the first pixels opaque
 		either null? color [
 			either rgb-bin <> null [
 				len: binary/rs-length? rgb-bin
@@ -437,6 +732,12 @@ OS-image: context [
 					pos: width * y + x + 1
 					either len2 > 0 [
 						a: 255 - as-integer alpha/1
+						if all [
+							a <> 255
+							known >= pos
+						][
+							known: pos - 1
+						]
 						alpha: alpha + 1
 						len2: len2 - 1
 					][a: 255]
@@ -455,6 +756,7 @@ OS-image: context [
 		][
 			r: color/array1
 			a: either TUPLE_SIZE?(color) = 3 [255][255 - (r >>> 24)]
+			if a <> 255 [known: 0]
 			r: r >> 16 and FFh or (r and FF00h) or (r and FFh << 16) or (a << 24)
 			while [y < height][
 				x: 0
@@ -466,7 +768,10 @@ OS-image: context [
 				y: y + 1
 			]
 		]
-		make-node null scan0 IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED width height
+		node: make-node null scan0 IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED width height
+		inode: as img-node! (as series! node/value) + 1
+		inode/opaque: known
+		node
 	]
 
 	make-pixbuf: func [
@@ -613,6 +918,7 @@ OS-image: context [
 			handle0	[int-ptr!]
 			handle	[int-ptr!]
 			scan0	[int-ptr!]
+			inode	[img-node!]
 	][
 		inode0: as img-node! (as series! src/node/value) + 1
 		handle0: inode0/handle
@@ -623,6 +929,8 @@ OS-image: context [
 		either inode0/flags and IMG_NODE_HAS_BUFFER <> 0 [		;-- the pixbuf can be older than the buffer
 			scan0: as int-ptr! allocate pixels
 			dst/node: make-node null scan0 IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED width height
+			inode: as img-node! (as series! dst/node/value) + 1
+			inode/opaque: inode0/opaque
 			copy-memory as byte-ptr! scan0 as byte-ptr! inode0/buffer pixels
 		][
 			handle: gdk_pixbuf_copy handle0
@@ -654,6 +962,7 @@ OS-image: context [
 			chs		[integer!]
 			ss		[integer!]
 			ds		[integer!]
+			inode	[img-node!]
 	][
 		inode0: as img-node! (as series! src/node/value) + 1
 		handle0: inode0/handle
@@ -663,6 +972,10 @@ OS-image: context [
 		either inode0/flags and IMG_NODE_HAS_BUFFER <> 0 [		;-- the pixbuf can be older than the buffer
 			dst-buf: allocate w * h * 4
 			dst/node: make-node null as int-ptr! dst-buf IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED w h
+			if inode0/opaque = (width * height) [		;-- a part of an opaque image
+				inode: as img-node! (as series! dst/node/value) + 1
+				inode/opaque: w * h
+			]
 			src-buf: as byte-ptr! inode0/buffer
 			copy-rect dst-buf w * 4 src-buf width * 4 x y h
 		][

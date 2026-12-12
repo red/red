@@ -413,6 +413,10 @@ OS-image: context [
 		free as byte-ptr! data
 	]
 
+	keep-opaque: func [						;-- no opaque state kept on this backend
+		img			[red-image!]
+	][]
+
 	get-data: func [
 		handle		[integer!]
 		stride		[int-ptr!]

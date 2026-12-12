@@ -1064,6 +1064,17 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		da-img: make image! [8x8 0.0.0.255]
 		draw da-img [pen off fill-pen 255.0.0.100 box 0x0 8x8 fill-pen 0.0.255.100 box 0x0 2x2]
 		--assert da-img/(3x3) = 255.0.0.100
+	--test-- "draw-alpha-30"							;-- a translucent image changed in after a draw on it opaque
+		da-img: make image! [4x4 10.200.30]
+		draw da-img [pen off fill-pen 0.0.255 box 0x0 1x1]
+		change at da-img 2x2 make image! [2x2 10.200.30.200]
+		draw da-img da-fill
+		--assert da-near? da-img/6 225.24.4.78
+	--test-- "draw-alpha-31"							;-- its colors set: its pixels stay translucent
+		da-img: make image! [4x4 0.0.0.200]
+		da-img/rgb: 10.200.30
+		draw da-img da-fill
+		--assert da-near? da-img/6 225.24.4.78
 
 ===end-group===
 
