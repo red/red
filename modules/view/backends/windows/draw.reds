@@ -247,10 +247,10 @@ start-draw: func [
 		if on-graphic? [t-mode: 2]	;-- gray scale for transparent target
 	][
 		t-mode: 2
-		either all [								;-- `draw` on an image with translucent pixels: on a float
-			null? hWnd								;-- bitmap, whose pixels draw-end puts in the image
-			IMAGE_WIDTH(img/size) <= 32768			;-- (set-float); a wider one takes master's path: D2D's
-			OS-image/exact-target? img				;-- float targets vary from draw to draw past x = 32768
+		either all [								;-- `draw` on an image with translucent pixels: on a float bitmap
+			null? hWnd
+			IMAGE_WIDTH(img/size) <= 32768			;-- D2D's float targets vary from draw to draw past x = 32768
+			OS-image/needs-float-target? img
 		][
 			wic-bmp: OS-image/make-float img		;-- the image's pixels, premultiplied in float
 			ctx/exact: wic-bmp
@@ -477,7 +477,7 @@ draw-end: func [
 	if hWnd? [dc/SetTarget this null]
 	exact?: yes
 	if ctx/exact <> null [
-		COM_SAFE_RELEASE(IUnk ctx/exact-text)		;-- the 8-bit target of its texts (exact-text)
+		COM_SAFE_RELEASE(IUnk ctx/exact-text)		;-- the 8-bit target of its texts (draw-exact-text)
 		exact?: OS-image/set-float as red-image! ctx/image ctx/exact	;-- the float bitmap's pixels put in the image
 	]
 
@@ -617,11 +617,11 @@ OS-draw-pen: func [
 	]
 ]
 
-exact-text: func [										;-- the text of LAYOUT at X Y on the float bitmap: drawn on
-	ctx		[draw-ctx!]									;-- an 8-bit target, then its box put on the float one, as on
-	layout	[this!]										;-- an 8-bit target (D2D draws grayscale text heavier on a
-	x		[float32!]									;-- float target); the target is kept for the draw's next
-	y		[float32!]									;-- texts, unless the text is recorded (pattern, shadow)
+draw-exact-text: func [									;-- draws LAYOUT at X Y via an 8-bit target, kept for the next
+	ctx		[draw-ctx!]									;-- texts unless recorded (D2D thickens text on float targets)
+	layout	[this!]
+	x		[float32!]
+	y		[float32!]
 	flags	[integer!]
 	/local
 		this	[this!]
@@ -660,8 +660,8 @@ exact-text: func [										;-- the text of LAYOUT at X Y on the float bitmap: d
 	dc: as ID2D1DeviceContext this/vtbl
 	img: as red-image! ctx/image
 	lay: as IDWriteTextLayout layout/vtbl
-	lay/GetMetrics layout :tm							;-- its box, with a margin of its height for what the
-	pad: tm/height										;-- glyphs draw past it (its layout box is unbounded)
+	lay/GetMetrics layout :tm							;-- its box, plus its height around for glyphs drawn past it
+	pad: tm/height
 	dc/GetTransform this :m
 	x0: IMAGE_WIDTH(img/size)							;-- the device box of its corners
 	y0: IMAGE_HEIGHT(img/size)
@@ -695,8 +695,12 @@ exact-text: func [										;-- the text of LAYOUT at X Y on the float bitmap: d
 	COM_SAFE_RELEASE(IUnk tgt/value)
 	bthis: either keep? [ctx/exact-text][null]
 	if null? bthis [									;-- the size of the image if kept, else of the box
-		pixels/width: either keep? [IMAGE_WIDTH(img/size)][x1 - x0]
-		pixels/height: either keep? [IMAGE_HEIGHT(img/size)][y1 - y0]
+		pixels/width: x1 - x0
+		pixels/height: y1 - y0
+		if keep? [
+			pixels/width: IMAGE_WIDTH(img/size)
+			pixels/height: IMAGE_HEIGHT(img/size)
+		]
 		size/width: as float32! pixels/width
 		size/height: as float32! pixels/height
 		fmt: system/stack/allocate 2					;-- D2D1_PIXEL_FORMAT
@@ -824,7 +828,7 @@ draw-text: func [									;-- BG?: paint a text-box face's color behind its text
 	]
 	txt-box-draw-background ctx/target pos layout
 	flags: either win8+? [4][0]	;-- 4: D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT
-	either ctx/exact <> null [exact-text ctx layout x y flags][
+	either ctx/exact <> null [draw-exact-text ctx layout x y flags][
 		dc/DrawTextLayout this x y layout ctx/pen flags
 	]
 	if color? [
@@ -2484,8 +2488,8 @@ copy-keyed-target: func [								;-- a bitmap of what is drawn so far on the ima
 			0 = cbmp/Map cthis 1 mapped				;-- D2D1_MAP_OPTIONS_READ
 		][
 			s: mapped/bits
-			if ctx/exact <> null [					;-- the float bitmap drawn on: its own conversion,
-				OS-image/float-rows s mapped/pitch d stride w h kr << 16 or (kg << 8) or kb
+			if ctx/exact <> null [					;-- the float bitmap drawn on: its own conversion
+				OS-image/convert-float-rows s mapped/pitch d stride w h kr << 16 or (kg << 8) or kb
 				h: 0								;-- no row left for the 8-bit loop
 			]
 			loop h [								;-- unpremultiplied, as the image has them after the draw

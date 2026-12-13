@@ -16,13 +16,11 @@ Red/System [
 
 #define kCGImageCachingDefault		0			;-- CGImageSetCachingFlags values
 #define kCGImageCachingTransient	1
-#define RTLD_DEFAULT				-2
 
 OS-image: context [
 
 	img-node!: alias struct! [
-		flags	[integer!]	;-- bit 0: if set, has buffer | bit 1: if set, buffer has been modified | bit 2: if set,
-							;-- handle requested by to-cgimage since it was made
+		flags	[integer!]	;-- bit 0: has buffer | bit 1: buffer modified | bit 2: handle requested since made
 		handle	[int-ptr!]
 		buffer	[int-ptr!]
 		size	[integer!]
@@ -258,9 +256,9 @@ OS-image: context [
 	caching-flags!: alias function! [[cdecl] image [integer!] flags [integer!]]
 	caching-fn: 0							;-- CGImageSetCachingFlags (not public): 0 not looked up yet, -1 absent
 
-	set-caching: func [						;-- CG keeps the conversion of each image drawn into a context of
-		image	[integer!]					;-- another format (w * h * 16 bytes into an image, 4 into a window,
-		flags	[integer!]					;-- ~32 kept after their image is gone); a transient image leaves none
+	set-caching: func [						;-- sets IMAGE's CG caching FLAGS: a transient image drawn into a context
+		image	[integer!]					;-- of another format leaves no converted copy in CG
+		flags	[integer!]
 		/local
 			fun [caching-flags!]
 	][
@@ -597,9 +595,9 @@ OS-image: context [
 		]
 	]
 
-	straight-copy: func [				;-- IMAGE (colors not premultiplied, alpha INFO) reading its alpha
-		image	[integer!]				;-- as padding: drawn, it gives the color of every pixel, those
-		info	[integer!]				;-- fully transparent included; 0 if refused
+	make-straight-copy: func [			;-- a copy of IMAGE (straight colors, alpha INFO) with its alpha read as
+		image	[integer!]				;-- padding: drawn, it gives every color, transparent ones too; 0 if refused
+		info	[integer!]
 		width	[integer!]
 		height	[integer!]
 		return: [integer!]
@@ -688,7 +686,7 @@ OS-image: context [
 		src: 0
 		info: CGImageGetAlphaInfo image
 		if any [info = 3 info = 4][				;-- kCGImageAlphaLast or First: colors not premultiplied
-			src: straight-copy image info width height
+			src: make-straight-copy image info width height
 		]
 		straight?: src <> 0
 		unless straight? [src: image]
@@ -909,7 +907,7 @@ OS-image: context [
 		as-integer inode/handle
 	]
 
-	to-bitmap-ctx: func [				;-- a float context holding IMG's pixels, to draw on
+	to-bitmap-ctx: func [					;-- a float context holding IMG's pixels, to draw on
 		img		[red-image!]
 		return: [int-ptr!]
 		/local
@@ -921,8 +919,8 @@ OS-image: context [
 			ctx			[integer!]
 			handle		[integer!]
 	][
-		lock-bitmap img no						;-- decoded, never read: its pixels, before the copy of the draw loses
-		inode: as img-node! (as series! img/node/value) + 1	;-- the colors of the transparent ones
+		lock-bitmap img no						;-- decoded, never read: its pixels first, keeping transparent colors
+		inode: as img-node! (as series! img/node/value) + 1
 		handle: as-integer inode/handle
 		width: IMAGE_WIDTH(img/size)
 		height: IMAGE_HEIGHT(img/size)
@@ -930,9 +928,9 @@ OS-image: context [
 		color-space: CGColorSpaceCreateDeviceRGB
 		ctx: CGBitmapContextCreate null width height 32 width * 16 color-space 2101h
 		CGColorSpaceRelease color-space
-		either any [							;-- CG keeps the float conversion of each integer image drawn
-			inode/flags and IMG_NODE_MODIFIED <> 0	;-- here (w * h * 16 bytes, ~32 kept): the buffer goes in
-			32 <> CGImageGetBitsPerComponent handle	;-- directly unless the handle is the float copy of the last draw
+		either any [							;-- the buffer copied in: CG would keep a float copy of the image
+			inode/flags and IMG_NODE_MODIFIED <> 0
+			32 <> CGImageGetBitsPerComponent handle	;-- not the float copy of the last draw
 		][
 			premultiply-data inode/buffer as float32-ptr! CGBitmapContextGetData ctx width * height
 		][
@@ -988,8 +986,8 @@ OS-image: context [
 		]
 
 		inode: as img-node! (as series! image/node/value) + 1
-		copy?: inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- the buffer is exact, the CGImage can be
-		either copy? [									;-- the float copy of a draw
+		copy?: inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- exact buffer; the CGImage can be a draw's float copy
+		either copy? [
 			img: as-integer make-cgimage image
 		][
 			img: to-cgimage image

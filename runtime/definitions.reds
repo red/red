@@ -285,7 +285,7 @@ Red/System [
 						hwnd			[int-ptr!]			;-- Window's handle
 						image			[int-ptr!]			;-- red-image! drawn on, null on a window: its Red stack cell, the GC keeps its node current
 						exact			[this!]				;-- float WIC bitmap drawn on in place of an image with translucent pixels, null: none
-						exact-text		[this!]				;-- its 8-bit target for text (exact-text), made at the first text, null: none
+						exact-text		[this!]				;-- its 8-bit target for text (draw-exact-text), made at first use, null: none
 						pre-order?		[logic!]			;-- matrix order, default pre-order for row-major vector
 						draw-shape?		[logic!]
 						clip-axis		[integer!]			;-- bit N-1 set: clip N is an axis-aligned clip, not a layer

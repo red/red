@@ -1026,10 +1026,7 @@ begin-ink: func [								;-- if cr paints on an image's mask: a solid source pai
 	if t < 0.0 [t: 0.0]
 	if r > x [r: x]
 	if b > y [b: y]
-	unless all [									;-- out of the image, or not numbers
-		l < r
-		t < b
-	][
+	unless all [l < r t < b][						;-- out of the image, or not numbers
 		ink/img: null
 		exit
 	]

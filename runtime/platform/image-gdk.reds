@@ -289,10 +289,7 @@ OS-image: context [
 			lc		[integer!]
 			lr		[integer!]
 	][
-		if any [
-			x2 <= x1
-			y2 <= y1
-		][exit]
+		if any [x2 <= x1 y2 <= y1][exit]
 		inode: as img-node! (as series! img/node/value) + 1
 		w: IMAGE_WIDTH(inode/size)
 		n: x2 - x1
@@ -312,12 +309,7 @@ OS-image: context [
 				cov: as-integer m/value
 				if cov <> 0 [
 					c: d/value
-					either all [								;-- the pair before: its result
-						cov = lm
-						c = lc
-					][
-						d/value: lr
-					][
+					either all [cov = lm c = lc][d/value: lr][	;-- the pair before: its result
 						lm: cov
 						lc: c
 						sa: cov * so + 128				;-- coverage * opacity / 255, rounded as cairo
@@ -325,12 +317,7 @@ OS-image: context [
 						ca: c >>> 24
 						case [
 							sa = 0 [0]
-							any [								;-- the color alone
-								sa = 255
-								ca = 0
-							][
-								d/value: sa << 24 or rgb
-							]
+							any [sa = 255 ca = 0][d/value: sa << 24 or rgb]	;-- the color alone
 							ca = 255 [					;-- (color * sa + c * (255 - sa)) / 255, rounded
 								t: 255 - sa
 								rb: srb * sa + (c and 00FF00FFh * t) + 00800080h
@@ -394,11 +381,7 @@ OS-image: context [
 			lc		[integer!]
 			lr		[integer!]
 	][
-		if any [
-			null? data
-			gw <= 0
-			gh <= 0
-		][exit]
+		if any [null? data gw <= 0 gh <= 0][exit]
 		tbl: system/stack/allocate 254					;-- 255 / alpha in 16.16 rounded up: exact for x <= alpha
 		a: 1
 		while [a < 255][
@@ -420,20 +403,12 @@ OS-image: context [
 				sa: s >>> 24
 				if sa <> 0 [
 					c: d/value						;-- straight
-					either all [								;-- the pair before: its result
-						s = ls
-						c = lc
-					][
-						d/value: lr
-					][
+					either all [s = ls c = lc][d/value: lr][	;-- the pair before: its result
 						ls: s
 						lc: c
 						ca: c >>> 24
 						case [
-							any [								;-- s alone, straight: color * 255 / alpha, rounded
-								sa = 255
-								ca = 0
-							][
+							any [sa = 255 ca = 0][	;-- s alone, straight: color * 255 / alpha, rounded
 								if sa <> 255 [
 									k: tbl/sa
 									r: s >> 16 and FFh
@@ -519,12 +494,7 @@ OS-image: context [
 			node/buffer: pixbuf-to-buf node/handle
 		]
 		node/flags: node/flags or IMG_NODE_MODIFIED
-		if all [
-			color >>> 24 <> 255
-			index < node/opaque
-		][
-			node/opaque: index
-		]
+		if all [color >>> 24 <> 255 index < node/opaque][node/opaque: index]
 		image/drop-keyed bitmap
 		buf: node/buffer + index
 		buf/value: color
@@ -590,10 +560,7 @@ OS-image: context [
 		inode/keyed: null
 		inode/mask: null
 		inode/opaque: 0
-		if all [
-			handle <> null
-			not gdk_pixbuf_get_has_alpha handle
-		][
+		if all [handle <> null not gdk_pixbuf_get_has_alpha handle][
 			inode/opaque: width * height				;-- a pixbuf with no alpha: opaque
 		]
 		inode/extID: externals/store node image/ext-type
@@ -732,12 +699,7 @@ OS-image: context [
 					pos: width * y + x + 1
 					either len2 > 0 [
 						a: 255 - as-integer alpha/1
-						if all [
-							a <> 255
-							known >= pos
-						][
-							known: pos - 1
-						]
+						if all [a <> 255 known >= pos][known: pos - 1]
 						alpha: alpha + 1
 						len2: len2 - 1
 					][a: 255]

@@ -636,7 +636,7 @@ OS-image: context [
 			IFAC/CreateBitmapFromSource wic-factory h WICBitmapCacheOnLoad :bitmap
 			inode/handle: bitmap/value
 			if inode/buffer <> null [
-				opaque: inode/flags and IMG_NODE_OPAQUE		;-- found opaque (exact-target?): no scan, draws keep it so
+				opaque: inode/flags and IMG_NODE_OPAQUE		;-- opaque (needs-float-target?): no scan, draws keep it so
 				either all [
 					zero? opaque
 					keep-straight? inode/buffer img/size
@@ -652,9 +652,9 @@ OS-image: context [
 		]
 	]
 
-	exact-target?: func [								;-- yes: IMG has a pixel that is not opaque, a draw on it
-		img			[red-image!]						;-- goes on a float bitmap (make-float, set-float); no:
-		return:		[logic!]							;-- OPAQUE set, trusted while the image is unchanged
+	needs-float-target?: func [							;-- yes: a pixel of IMG is not opaque, its draws go on a float
+		img			[red-image!]						;-- bitmap; no: OPAQUE set, trusted while IMG is unchanged
+		return:		[logic!]
 		/local
 			inode	[img-node!]
 			unk		[IUnknown]
@@ -689,8 +689,8 @@ OS-image: context [
 	]
 
 	make-float: func [									;-- a 128-bit float WIC bitmap of IMG's pixels, premultiplied
-		img			[red-image!]						;-- as D2D's Premultiply effect does, for a draw on it
-		return:		[this!]								;-- (draw.reds); null if none can be made
+		img			[red-image!]						;-- as D2D's Premultiply effect does; null if none can be made
+		return:		[this!]
 		/local
 			IFAC	[IWICImagingFactory]
 			bitmap	[com-ptr! value]
@@ -763,12 +763,12 @@ OS-image: context [
 		bmp
 	]
 
-	float-rows: func [									;-- H rows of W premultiplied float RGBA pixels from S, PITCH
-		s			[byte-ptr!]							;-- bytes apart, put in D, STRIDE bytes apart, as straight
-		pitch		[integer!]							;-- 8-bit ARGB rounded as GTK's formulas (half up); a pixel
-		d			[byte-ptr!]							;-- of alpha 0 is left as it was if KEY is -1 (nothing drawn:
-		stride		[integer!]							;-- a draw never lowers an alpha), else made 0, as is one of
-		w			[integer!]							;-- the color KEY (RRGGBBh)
+	convert-float-rows: func [							;-- H rows of W premultiplied float pixels from S to D, straight
+		s			[byte-ptr!]							;-- ARGB half up; alpha 0 or color KEY: 0, D kept if KEY = -1
+		pitch		[integer!]
+		d			[byte-ptr!]
+		stride		[integer!]
+		w			[integer!]
 		h			[integer!]
 		key			[integer!]
 		/local
@@ -792,8 +792,8 @@ OS-image: context [
 				v: 0
 				if a > 0 [
 					k: 255.0 / k
-					t: (as float! p/1) * k + 0.5000153	;-- 1.5E-5 of a level more: a half level that float32
-					r: as integer! t						;-- rounding left just under goes up too
+					t: (as float! p/1) * k + 0.5000153	;-- + 1.5E-5: the halves float32 left just under round up too
+					r: as integer! t
 					t: (as float! p/2) * k + 0.5000153
 					g: as integer! t
 					t: (as float! p/3) * k + 0.5000153
@@ -813,10 +813,10 @@ OS-image: context [
 		]
 	]
 
-	set-float: func [									;-- the pixels drawn on the float bitmap SRC (make-float)
-		img			[red-image!]						;-- put in IMG's buffer (float-rows), the handle remade from
-		src			[this!]								;-- it when next needed, SRC freed; no if a lock failed: the
-		return:		[logic!]							;-- buffer is left as it was
+	set-float: func [									;-- puts what was drawn on the float bitmap SRC in IMG's buffer
+		img			[red-image!]						;-- and frees SRC; no if a lock failed (buffer left as it was)
+		src			[this!]
+		return:		[logic!]
 		/local
 			inode	[img-node!]
 			unk		[IUnknown]
@@ -836,7 +836,7 @@ OS-image: context [
 			bstride: 0
 			s: as byte-ptr! get-data as integer! slk :sstride
 			d: as byte-ptr! get-data as integer! blk :bstride
-			float-rows s sstride d bstride IMAGE_WIDTH(img/size) IMAGE_HEIGHT(img/size) -1
+			convert-float-rows s sstride d bstride IMAGE_WIDTH(img/size) IMAGE_HEIGHT(img/size) -1
 			inode: as img-node! (as series! img/node/value) + 1
 			inode/flags: inode/flags and (not (IMG_NODE_WICBITMAP or IMG_NODE_OPAQUE)) or IMG_NODE_MODIFIED
 			drop-bitmap img/node
@@ -1060,7 +1060,7 @@ OS-image: context [
 		lock/Release this
 	]
 
-	keep-opaque: func [						;-- OPAQUE is found again once modified (exact-target?)
+	keep-opaque: func [						;-- OPAQUE is found again once modified (needs-float-target?)
 		img			[red-image!]
 	][]
 
