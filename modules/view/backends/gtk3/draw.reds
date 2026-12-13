@@ -3226,6 +3226,7 @@ OS-draw-image: func [
 
 			crop.w: right - crop.x
 			crop.h: bottom - crop.y
+			if any [crop.w <= 0 crop.h <= 0][return 0]	;-- nothing left to draw (e.g. an empty image)
 		]
 		case [
 			start = end [
