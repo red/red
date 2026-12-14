@@ -553,45 +553,90 @@ OS-image: context [
 		buf
 	]
 
-	premultiply-data: func [				;-- straight ARGB pixels to pre-multiplied RGBA 128bit float32,
-		buf			[int-ptr!]				;-- the values CG gives them: c * k * (a * k), k = 1 / 255
-		data		[float32-ptr!]
+	unpremultiply-data16: func [			;-- straight ARGB pixels, rounded to the nearest
+		buf			[int-ptr!]				;-- null: a new buffer, else the image's pixels, updated
+		data		[int-ptr!]				;-- pre-multiplied RGBA 64bit, 16bit little endian integers
+		num			[integer!]				;-- number of pixel
+		return:		[int-ptr!]
+		/local
+			p		[int-ptr!]
+			r		[integer!]
+			g		[integer!]
+			b		[integer!]
+			a		[integer!]
+			aa		[integer!]
+			half	[integer!]
+			keep?	[logic!]
+	][
+		keep?: buf <> null					;-- a pixel left transparent keeps its color, which DATA lost
+		if null? buf [buf: as int-ptr! allocate num * 4]
+		p: buf
+		loop num [
+			r: data/1 and FFFFh
+			g: data/1 >>> 16
+			b: data/2 and FFFFh
+			a: data/2 >>> 16
+			either a = FFFFh [
+				r: r + 128 * 65281 >>> 24		;-- r / 257, rounded
+				g: g + 128 * 65281 >>> 24
+				b: b + 128 * 65281 >>> 24
+			][
+				if a <> 0 [
+					half: a >> 1
+					r: r * 255 + half / a
+					g: g * 255 + half / a
+					b: b * 255 + half / a
+					if r or g or b and FFFFFF00h <> 0 [	;-- interpolation can overshoot
+						if r > 255 [r: 255]
+						if g > 255 [g: 255]
+						if b > 255 [b: 255]
+					]
+				]
+			]
+			aa: a + 128 * 65281 >>> 24
+			unless all [keep? aa = 0 p/value >>> 24 = 0][
+				p/value: aa << 24 or (r << 16) or (g << 8) or b
+			]
+			p: p + 1
+			data: data + 2
+		]
+		buf
+	]
+
+	premultiply-data16: func [				;-- straight ARGB pixels to pre-multiplied RGBA 64bit, 16bit little
+		buf			[int-ptr!]				;-- endian integers, the values CG gives them: c * a * 257 + 127 / 255
+		data		[int-ptr!]
 		num			[integer!]				;-- number of pixel
 		/local
-			k		[float32-ptr!]			;-- k/(i + 1): i * k
-			f		[float32!]
-			p		[float32-ptr!]
-			z		[int-ptr!]
-			i		[integer!]
+			k		[int-ptr!]				;-- k/(a + 1): a * 257 * 65536 + 127 / 255
+			p		[int-ptr!]
+			a		[integer!]
+			m		[integer!]
 			v		[integer!]
+			r		[integer!]
+			g		[integer!]
+			b		[integer!]
 	][
-		k: as float32-ptr! system/stack/allocate 256
-		f: (as float32! 1.0) / as float32! 255.0
+		k: system/stack/allocate 256
 		p: k
-		i: 0
-		while [i < 256][
-			p/value: (as float32! i) * f
+		a: 0
+		while [a < 256][
+			p/value: a * 66050 + (a * 2 + 127 / 255)	;-- a * 257 * 65536 = a * 66050 * 255 + (a * 2)
 			p: p + 1
-			i: i + 1
+			a: a + 1
 		]
 		loop num [
 			v: buf/value
-			either v >>> 24 = 0 [
-				z: as int-ptr! data
-				z/1: 0 z/2: 0 z/3: 0 z/4: 0
-			][
-				p: k + (v >>> 24)
-				f: p/value
-				data/4: f
-				p: k + (v >> 16 and FFh)
-				data/1: p/value * f
-				p: k + (v >> 8 and FFh)
-				data/2: p/value * f
-				p: k + (v and FFh)
-				data/3: p/value * f
-			]
+			a: v >>> 24
+			p: k + a
+			m: p/value
+			r: (v >> 16 and FFh) * m + 32768 >>> 16	;-- c * m: unsigned 32bit
+			g: (v >> 8 and FFh) * m + 32768 >>> 16
+			b: (v and FFh) * m + 32768 >>> 16
+			data/1: g << 16 or r
+			data/2: a * 257 << 16 or b
 			buf: buf + 1
-			data: data + 4
+			data: data + 2
 		]
 	]
 
@@ -907,8 +952,8 @@ OS-image: context [
 		as-integer inode/handle
 	]
 
-	to-bitmap-ctx: func [					;-- a float context holding IMG's pixels, to draw on
-		img		[red-image!]
+	to-bitmap-ctx: func [					;-- a 16bit context holding IMG's pixels, to draw on (not a float one:
+		img		[red-image!]			;-- CG draws a scaled image in it with its last pixel's left neighbour)
 		return: [int-ptr!]
 		/local
 			inode		[img-node!]
@@ -926,13 +971,13 @@ OS-image: context [
 		height: IMAGE_HEIGHT(img/size)
 
 		color-space: CGColorSpaceCreateDeviceRGB
-		ctx: CGBitmapContextCreate null width height 32 width * 16 color-space 2101h
+		ctx: CGBitmapContextCreate null width height 16 width * 8 color-space 1001h	;-- kCGBitmapByteOrder16Little | kCGImageAlphaPremultipliedLast
 		CGColorSpaceRelease color-space
-		either any [							;-- the buffer copied in: CG would keep a float copy of the image
+		either any [							;-- the buffer copied in: CG would keep a 16bit copy of the image
 			inode/flags and IMG_NODE_MODIFIED <> 0
-			32 <> CGImageGetBitsPerComponent handle	;-- not the float copy of the last draw
+			1001h <> CGImageGetBitmapInfo handle	;-- not the 16bit copy of the last draw
 		][
-			premultiply-data inode/buffer as float32-ptr! CGBitmapContextGetData ctx width * height
+			premultiply-data16 inode/buffer as int-ptr! CGBitmapContextGetData ctx width * height
 		][
 			rect: make-rect 0 0 width height
 			CGContextDrawImage ctx rect/x rect/y rect/w rect/h handle
@@ -944,7 +989,7 @@ OS-image: context [
 		img		[red-image!]
 		ctx		[integer!]
 		/local
-			data	[float32-ptr!]
+			data	[int-ptr!]
 			buf		[int-ptr!]
 			inode	[img-node!]
 	][
@@ -953,8 +998,8 @@ OS-image: context [
 		inode/handle: as int-ptr! CGBitmapContextCreateImage ctx
 		set-caching as-integer inode/handle kCGImageCachingTransient	;-- as to-cgimage's
 		image/drop-keyed img/node
-		data: as float32-ptr! CGBitmapContextGetData ctx
-		unpremultiply-data inode/buffer data IMAGE_WIDTH(img/size) * IMAGE_HEIGHT(img/size)
+		data: as int-ptr! CGBitmapContextGetData ctx
+		unpremultiply-data16 inode/buffer data IMAGE_WIDTH(img/size) * IMAGE_HEIGHT(img/size)
 		inode/flags: IMG_NODE_HAS_BUFFER
 		CGContextRelease ctx
 	]
@@ -986,7 +1031,7 @@ OS-image: context [
 		]
 
 		inode: as img-node! (as series! image/node/value) + 1
-		copy?: inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- exact buffer; the CGImage can be a draw's float copy
+		copy?: inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- exact buffer; the CGImage can be a draw's 16bit copy
 		either copy? [
 			img: as-integer make-cgimage image
 		][

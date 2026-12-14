@@ -40,12 +40,10 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 	--test-- "dwim1" --assert i = draw i/size [image i]
 	--test-- "dwim2" --assert i = draw i/size [matrix [1 0 0 1 0 0] image i]
 	
-	if  system/platform <> 'macOS [
-		--test-- "dwim3" --assert i' = draw i/size [matrix [0 1 -1 0 4 0] image i]	; clockwise rot 90
-		--test-- "dwim5" --assert i' = draw i/size [reset-matrix matrix [0 1 -1 0 4 0] image i]
-	]
+	--test-- "dwim3" --assert i' = draw i/size [matrix [0 1 -1 0 4 0] image i]	; clockwise rot 90
 	--test-- "dwim4" --assert i = draw i/size [matrix [0 -1 1 0 0 4] image i']	; counter-clockwise
 
+	--test-- "dwim5" --assert i' = draw i/size [reset-matrix matrix [0 1 -1 0 4 0] image i]
 	--test-- "dwim6" --assert i = draw i/size [reset-matrix matrix [0 -1 1 0 0 4] image i']
 	
 	--test-- "dwim7" --assert i'' = draw i/size [clip 1x1 4x4 image i']
@@ -156,6 +154,50 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		se-img: make image! [8x8 255.0.255]
 		draw se-img [pen off fill-pen 0.0.200 box 0x0 4x4 image se-src 4x4 8x8]
 		--assert se-blend? se-img 0.0.200 255.0.255
+
+===end-group===
+
+===start-group=== "draw image mirrored, rotated or scaled"
+	;-- pixel x,y of tr-src (from 0) is (60x + 10).(60y + 10).0: each differs from its neighbours,
+	;-- and swapping x and y swaps red and green
+	tr-src: make image! 5x5
+	repeat y 5 [
+		repeat x 5 [
+			poke tr-src y - 1 * 5 + x as-color x - 1 * 60 + 10 y - 1 * 60 + 10 0
+		]
+	]
+	tr-flip: function [								;-- tr-src mirrored along x, y or both (a half turn)
+		x? [logic!] y? [logic!]
+		return: [image!]
+	][
+		img: make image! 5x5
+		repeat y 5 [
+			repeat x 5 [
+				sx: either x? [6 - x][x]
+				sy: either y? [6 - y][y]
+				img/(as-pair x y): tr-src/(as-pair sx sy)
+			]
+		]
+		img
+	]
+	tr-scaled?: function [							;-- every pixel drawn from tr-src (no blue), and pixel x,y's
+		img [image!]								;-- red is pixel y,x's green, within 1
+		return: [logic!]
+	][
+		repeat y img/size/y [
+			repeat x img/size/x [
+				px: img/(as-pair x y)
+				if any [px/3 > 1  1 < absolute px/1 - img/(as-pair y x)/2][return no]
+			]
+		]
+		yes
+	]
+
+	--test-- "draw-flip-1" --assert (tr-flip yes no) = draw 5x5 [matrix [-1 0 0 1 5 0] image tr-src]
+	--test-- "draw-flip-2" --assert (tr-flip no yes) = draw 5x5 [matrix [1 0 0 -1 0 5] image tr-src]
+	--test-- "draw-flip-3" --assert (tr-flip yes yes) = draw 5x5 [matrix [-1 0 0 -1 5 5] image tr-src]
+	--test-- "draw-scaled-1" --assert tr-scaled? draw 10x10 [image tr-src 0x0 10x10]
+	--test-- "draw-scaled-2" --assert tr-scaled? draw 10x10 [image tr-src 0x0 10x10 crop 1x1 2x2]
 
 ===end-group===
 

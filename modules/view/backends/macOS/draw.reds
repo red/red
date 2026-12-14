@@ -1216,7 +1216,7 @@ live-image: func [										;-- the pixels drawn so far on the image drawn on, a
 	h: IMAGE_HEIGHT(img/size)
 	node: OS-image/make-node							;-- made before its stack cell: the GC can run here
 		null
-		OS-image/unpremultiply-data null as float32-ptr! OS-image/CGBitmapContextGetData as-integer dc/image-ctx w * h
+		OS-image/unpremultiply-data16 null as int-ptr! OS-image/CGBitmapContextGetData as-integer dc/image-ctx w * h
 		IMG_NODE_HAS_BUFFER or IMG_NODE_MODIFIED
 		w
 		h
