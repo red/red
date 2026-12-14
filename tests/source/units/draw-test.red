@@ -681,6 +681,34 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 
 ===end-group===
 
+===start-group=== "draw image crop with a negative size"
+	;-- a negative size counts back from the offset: crop 3x1 -2x2, 1x3 2x-2 and 3x3 -2x-2 draw as crop 1x1 2x2
+	cn-img: make image! 5x5								;-- every pixel its own color
+	repeat y 5 [repeat x 5 [cn-img/(as-pair x y): as-color x * 40 y * 40 0]]
+	cn-same?: function [								;-- part draws what crop 1x1 2x2 draws, which is not nothing
+		points [block!]
+		part [block!]
+		return: [logic!]
+	][
+		ref: draw 10x10 compose [image cn-img (points) crop 1x1 2x2]
+		to logic! all [ref <> draw 10x10 []  ref = draw 10x10 compose [image cn-img (points) crop (part)]]
+	]
+
+	--test-- "crop-negative-1" --assert cn-same? [4x4] [3x1 -2x2]						;-- 1 point: a negative width
+	--test-- "crop-negative-2" --assert cn-same? [4x4] [1x3 2x-2]						;-- a negative height
+	--test-- "crop-negative-3" --assert cn-same? [4x4] [3x3 -2x-2]						;-- both
+	--test-- "crop-negative-4" --assert cn-same? [0x0 10x10] [3x1 -2x2]					;-- 2 points
+	--test-- "crop-negative-5" --assert cn-same? [0x0 10x10] [1x3 2x-2]
+	--test-- "crop-negative-6" --assert cn-same? [0x0 10x10] [3x3 -2x-2]
+	--test-- "crop-negative-7" --assert cn-same? [0x0 10x0 0x10] [3x1 -2x2]				;-- 3 points
+	--test-- "crop-negative-8" --assert cn-same? [0x0 10x0 0x10] [1x3 2x-2]
+	--test-- "crop-negative-9" --assert cn-same? [0x0 10x0 0x10] [3x3 -2x-2]
+	--test-- "crop-negative-10" --assert cn-same? [0x0 10x0 0x10 10x10] [3x1 -2x2]		;-- 4 points
+	--test-- "crop-negative-11" --assert cn-same? [0x0 10x0 0x10 10x10] [1x3 2x-2]
+	--test-- "crop-negative-12" --assert cn-same? [0x0 10x0 0x10 10x10] [3x3 -2x-2]
+
+===end-group===
+
 ===start-group=== "draw clip modes, rotated"
 
 	ct-fill: [pen off fill-pen 255.0.0 box -10x-10 50x50]	;-- past the edges: GDI+ fills a box short

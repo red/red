@@ -3279,6 +3279,8 @@ OS-draw-image: func [
 			crop.y: crop1/y
 			crop.w: crop2/x
 			crop.h: crop2/y
+			if crop.w < 0 [crop.x: crop.x + crop.w crop.w: 0 - crop.w]	;-- a negative size counts back from the offset
+			if crop.h < 0 [crop.y: crop.y + crop.h crop.h: 0 - crop.h]
 
 			right: crop.x + crop.w
 			bottom: crop.y + crop.h
