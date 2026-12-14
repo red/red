@@ -163,6 +163,23 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 	e: make image! 0x0
 	--test-- "empty4" --assert image? draw copy i [fill-pen bitmap e box 0x0 2x2]
 	--test-- "empty5" --assert image? draw copy i [pen bitmap e box 0x0 2x2]
+
+	ec-cmds: [
+		image ec 0x0
+		image ec 0x0 3x3
+		image ec 0x0 255.0.255
+		image ec 1x1 crop 0x0 2x2
+		fill-pen bitmap ec box 0x0 2x2
+		pen bitmap ec box 1x1 3x3
+	]
+	ec-draw: func [size [pair!] copy? [logic!]][		;-- ec-cmds drawn with an empty image of SIZE, or with its copy
+		ec: make image! size
+		if copy? [ec: copy ec]
+		draw copy i ec-cmds
+	]
+	--test-- "empty6" --assert (ec-draw 0x0 no) = ec-draw 0x0 yes
+	--test-- "empty7" --assert (ec-draw 0x5 no) = ec-draw 0x5 yes
+	--test-- "empty8" --assert (ec-draw 5x0 no) = ec-draw 5x0 yes
 ===end-group===
 
 ===start-group=== "draw errors"

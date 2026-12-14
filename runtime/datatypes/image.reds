@@ -1306,6 +1306,7 @@ image: context [
 			new/header: TYPE_IMAGE
 			new/head: 0
 			new/node: null
+			new/node: OS-image/make-image 0 0 null null null	;-- the empty image `make` gives (can run the GC)
 			return new
 		]
 
