@@ -1904,6 +1904,7 @@ make-face-view: func [
 		]
 		sym = tab-panel [
 			class: #u16 "RedTabPanel"
+			flags: flags or WS_CLIPCHILDREN					;-- its body must not cover its pages
 		]
 		sym = field [
 			class: #u16 "RedField"
