@@ -247,37 +247,42 @@ start-draw: func [
 		if on-graphic? [t-mode: 2]	;-- gray scale for transparent target
 	][
 		t-mode: 2
-		either all [								;-- `draw` on an image with translucent pixels: on a float bitmap
+		zero-memory as byte-ptr! :props size? D2D1_RENDER_TARGET_PROPERTIES
+		factory: as ID2D1Factory d2d-factory/vtbl
+		if all [									;-- `draw` on an image with translucent pixels: on a float bitmap
 			null? hWnd
 			IMAGE_WIDTH(img/size) <= 32768			;-- D2D's float targets vary from draw to draw past x = 32768
 			OS-image/needs-float-target? img
 		][
-			wic-bmp: OS-image/make-float img		;-- the image's pixels, premultiplied in float
-			ctx/exact: wic-bmp
-		][
-			wic-bmp: OS-image/get-wicbitmap img
-			OS-image/mark-updated img
+			ctx/exact: OS-image/make-float img		;-- the image's pixels, premultiplied in float
+			props/format: 2							;-- DXGI_FORMAT_R32G32B32A32_FLOAT
+			props/alphaMode: 1						;-- D2D1_ALPHA_MODE_PREMULTIPLIED
+			if all [
+				ctx/exact <> null
+				0 <> factory/CreateWicBitmapRenderTarget d2d-factory ctx/exact :props :rt
+			][
+				COM_SAFE_RELEASE(IUnk ctx/exact)
+			]
 		]
 		;-- create a bitmap target
 		target: as render-target! zero-alloc size? render-target!
 		target/brushes: as int-ptr! allocate D2D_MAX_BRUSHES * 2 * size? int-ptr!
 
-		zero-memory as byte-ptr! :props size? D2D1_RENDER_TARGET_PROPERTIES
-		if ctx/exact <> null [
-			props/format: 2							;-- DXGI_FORMAT_R32G32B32A32_FLOAT
-			props/alphaMode: 1						;-- D2D1_ALPHA_MODE_PREMULTIPLIED
-		]
-		factory: as ID2D1Factory d2d-factory/vtbl
-		if any [
-			null? wic-bmp
-			0 <> factory/CreateWicBitmapRenderTarget d2d-factory wic-bmp :props :rt
-		][
-			release-ctx ctx							;-- no draw-end follows an error (draw-begin)
-			d2d-release-target target
-			COM_SAFE_RELEASE(IUnk ctx/exact)
-			either null? hWnd [fire [TO_ERROR(internal no-memory)]][	;-- a `draw` on an image: raised
-				report TO_ERROR(internal no-memory) null null null		;-- `to-image` of a face: reported
-				throw RED_THROWN_ERROR
+		if null? ctx/exact [						;-- on 8 bits: an opaque image, or no float bitmap or target (memory)
+			props/format: 0
+			props/alphaMode: 0
+			wic-bmp: OS-image/get-wicbitmap img
+			OS-image/mark-updated img
+			if any [
+				null? wic-bmp
+				0 <> factory/CreateWicBitmapRenderTarget d2d-factory wic-bmp :props :rt
+			][
+				release-ctx ctx						;-- no draw-end follows an error (draw-begin)
+				d2d-release-target target
+				either null? hWnd [fire [TO_ERROR(internal no-memory)]][	;-- a `draw` on an image: raised
+					report TO_ERROR(internal no-memory) null null null		;-- `to-image` of a face: reported
+					throw RED_THROWN_ERROR
+				]
 			]
 		]
 		ctx/image: as int-ptr! img
