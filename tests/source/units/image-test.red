@@ -260,6 +260,17 @@ img: make image! 2x2
 		img2: load/as save/as make binary! 0 img 'png 'png
 		--assert img2/rgb = img-rgb
 		--assert img2/alpha = img-alpha
+
+	--test-- "reading a pixel of a loaded image does not change what save writes"
+		;-- a 2x2 PNG of 16 bits per channel, translucent pixels included
+		img-png16: #{
+			89504E470D0A1A0A0000000D49484452000000020000000210060000002226D1670000002B4944415478DA63103209AB98B5
+			E7FFFF7F7776CD280B6960606064ACAFFFF0E1004347073FBFB1F1FFFF0018CF10119EB67F510000000049454E44AE426082
+		}
+		img: load/as img-png16 'png
+		img-bin: save/as make binary! 0 img 'png
+		img-px: img/1
+		--assert img-bin = save/as make binary! 0 img 'png
 ===end-group===
 
 ===start-group=== "image save errors"

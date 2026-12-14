@@ -1031,7 +1031,11 @@ OS-image: context [
 		]
 
 		inode: as img-node! (as series! image/node/value) + 1
-		copy?: inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- exact buffer; the CGImage can be a draw's 16bit copy
+		copy?: all [									;-- a draw's 16bit copy: saved from the exact buffer; a CGImage
+			inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- only read keeps its bit depth and color profile
+			inode/handle <> null
+			1001h = CGImageGetBitmapInfo as-integer inode/handle	;-- as in to-bitmap-ctx
+		]
 		either copy? [
 			img: as-integer make-cgimage image
 		][
