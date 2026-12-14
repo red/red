@@ -688,6 +688,8 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 ===start-group=== "draw clip modes, combined regions"
 
 	ct-dia-at?: func [x y cx r][r > ((absolute x - cx) + (absolute y - 20))]	;-- a square turned 45 degrees around cx x 20
+	ct-tri-1?: func [x y][to logic! all [y > 5.25 x - y > -2.5 x + y < 40.5]]	;-- (2.75, 5.25) (35.25, 5.25) (19.0, 21.5)
+	ct-tri-2?: func [x y][to logic! all [x < 30.75 x - y > 0.5 x + y > 33.5]]	;-- (30.75, 2.75) (30.75, 30.25) (17.0, 16.5)
 
 	if system/platform = 'Linux [							;-- Direct2D and macOS intersect clips whatever the mode
 		--test-- "clip-combined-1"							;-- union after xor
@@ -720,6 +722,15 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 				anti-alias off clip (4.4, 4.4) (15.4, 15.4) anti-alias on
 				clip 20x20 30x30 union (ct-fill)
 			]) = draw 40x40 compose [clip 4x4 15x15 clip 20x20 30x30 union (ct-fill)]
+		--test-- "clip-combined-8"							;-- aliased: a pixel between two parts stays out
+			--assert 0 = ct-diff [
+				anti-alias off clip [move (2.75, 5.25) line (35.25, 5.25) (19.0, 21.5)]
+				clip [move (30.75, 2.75) line (30.75, 30.25) (17.0, 16.5)] union anti-alias on (ct-fill)
+			] [any [ct-tri-1? x y ct-tri-2? x y]]
+			--assert 0 = ct-diff [
+				anti-alias off clip [move (2.75, 5.25) line (35.25, 5.25) (19.0, 21.5)]
+				clip [move (30.75, 2.75) line (30.75, 30.25) (17.0, 16.5)] xor anti-alias on (ct-fill)
+			] [(ct-tri-1? x y) xor ct-tri-2? x y]
 	]
 	--test-- "clip-combined-6"							;-- an intersect keeps the anti-aliasing of the clip it cuts
 		--assert (draw 40x40 compose [

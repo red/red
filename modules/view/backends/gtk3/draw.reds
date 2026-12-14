@@ -485,13 +485,57 @@ clip-edge-above?: func [							;-- sorting order of the edges: by top
 clip-emit: func [									;-- adds the trapezoid left of e, if any, to the current path
 	cr			[handle!]
 	e			[clip-edge!]
+	scale		[float!]							;-- aliased: the target's pixels per unit, else 0.0
+	lo			[integer!]							;-- aliased: the target's first row and the row past its last
+	hi			[integer!]
 	/local
 		f		[clip-edge!]
 		xl		[float!]
 		xr		[float!]
+		y		[float!]
+		r		[integer!]
+		end		[integer!]
+		top		[integer!]
+		c1		[integer!]
+		c2		[integer!]
+		x1		[integer!]
+		x2		[integer!]
 ][
 	f: e/right
 	if f = null [exit]
+	if scale > 0.0 [								;-- the pixels whose centers are inside, as boxes: an aliased
+		r: ceil-int e/top * scale - 0.5				;-- fill of the trapezoids would fill a 1 px gap between two
+		if r < lo [r: lo]
+		end: ceil-int e/bottom * scale - 0.5
+		if end > hi [end: hi]
+		top: r
+		x1: 0
+		x2: 0
+		while [r <= end][							;-- one row per loop, the box above ends when it differs
+			c1: 0
+			c2: 0
+			if r < end [
+				y: (as float! r) + 0.5 / scale
+				c1: ceil-int y - e/y1 * e/dx + e/x * scale - 0.5
+				c2: ceil-int y - f/y1 * f/dx + f/x * scale - 0.5
+			]
+			if any [c1 <> x1 c2 <> x2][
+				if x1 < x2 [
+					cairo_rectangle cr
+						(as float! x1) / scale
+						(as float! top) / scale
+						(as float! x2 - x1) / scale
+						(as float! r - top) / scale
+				]
+				x1: c1
+				x2: c2
+				top: r
+			]
+			r: r + 1
+		]
+		e/right: null
+		exit
+	]
 	xl: e/top - e/y1 * e/dx + e/x
 	xr: e/top - f/y1 * f/dx + f/x
 	cairo_move_to cr xl e/top
@@ -572,7 +616,31 @@ clip-combine: func [								;-- puts the region `old <mode> new` in the current 
 		x0		[float!]
 		in?		[logic!]
 		on?		[logic!]
+		scale	[float!]
+		sy		[float!]
+		ex1		[float!]
+		ey1		[float!]
+		ex2		[float!]
+		ey2		[float!]
+		row-lo	[integer!]
+		row-hi	[integer!]
 ][
+	scale: 0.0
+	if CAIRO_ANTIALIAS_NONE = cairo_get_antialias cr [
+		scale: 1.0
+		sy: 1.0
+		cairo_surface_get_device_scale cairo_get_target cr :scale :sy
+		ex1: 0.0
+		ey1: 0.0
+		ex2: 0.0
+		ey2: 0.0
+		cairo_save cr
+		cairo_reset_clip cr
+		cairo_clip_extents cr :ex1 :ey1 :ex2 :ey2		;-- the target's extents: rows past them only cost
+		cairo_restore cr
+		row-lo: floor-int ey1 * scale
+		row-hi: ceil-int ey2 * scale
+	]
 	n: old/num_data + new/num_data					;-- edges <= data items
 	n: n * (4 + size? clip-edge!)
 	heap: null
@@ -597,7 +665,7 @@ clip-combine: func [								;-- puts the region `old <mode> new` in the current 
 		i: 1
 		while [i <= cnt][							;-- drops the edges ending at y0
 			e: as clip-edge! act/i
-			either e/y2 > y0 [j: j + 1 act/j: act/i][clip-emit cr e]
+			either e/y2 > y0 [j: j + 1 act/j: act/i][clip-emit cr e scale row-lo row-hi]
 			i: i + 1
 		]
 		cnt: j
@@ -681,7 +749,7 @@ clip-combine: func [								;-- puts the region `old <mode> new` in the current 
 					either all [left/right = e left/bottom = y0][
 						left/bottom: y1				;-- the trapezoid above goes on
 					][
-						clip-emit cr left
+						clip-emit cr left scale row-lo row-hi
 						left/right: e
 						left/top: y0
 						left/bottom: y1
