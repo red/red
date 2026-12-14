@@ -96,4 +96,23 @@ Red [
 
 ===end-group===
 
+===start-group=== "debase GC"						;-- a 2 MB+ output is allocated after a GC: the temporary input must survive it
+
+	--test-- "debase GC 16"
+		--assert strict-equal?
+			append/dup copy #{} #{6C6C6C6C} 524288
+			debase/base append/dup copy "" "6c6c6c6c6c6c6c6c" 262144 16
+
+	--test-- "debase GC 64"
+		--assert strict-equal?
+			append/dup copy #{} #{6C6C6C} 1048576
+			debase/base append/dup copy "" "bGxsbGxsbGxsbGxs" 262144 64
+
+	--test-- "debase GC 2"
+		--assert strict-equal?
+			append/dup copy #{} #{6C6C6C6C} 524288
+			debase/base append/dup copy "" "0110110001101100011011000110110001101100011011000110110001101100" 262144 2
+
+===end-group===
+
 ~~~end-file~~~

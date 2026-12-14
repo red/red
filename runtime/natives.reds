@@ -1572,7 +1572,6 @@ natives: context [
 
 		ret: as red-binary! data
 		ret/head: 0
-		ret/header: TYPE_NONE
 		ret/node: switch base [
 			16 [binary/decode-16 p len unit]
 			2  [binary/decode-2  p len unit]
@@ -1580,6 +1579,7 @@ natives: context [
 			64 [binary/decode-64 p len unit]
 			default [fire [TO_ERROR(script invalid-arg) int] null]
 		]
+		ret/header: TYPE_NONE									;-- only now: the slot kept the input alive while decoding (GC)
 		if ret/node <> null [ret/header: TYPE_BINARY]			;- if null, RETURN_NONE
 	]
 
