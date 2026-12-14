@@ -13,6 +13,7 @@ Red/System [
 #define IMG_NODE_HAS_BUFFER		1
 #define IMG_NODE_MODIFIED		2
 #define IMG_NODE_USED			4
+#define IMG_NODE_DRAWN			8							;-- the CGImage is a draw's 16bit copy (ctx-to-image)
 
 #define kCGImageCachingDefault		0			;-- CGImageSetCachingFlags values
 #define kCGImageCachingTransient	1
@@ -1000,7 +1001,7 @@ OS-image: context [
 		image/drop-keyed img/node
 		data: as int-ptr! CGBitmapContextGetData ctx
 		unpremultiply-data16 inode/buffer data IMAGE_WIDTH(img/size) * IMAGE_HEIGHT(img/size)
-		inode/flags: IMG_NODE_HAS_BUFFER
+		inode/flags: IMG_NODE_HAS_BUFFER or IMG_NODE_DRAWN
 		CGContextRelease ctx
 	]
 
@@ -1031,11 +1032,8 @@ OS-image: context [
 		]
 
 		inode: as img-node! (as series! image/node/value) + 1
-		copy?: all [									;-- a draw's 16bit copy: saved from the exact buffer; a CGImage
-			inode/flags and IMG_NODE_HAS_BUFFER <> 0	;-- only read keeps its bit depth and color profile
-			inode/handle <> null
-			1001h = CGImageGetBitmapInfo as-integer inode/handle	;-- as in to-bitmap-ctx
-		]
+		copy?: inode/flags and IMG_NODE_DRAWN <> 0		;-- a draw's 16bit copy: saved from the exact buffer; a CGImage
+														;-- only read keeps its bit depth and color profile
 		either copy? [
 			img: as-integer make-cgimage image
 		][
