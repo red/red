@@ -2536,7 +2536,7 @@ change-text: func [
 	if any [
 		type = base
 		all [
-			type = window
+			any [type = window type = rich-text]		;-- WM_PAINT does not paint a layered one
 			(WS_EX_LAYERED and GetWindowLong hWnd GWL_EXSTYLE) <> 0
 		]
 	][
@@ -2808,6 +2808,9 @@ change-data: func [
 				caption
 				as red-integer! values + FACE_OBJ_SELECTED
 				type = drop-list
+		]
+		all [type = rich-text layered-win? hWnd][		;-- WM_PAINT does not paint a layered one
+			update-base hWnd null null values
 		]
 		type = rich-text [
 			InvalidateRect hWnd null 0
