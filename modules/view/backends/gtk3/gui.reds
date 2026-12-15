@@ -3399,6 +3399,29 @@ OS-to-image: func [
 	ret
 ]
 
+gray-text-begin: func [							;-- text drawn into an image: grayscale antialiasing;
+	return:	[handle!]								;-- an image's one alpha can't hold subpixel (per
+	/local											;-- channel) coverage, nor should its pixels keep the
+		saved	[handle!]							;-- screen's LCD layout (as on Windows and macOS)
+		opts	[handle!]
+][
+	if null? pango-context [pango-context: gdk_pango_context_get]
+	saved: pango_cairo_context_get_font_options pango-context
+	opts: either null? saved [cairo_font_options_create][cairo_font_options_copy saved]
+	unless null? saved [saved: cairo_font_options_copy saved]	;-- the next set frees the context's own
+	cairo_font_options_set_antialias opts CAIRO_ANTIALIAS_GRAY
+	pango_cairo_context_set_font_options pango-context opts		;-- Draw text, rich-text layouts
+	cairo_font_options_destroy opts
+	saved														;-- for gray-text-end (null: none was set)
+]
+
+gray-text-end: func [
+	saved	[handle!]
+][
+	pango_cairo_context_set_font_options pango-context saved	;-- the shared context's options back
+	unless null? saved [cairo_font_options_destroy saved]
+]
+
 OS-do-draw: func [
 	img			[red-image!]
 	cmds		[red-block!]
@@ -3412,6 +3435,7 @@ OS-do-draw: func [
 		data	[int-ptr!]
 		stride	[integer!]
 		mstride	[integer!]
+		opts	[handle!]
 ][
 	;; DEBUG: print ["OS-do-draw " image lf]
 	w: IMAGE_WIDTH(img/size)
@@ -3431,7 +3455,9 @@ OS-do-draw: func [
 	]
 	cr: cairo_create surf
 	;; OLD: do-draw cr null cmds no yes yes yes
+	opts: gray-text-begin
 	catch RED_THROWN_ERROR [do-draw cr img cmds yes no no no]
+	gray-text-end opts
 	cairo_destroy cr
 	cairo_surface_destroy surf
 	OS-image/end-draw img

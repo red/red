@@ -3877,6 +3877,10 @@ GPtrArray!: alias struct! [
 			cr 			[handle!]
 			opts		[handle!]
 		]
+		pango_cairo_context_get_font_options: "pango_cairo_context_get_font_options" [
+			context		[handle!]
+			return:		[handle!]
+		]
 		pango_context_load_font: "pango_context_load_font" [
 			context		[handle!]
 			fd				[handle!]
@@ -4044,6 +4048,10 @@ GPtrArray!: alias struct! [
 		]
 
 		cairo_font_options_create: "cairo_font_options_create" [
+			return:		[handle!]
+		]
+		cairo_font_options_copy: "cairo_font_options_copy" [
+			original	[handle!]
 			return:		[handle!]
 		]
 		cairo_font_options_destroy: "cairo_font_options_destroy" [
