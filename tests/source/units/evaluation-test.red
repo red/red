@@ -1315,6 +1315,17 @@ Red [
 	--assert none? find/last hc27 300
 	--assert (make hash! [299]) = find/last hc27 299
 
+	--test-- "compose-28"								;-- a GC in a paren: a temporary 2 MB+ input must survive it
+	c28: compose append/dup copy [(1) (recycle 2)] 'x 140000
+	--assert 140002 = length? c28
+	--assert [1 2 x] = copy/part c28 3
+	--assert 'x = last c28
+	c28: compose/deep append/dup copy/deep [[(1) [(recycle 2)]]] 'x 140000
+	--assert 140001 = length? c28
+	--assert [1 [2]] = first c28
+	--assert 'x = last c28
+	c28: none
+
 ===end-group===
 
 ===start-group=== "error reports"

@@ -1107,8 +1107,8 @@ natives: context [
 				TYPE_PAREN [
 					blk: as red-block! value
 					unless zero? block/rs-length? blk [
-						interpreter/eval blk yes
-						result: stack/arguments
+						interpreter/eval blk no				;-- not chained: the input block stays in compose's argument slot (GC)
+						result: stack/top - 1
 						blk: as red-block! result 
 						
 						unless any [
