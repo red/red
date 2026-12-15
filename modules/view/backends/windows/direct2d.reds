@@ -176,6 +176,13 @@ D2D1_GRADIENT_STOP: alias struct! [
 	D2D1_LINE_JOIN_FORCE_DWORD: -1
 ]
 
+#enum D2D1_COMBINE_MODE [
+	D2D1_COMBINE_MODE_UNION
+	D2D1_COMBINE_MODE_INTERSECT
+	D2D1_COMBINE_MODE_XOR
+	D2D1_COMBINE_MODE_EXCLUDE
+]
+
 D2D1_STROKE_STYLE_PROPERTIES: alias struct! [
 	startCap	[integer!]
 	endCap		[integer!]
@@ -721,11 +728,11 @@ ID2D1Factory: alias struct! [
 	Release							[Release!]
 	ReloadSystemMetrics				[Release!]
 	GetDesktopDpi					[function! [this [this!] dpiX [float32-ptr!] dpiY [float32-ptr!]]]
-	CreateRectangleGeometry			[integer!]
+	CreateRectangleGeometry			[function! [this [this!] rect [RECT_F!] geometry [ptr-ptr!] return: [integer!]]]
 	CreateRoundedRectangleGeometry	[integer!]
 	CreateEllipseGeometry			[integer!]
 	CreateGeometryGroup				[integer!]
-	CreateTransformedGeometry		[integer!]
+	CreateTransformedGeometry		[function! [this [this!] source [this!] trans [D2D_MATRIX_3X2_F] geometry [ptr-ptr!] return: [integer!]]]
 	CreatePathGeometry				[function! [this [this!] pathGeometry [ptr-ptr!] return: [integer!]]]
 	CreateStrokeStyle				[function! [this [this!] props [D2D1_STROKE_STYLE_PROPERTIES] dashes [float32-ptr!] count [integer!] style [ptr-ptr!] return: [integer!]]]
 	CreateDrawingStateBlock			[function! [this [this!] desc [this!] param [this!] block [ptr-ptr!] return: [integer!]]]

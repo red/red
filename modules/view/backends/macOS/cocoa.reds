@@ -155,6 +155,8 @@ Red/System [
 #define kCGPathFillStroke			3
 #define kCGPathEOFillStroke			4
 
+#define kCGBlendModeExclusion		11
+
 #define NSTextAlignmentLeft			0
 #define NSTextAlignmentRight		1
 #define NSTextAlignmentCenter		2
@@ -850,6 +852,17 @@ tagSIZE: alias struct! [
 			h			[float32!]
 			mask		[integer!]
 		]
+		CGContextClipToRect: "CGContextClipToRect" [
+			ctx			[handle!]
+			x			[float32!]
+			y			[float32!]
+			w			[float32!]
+			h			[float32!]
+		]
+		CGContextSetBlendMode: "CGContextSetBlendMode" [
+			ctx			[handle!]
+			mode		[integer!]
+		]
 		CGColorSpaceCreateDeviceGray: "CGColorSpaceCreateDeviceGray" [
 			return:		[integer!]
 		]
@@ -904,6 +917,10 @@ tagSIZE: alias struct! [
 		]
 		CGPathRelease: "CGPathRelease" [
 			path		[integer!]
+		]
+		CGPathRetain: "CGPathRetain" [
+			path		[integer!]
+			return:		[integer!]
 		]
 		CGPathCloseSubpath: "CGPathCloseSubpath" [
 			path		[integer!]
@@ -970,11 +987,20 @@ tagSIZE: alias struct! [
 		CGImageRelease: "CGImageRelease" [
 			image		[integer!]
 		]
+		CGImageRetain: "CGImageRetain" [
+			image		[integer!]
+			return:		[integer!]
+		]
 	]
 	LIBM-file cdecl [
 		dlopen:	"dlopen" [
 			dllpath		[c-string!]
 			flags		[integer!]
+			return:		[integer!]
+		]
+		dlsym:	"dlsym" [
+			handle		[integer!]
+			symbol		[c-string!]
 			return:		[integer!]
 		]
 	]

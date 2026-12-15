@@ -463,8 +463,8 @@ draw-end: func [
 ][
 	if ctx/dpi-binding <> -1 [unbind-window-dpi ctx/dpi-binding]
 	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
-	loop ctx/clip-cnt [OS-clip-end ctx]
-	ctx/clip-cnt: 0
+	pop-clips ctx ctx/clip-cnt
+	COM_SAFE_RELEASE(IUnk ctx/clip-geom)
 	hWnd?: all [hWnd <> null ctx/image = null]
 
 	this: as this! ctx/dc
@@ -2873,8 +2873,12 @@ OS-draw-brush-pattern: func [
 		cthis	[this!]
 		cmd		[ID2D1CommandList]
 		old-bmp	[com-ptr! value]
-		clip-n	[integer!]
-		n		[integer!]
+		axis	[integer!]
+		cnt		[integer!]
+		flat	[integer!]
+		geom	[this!]
+		box?	[logic!]
+		box		[RECT_F! value]
 		state	[draw-state! value]
 		unk		[IUnknown]
 		m		[D2D_MATRIX_3X2_F value]
@@ -2888,23 +2892,37 @@ OS-draw-brush-pattern: func [
 	cthis: list/value
 
 	dc/GetTarget this :old-bmp		;-- refcnt increament
-	clip-n: ctx/clip-cnt
 
 	dc/SetTarget this cthis
 	;dc/BeginDraw this
 	OS-draw-state-push ctx :state
+	cnt: ctx/clip-cnt				;-- the target's clips, saved here: a failed PUSH saves nothing
+	flat: ctx/clip-flat
+	axis: ctx/clip-axis
+	geom: ctx/clip-geom				;-- its reference too
+	box?: ctx/clip-box?
+	copy-memory as byte-ptr! :box as byte-ptr! :ctx/clip-x1 size? RECT_F!
+	ctx/clip-geom: null				;-- the block's clips start from none, on the target's
+	ctx/clip-box?: no
+	ctx/clip-cnt: 0
 	matrix2d/identity m
 	dc/SetTransform this :m			;-- set to identity matrix
 	catch RED_THROWN_ERROR [parse-draw ctx block catch?]
-	n: ctx/clip-cnt - clip-n
-	loop n [OS-clip-end ctx]
+	OS-draw-shadow-end ctx			;-- a shadowed command an error interrupted
+	pop-clips ctx ctx/clip-cnt
+	COM_SAFE_RELEASE(unk ctx/clip-geom)
+	ctx/clip-geom: geom				;-- the target's clips are still pushed
+	ctx/clip-box?: box?
+	copy-memory as byte-ptr! :ctx/clip-x1 as byte-ptr! :box size? RECT_F!
+	ctx/clip-cnt: cnt
+	ctx/clip-flat: flat
+	ctx/clip-axis: axis
 	OS-draw-state-pop ctx :state
 	;dc/EndDraw this null null
 
 	cmd: as ID2D1CommandList cthis/vtbl
 	cmd/Close cthis
 
-	ctx/clip-cnt: clip-n
 	dc/SetTarget this old-bmp/value	
 	;dc/BeginDraw this
 
@@ -3202,101 +3220,273 @@ axis-aligned?: func [
 	]
 ]
 
-OS-set-clip: func [
+create-rect-geometry: func [								;-- a rectangle geometry, null on failure
+	x1		[float32!]
+	y1		[float32!]
+	x2		[float32!]
+	y2		[float32!]
+	return:	[this!]
+	/local
+		d2d	[ID2D1Factory]
+		rc	[RECT_F! value]
+		g	[ptr-value!]
+][
+	rc/left: x1
+	rc/top: y1
+	rc/right: x2
+	rc/bottom: y2
+	d2d: as ID2D1Factory d2d-factory/vtbl
+	if 0 <> d2d/CreateRectangleGeometry d2d-factory :rc :g [return null]
+	as this! g/value
+]
+
+combine-geometries: func [							;-- a geometry: a and b drawn with m combined by mode, null on failure
+	a		[this!]
+	b		[this!]
+	mode	[integer!]								;-- D2D1_COMBINE_MODE_*
+	m		[D2D_MATRIX_3X2_F]
+	return:	[this!]
+	/local
+		d2d		[ID2D1Factory]
+		ga		[ID2D1PathGeometry]
+		gpath	[ID2D1PathGeometry]
+		gsink	[ID2D1GeometrySink]
+		path	[ptr-value!]
+		sink	[ptr-value!]
+		pthis	[this!]
+		sthis	[this!]
+		hr		[integer!]
+][
+	if any [a = null b = null][return null]
+	d2d: as ID2D1Factory d2d-factory/vtbl
+	if 0 <> d2d/CreatePathGeometry d2d-factory :path [return null]
+	pthis: as this! path/value
+	gpath: as ID2D1PathGeometry pthis/vtbl
+	hr: gpath/Open pthis :sink
+	if zero? hr [
+		sthis: as this! sink/value
+		gsink: as ID2D1GeometrySink sthis/vtbl
+		ga: as ID2D1PathGeometry a/vtbl				;-- any geometry: CombineWithGeometry is an ID2D1Geometry method
+		hr: ga/CombineWithGeometry a as int-ptr! b mode m as float32! 0.25 as int-ptr! sthis	;-- D2D1_DEFAULT_FLATTENING_TOLERANCE
+		if 0 <> gsink/Close sthis [hr: -1]
+		gsink/Release sthis
+	]
+	if hr <> 0 [
+		gpath/Release pthis
+		return null
+	]
+	pthis
+]
+
+push-clip: func [								;-- pushes the box of ctx (box? = yes) or geom drawn with m
+	ctx		[draw-ctx!]								;-- (null: in device space) on the clips pushed so far
+	geom	[this!]
+	m		[D2D_MATRIX_3X2_F]
+	box?	[logic!]
+	/local
+		this	[this!]
+		dc		[ID2D1DeviceContext]
+		para	[D2D1_LAYER_PARAMETERS1 value]
+		old		[D2D_MATRIX_3X2_F value]
+		id		[D2D_MATRIX_3X2_F value]
+		inf4	[integer!]
+		inf3	[integer!]
+		inf2	[integer!]
+		inf1	[integer!]
+		bit		[integer!]
+		axis?	[logic!]
+][
+	if all [geom = null not box?][exit]			;-- none: nothing to push
+	this: as this! ctx/dc
+	dc: as ID2D1DeviceContext this/vtbl
+	dc/GetTransform this :old
+	matrix2d/identity :id
+	dc/SetTransform this :id						;-- the box is in device space
+	axis?: all [box? ctx/clip-cnt < 32]
+	either axis? [
+		dc/PushAxisAlignedClip this as RECT_F! :ctx/clip-x1 0	;-- D2D1_ANTIALIAS_MODE_PER_PRIMITIVE
+	][
+		para/mode: 0								;-- D2D1_ANTIALIAS_MODE_PER_PRIMITIVE
+		either m = null [matrix2d/identity para/trans][
+			copy-memory as byte-ptr! para/trans as byte-ptr! m size? D2D_MATRIX_3X2_F
+		]
+		para/opacity: as float32! 1.0
+		para/brush: null
+		para/opts: 1	;-- D2D1_LAYER_OPTIONS_INITIALIZE_FOR_CLEARTYPE
+		para/mask: as int-ptr! geom					;-- null for a box
+		either box? [								;-- past 32 clips, a box is a layer too
+			copy-memory as byte-ptr! :para/bounds as byte-ptr! :ctx/clip-x1 16
+		][
+			inf1: FF7FFFFFh
+			inf2: FF7FFFFFh
+			inf3: 7F7FFFFFh
+			inf4: 7F7FFFFFh
+			copy-memory as byte-ptr! :para/bounds as byte-ptr! :inf1 16
+		]
+		dc/PushLayer2 this :para null
+	]
+	if ctx/clip-cnt < 32 [
+		bit: 1 << ctx/clip-cnt
+		either axis? [ctx/clip-axis: ctx/clip-axis or bit][ctx/clip-axis: ctx/clip-axis and not bit]
+	]
+	ctx/clip-cnt: ctx/clip-cnt + 1
+	dc/SetTransform this :old
+]
+
+pop-clips: func [								;-- pops the last n clips pushed
 	ctx		[draw-ctx!]
+	n		[integer!]
+	/local
+		this	[this!]
+		dc		[ID2D1DeviceContext]
+		bit		[integer!]
+][
+	this: as this! ctx/dc
+	dc: as ID2D1DeviceContext this/vtbl
+	loop n [
+		ctx/clip-cnt: ctx/clip-cnt - 1
+		bit: 0
+		if ctx/clip-cnt < 32 [bit: ctx/clip-axis and (1 << ctx/clip-cnt)]
+		either bit <> 0 [dc/PopAxisAlignedClip this][dc/PopLayer this]
+	]
+]
+
+OS-set-clip: func [								;-- the clip region becomes the previous one combined with
+	ctx		[draw-ctx!]								;-- the rectangle u l or the shape just parsed, by mode
 	u		[red-pair!]
 	l		[red-pair!]
 	rect?	[logic!]
 	mode	[integer!]
 	/local
-		dc		[ID2D1DeviceContext]
 		this	[this!]
-		layer	[ptr-value!]
-		lthis	[this!]
-		hr		[integer!]
-		pthis	[this!]
-		gpath	[ID2D1PathGeometry]
+		dc		[ID2D1DeviceContext]
+		d2d		[ID2D1Factory]
 		sthis	[this!]
 		gsink	[ID2D1GeometrySink]
-		para	[D2D1_LAYER_PARAMETERS1 value]
-		inf4	[integer!]
-		inf3	[integer!]
-		inf2	[integer!]
-		inf1	[integer!]
+		unk		[IUnknown]
+		g		[ptr-value!]
+		shape	[this!]
+		prev	[this!]
+		geom	[this!]
 		pt		[red-point2D!]
 		m		[D2D_MATRIX_3X2_F value]
-		rc		[RECT_F! value]
-		bit		[integer!]
+		box?	[logic!]
+		new?	[logic!]
+		whole?	[logic!]
+		axis?	[logic!]
+		op		[integer!]
+		x1		[float32!]
+		y1		[float32!]
+		x2		[float32!]
+		y2		[float32!]
+		t		[float32!]
 ][
-	ctx/clip-cnt: ctx/clip-cnt + 1
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
-
-	if ctx/clip-cnt <= 32 [
-		bit: 1 << (ctx/clip-cnt - 1)
-		ctx/clip-axis: ctx/clip-axis and not bit
-		if rect? [
-			dc/GetTransform this :m
-			if axis-aligned? :m [							;-- no layer needed
-				GET_PAIR_XY(u rc/left rc/top)
-				GET_PAIR_XY(l rc/right rc/bottom)
-				dc/PushAxisAlignedClip this :rc 0			;-- D2D1_ANTIALIAS_MODE_PER_PRIMITIVE
-				ctx/clip-axis: ctx/clip-axis or bit
-				exit
-			]
-		]
-	]
-
-	para/mode: 0
-	matrix2d/identity para/trans
-	para/opacity: as float32! 1.0
-	para/brush: null
-	para/opts: 1	;-- D2D1_LAYER_OPTIONS_INITIALIZE_FOR_CLEARTYPE
-	para/mask: null
+	dc/GetTransform this :m
+	shape: null										;-- the shape: a geometry drawn with m,
+	box?: no										;-- or the device box x1 y1 x2 y2
 	either rect? [
-		GET_PAIR_XY(u para/bounds/left para/bounds/top)
-		GET_PAIR_XY(l para/bounds/right para/bounds/bottom)
+		GET_PAIR_XY(u x1 y1)
+		GET_PAIR_XY(l x2 y2)
+		either axis-aligned? :m [
+			matrix2d/transform-point :m x1 y1 :x1 :y1
+			matrix2d/transform-point :m x2 y2 :x2 :y2
+			if x1 > x2 [t: x1 x1: x2 x2: t]
+			if y1 > y2 [t: y1 y1: y2 y2: t]
+			box?: yes
+		][
+			shape: create-rect-geometry x1 y1 x2 y2
+		]
 	][
-		inf1: FF7FFFFFh
-		inf2: FF7FFFFFh
-		inf3: 7F7FFFFFh
-		inf4: 7F7FFFFFh
-		copy-memory as byte-ptr! :para/bounds as byte-ptr! :inf1 16
-
-		if ctx/sub/path <> 0 [
+		either ctx/sub/path <> 0 [
 			sthis: as this! ctx/sub/sink
 			gsink: as ID2D1GeometrySink sthis/vtbl
 			gsink/EndFigure sthis 1
-			hr: gsink/Close sthis
+			gsink/Close sthis
 			gsink/Release sthis
-
-			para/mask: as int-ptr! ctx/sub/path
+			shape: as this! ctx/sub/path
 			ctx/sub/path: 0
 			ctx/sub/sink: 0
+		][
+			x1: F32_0								;-- no shape: an empty region
+			y1: F32_0
+			x2: F32_0
+			y2: F32_0
+			box?: yes
 		]
 	]
-
-	dc/PushLayer2 this :para null
-	release-com-object para/mask						;-- the layer holds its own reference
+	whole?: all [ctx/clip-geom = null not ctx/clip-box?]	;-- no clip so far
+	new?: any [mode = replace all [mode = intersect whole?]]	;-- the shape alone
+	geom: null
+	op: -1
+	axis?: box?
+	case [
+		all [box? any [new? all [mode = intersect ctx/clip-box?]]][
+			unless new? [							;-- inside the box so far
+				if x1 < ctx/clip-x1 [x1: ctx/clip-x1]
+				if y1 < ctx/clip-y1 [y1: ctx/clip-y1]
+				if x2 > ctx/clip-x2 [x2: ctx/clip-x2]
+				if y2 > ctx/clip-y2 [y2: ctx/clip-y2]
+				if x2 < x1 [x2: x1]					;-- no overlap: empty
+				if y2 < y1 [y2: y1]
+			]
+		]
+		all [mode = union whole?][box?: no]			;-- everything, whatever is added
+		new? [
+			d2d: as ID2D1Factory d2d-factory/vtbl
+			if all [shape <> null 0 = d2d/CreateTransformedGeometry d2d-factory shape :m :g][geom: as this! g/value]
+		]
+		true [										;-- on the whole regions, in device space
+			if box? [
+				shape: create-rect-geometry x1 y1 x2 y2
+				matrix2d/identity :m
+				box?: no
+			]
+			prev: ctx/clip-geom
+			either prev <> null [COM_ADD_REF(unk prev)][
+				either ctx/clip-box? [
+					prev: create-rect-geometry ctx/clip-x1 ctx/clip-y1 ctx/clip-x2 ctx/clip-y2
+				][
+					t: as float32! 65536.0				;-- no clip: everything, far past the largest surface
+					prev: create-rect-geometry F32_0 - t F32_0 - t t t
+				]
+			]
+			op: either mode = union [D2D1_COMBINE_MODE_UNION][
+				either mode = _xor [D2D1_COMBINE_MODE_XOR][
+					either mode = exclude [D2D1_COMBINE_MODE_EXCLUDE][D2D1_COMBINE_MODE_INTERSECT]
+				]
+			]
+			geom: combine-geometries prev shape op :m
+			release-com-object as int-ptr! prev
+		]
+	]
+	if all [geom = null not box? any [mode <> union not whole?]][	;-- not made (no memory): the clip stays
+		release-com-object as int-ptr! shape
+		exit
+	]
+	if all [mode <> intersect ctx/clip-cnt > 0][		;-- the region may grow: off every clip pushed
+		pop-clips ctx ctx/clip-cnt
+		ctx/clip-flat: ctx/clip-flat + 1
+	]
+	COM_SAFE_RELEASE(unk ctx/clip-geom)
+	ctx/clip-geom: geom
+	ctx/clip-box?: box?
+	ctx/clip-x1: x1									;-- also the box of a shape that intersects a geometry
+	ctx/clip-y1: y1
+	ctx/clip-x2: x2
+	ctx/clip-y2: y2
+	either op = D2D1_COMBINE_MODE_INTERSECT [			;-- the shape alone, on the clips it cuts
+		push-clip ctx shape :m axis?
+	][
+		push-clip ctx geom null box?
+	]
+	release-com-object as int-ptr! shape				;-- geom and the layer hold their own references
 ]
 
-OS-clip-end: func [
+OS-clip-end: func [								;-- the state-pop that follows restores the clip region
 	ctx			[draw-ctx!]
-	/local
-		dc		[ID2D1DeviceContext]
-		this	[this!]
-		n		[integer!]
-		bit		[integer!]
-][
-	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
-	n: ctx/clip-cnt
-	ctx/clip-cnt: n - 1
-	this: as this! ctx/dc
-	dc: as ID2D1DeviceContext this/vtbl
-	bit: 0
-	if all [n >= 1 n <= 32][bit: ctx/clip-axis and (1 << (n - 1))]
-	either bit <> 0 [dc/PopAxisAlignedClip this][dc/PopLayer this]
-]
+][]
 
 #define BEGIN_MATRIX_BRUSH [
 	either pen-fill = pen [
@@ -3494,6 +3684,7 @@ OS-draw-state-push: func [
 	COM_ADD_REF(unk draw-state/pen)
 	COM_ADD_REF(unk draw-state/brush)
 	COM_ADD_REF(unk draw-state/pen-style)
+	COM_ADD_REF(unk draw-state/clip-geom)
 	unless ctx/font? [COM_ADD_REF(unk draw-state/text-format)]
 ]
 
@@ -3505,13 +3696,17 @@ OS-draw-state-pop: func [
 		dc		[ID2D1DeviceContext]
 		IUnk	[IUnknown]
 		n		[integer!]
+		flat	[integer!]
 ][
 	OS-draw-shadow-end ctx							;-- a shadowed command an error interrupted
 	if null? draw-state/state [exit]				;-- its PUSH failed: nothing to restore or release
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	n: ctx/clip-cnt - draw-state/clip-cnt
-	loop n [OS-clip-end ctx]
+	flat: ctx/clip-flat
+	if flat <> draw-state/clip-flat [n: ctx/clip-cnt]	;-- the saved clips were popped too: all, then the saved region
+	pop-clips ctx n
+	COM_SAFE_RELEASE(IUnk ctx/clip-geom)
 	dc/RestoreDrawingState this draw-state/state
 	COM_SAFE_RELEASE(IUnk draw-state/state)
 	COM_SAFE_RELEASE(IUnk ctx/pen)
@@ -3521,6 +3716,11 @@ OS-draw-state-pop: func [
 	shadow-chain/cut draw-state/shadow-end
 	copy-memory as byte-ptr! :ctx/state as byte-ptr! draw-state size? draw-state!
 	ctx/state: null
+	if flat <> ctx/clip-flat [						;-- pushed again, as one clip
+		ctx/clip-flat: flat
+		ctx/clip-cnt: 0
+		push-clip ctx ctx/clip-geom null ctx/clip-box?
+	]
 	if ctx/pen-type = DRAW_BRUSH_COLOR [OS-draw-pen ctx ctx/pen-color no]
 	if ctx/brush-type = DRAW_BRUSH_COLOR [OS-draw-fill-pen ctx ctx/brush-color no yes]
 ]

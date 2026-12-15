@@ -54,6 +54,13 @@ draw-state!: alias struct! [
 	shadow-head	[integer!]
 	shadow-cnt	[integer!]
 	shadow-end	[integer!]									;-- records count at the push, pop cuts back to it
+	clip		[clip-region! value]
+]
+
+#enum clip-kind! [
+	CLIP_NONE
+	CLIP_RECT
+	CLIP_PATH
 ]
 
 draw-begin: func [
@@ -67,6 +74,8 @@ draw-begin: func [
 		nscolor [integer!]
 		saved	[int-ptr!]
 		m		[CGAffineTransform!]
+		id		[CGAffineTransform! value]
+		box		[NSRect! value]
 ][
 	unless pattern? [
 		CGContextSaveGState CGCtx
@@ -117,6 +126,17 @@ draw-begin: func [
 	ctx/shadow-base:	shadow-chain/count
 	ctx/shadow-phase:	0
 	ctx/shadow-sil:		0
+	ctx/clip-reset:		0
+	set-memory as byte-ptr! ctx/clip null-byte size? clip-region!
+	id: CGAffineTransformMake F32_1 F32_0 F32_0 F32_1 F32_0 F32_0
+	CGContextSetCTM CGCtx id
+	box: CGContextGetClipBoundingBox CGCtx			;-- in device space: the box every clip stays in
+	CGContextSetCTM CGCtx ctx/ctx-matrix
+	unless all [box/w > F32_0 box/h > F32_0][set-memory as byte-ptr! :box null-byte size? NSRect!]	;-- CGRectNull: nothing drawn
+	ctx/clip-x:			box/x
+	ctx/clip-y:			box/y
+	ctx/clip-w:			box/w
+	ctx/clip-h:			box/h
 
 	ctx/font-attrs: objc_msgSend [				;-- default font attributes
 		objc_msgSend [objc_getClass "NSDictionary" sel_getUid "alloc"]
@@ -139,6 +159,7 @@ draw-end: func [
 ][
 	shadow-stop dc									;-- a shadowed command an error interrupted
 	shadow-chain/cut dc/shadow-base
+	release-clip dc/clip
 	draw-list/cut dash-values dc/dash-floor 4
 	if dc/fill-pattern <> 0 [CGPatternRelease dc/fill-pattern]
 	if dc/stroke-pattern <> 0 [CGPatternRelease dc/stroke-pattern]
@@ -1751,6 +1772,9 @@ OS-draw-state-push: func [dc [draw-ctx!] state [draw-state!]][
 	state/shadow-head: dc/shadow-head
 	state/shadow-cnt: dc/shadow-cnt
 	state/shadow-end: shadow-chain/count
+	copy-memory as byte-ptr! state/clip as byte-ptr! dc/clip size? clip-region!
+	if dc/clip/mask <> 0 [CGImageRetain dc/clip/mask]	;-- the saved state's own references
+	if dc/clip/path <> 0 [CGPathRetain dc/clip/path]
 	objc_msgSend [state/font-attrs sel_getUid "retain"]
 ]
 
@@ -1781,6 +1805,8 @@ OS-draw-state-pop: func [dc [draw-ctx!] state [draw-state!]][
 	dc/shadow?: state/shadow?
 	dc/shadow-head: state/shadow-head
 	dc/shadow-cnt: state/shadow-cnt
+	release-clip dc/clip								;-- the restored gstate has the saved clip
+	copy-memory as byte-ptr! dc/clip as byte-ptr! state/clip size? clip-region!
 ]
 
 OS-matrix-reset: func [
@@ -1833,53 +1859,191 @@ OS-set-matrix-order: func [
 	0
 ]
 
-OS-set-clip: func [
+CGContextResetClip!: alias function! [[cdecl] ctx [handle!]]
+
+release-clip: func [									;-- releases the mask and path of r
+	r		[clip-region!]
+][
+	if r/mask <> 0 [CGImageRelease r/mask]
+	if r/path <> 0 [CGPathRelease r/path]
+]
+
+reset-clip: func [									;-- the clip back to the context's box
 	dc		[draw-ctx!]
-	upper	[red-pair!]
+	/local
+		ctx		[handle!]
+		reset	[CGContextResetClip!]
+		m		[CGAffineTransform! value]
+		id		[CGAffineTransform! value]
+][
+	ctx: dc/raw
+	reset: as CGContextResetClip! dc/clip-reset
+	reset ctx
+	m: CGContextGetCTM ctx
+	id: CGAffineTransformMake F32_1 F32_0 F32_0 F32_1 F32_0 F32_0
+	CGContextSetCTM ctx id							;-- device space
+	CGContextClipToRect ctx dc/clip-x dc/clip-y dc/clip-w dc/clip-h
+	CGContextSetCTM ctx m
+]
+
+add-clip-shape: func [									;-- adds the shape of r to the path of ctx
+	ctx		[handle!]
+	r		[clip-region!]
+][
+	either r/kind = CLIP_RECT [CGContextAddRect ctx r/x r/y r/w r/h][CGContextAddPath ctx r/path]
+]
+
+add-mask-shape: func [									;-- adds the shape of r, with its CTM, to the path
+	dc		[draw-ctx!]									;-- of the mask mctx
+	mctx	[handle!]
+	r		[clip-region!]
+	/local
+		m	[CGAffineTransform! value]
+][
+	copy-memory as byte-ptr! :m as byte-ptr! r/m size? CGAffineTransform!
+	m/tx: m/tx - dc/clip-x							;-- the mask starts at the box
+	m/ty: m/ty - dc/clip-y
+	CGContextSaveGState mctx						;-- the path is not part of the gstate: it stays
+	CGContextConcatCTM mctx m
+	add-clip-shape mctx r
+	CGContextRestoreGState mctx
+]
+
+make-clip-mask: func [									;-- a gray image over the box: the clip region of dc
+	dc		[draw-ctx!]									;-- combined with the shape of s by mode, 0 on failure
+	s		[clip-region!]
+	mode	[integer!]
+	return:	[integer!]
+	/local
+		mctx	[handle!]
+		gray	[integer!]
+		img		[integer!]
+		r		[clip-region!]
+][
+	gray: CGColorSpaceCreateDeviceGray
+	mctx: as handle! OS-image/CGBitmapContextCreate null as-integer dc/clip-w as-integer dc/clip-h 8 0 gray 0	;-- kCGImageAlphaNone
+	CGColorSpaceRelease gray
+	if null? mctx [return 0]
+	CGContextSetRGBFillColor mctx F32_0 F32_0 F32_0 F32_1
+	CGContextFillRect mctx F32_0 F32_0 dc/clip-w dc/clip-h
+	r: dc/clip
+	CGContextSaveGState mctx						;-- the region of dc in white
+	if mode = intersect [
+		add-mask-shape dc mctx s
+		CGContextClip mctx
+	]
+	if r/kind <> CLIP_NONE [
+		add-mask-shape dc mctx r
+		CGContextClip mctx
+	]
+	CGContextSetRGBFillColor mctx F32_1 F32_1 F32_1 F32_1
+	either r/mask <> 0 [
+		CGContextDrawImage mctx F32_0 F32_0 dc/clip-w dc/clip-h r/mask
+	][
+		CGContextFillRect mctx F32_0 F32_0 dc/clip-w dc/clip-h
+	]
+	CGContextRestoreGState mctx
+	if mode <> intersect [							;-- then the shape of s
+		add-mask-shape dc mctx s
+		CGContextSetRGBFillColor mctx F32_1 F32_1 F32_1 F32_1
+		if mode = _xor [CGContextSetBlendMode mctx kCGBlendModeExclusion]	;-- s + d - 2sd: the xor of the coverages
+		if mode = exclude [CGContextSetRGBFillColor mctx F32_0 F32_0 F32_0 F32_1]
+		CGContextDrawPath mctx kCGPathFill
+	]
+	img: CGBitmapContextCreateImage as-integer mctx
+	OS-image/CGContextRelease as-integer mctx
+	img
+]
+
+OS-set-clip: func [									;-- the clip region becomes the previous one combined with
+	dc		[draw-ctx!]									;-- the rectangle upper lower or the shape just parsed, by
+	upper	[red-pair!]									;-- mode; a clip ends with its gstate (state-pop)
 	lower	[red-pair!]
 	rect?	[logic!]
 	mode	[integer!]
 	/local
-		ctx [handle!]
-		p   [integer!]
-		t	[float32!]
-		x1	[float32!]
-		x2	[float32!]
-		y1	[float32!]
-		y2	[float32!]
-		rc	[NSRect! value]
-		pt	[red-point2D!]
+		ctx		[handle!]
+		s		[clip-region! value]
+		r		[clip-region!]
+		whole?	[logic!]
+		t		[float32!]
+		pt		[red-point2D!]
 		up-x up-y [float32!]
 		lo-x lo-y [float32!]
+		m		[CGAffineTransform! value]
+		id		[CGAffineTransform! value]
 ][
 	ctx: dc/raw
+	set-memory as byte-ptr! :s null-byte size? clip-region!
+	m: CGContextGetCTM ctx
+	copy-memory as byte-ptr! s/m as byte-ptr! :m size? CGAffineTransform!
 	either rect? [
 		GET_PAIR_XY(upper up-x up-y)
 		GET_PAIR_XY(lower lo-x lo-y)
 		if up-x > lo-x [t: up-x up-x: lo-x lo-x: t]
 		if up-y > lo-y [t: up-y up-y: lo-y lo-y: t]
-
-		x1: up-x
-		y1: up-y
-		x2: lo-x
-		y2: lo-y
-		rc/x: x1
-		rc/y: y1
-		rc/w: x2 - x1
-		rc/h: y2 - y1
-		;CGContextBeginPath ctx
-		CGContextAddRect ctx rc/x rc/y rc/w rc/h
+		s/kind: CLIP_RECT
+		s/x: up-x
+		s/y: up-y
+		s/w: lo-x - up-x
+		s/h: lo-y - up-y
 	][
-		p: dc/path
-		CGPathCloseSubpath p
-		CGContextAddPath ctx p
-		CGPathRelease p
+		s/kind: CLIP_PATH
+		s/path: dc/path								;-- the region owns it now
+		CGPathCloseSubpath s/path
 		dc/path: 0
 	]
-	CGContextClip ctx
+	r: dc/clip
+	whole?: all [r/kind = CLIP_NONE r/mask = 0]		;-- no clip so far: the context's own
+	if all [not whole? mode <> intersect][
+		if zero? dc/clip-reset [					;-- CGContextResetClip: exported, public since macOS 14
+			dc/clip-reset: dlsym -2 "CGContextResetClip"	;-- RTLD_DEFAULT
+			if zero? dc/clip-reset [dc/clip-reset: -1]
+		]
+		if dc/clip-reset = -1 [mode: intersect]		;-- no way back: intersects, as before
+	]
+	case [
+		all [mode = union whole?][					;-- everything, whatever is added
+			s/kind: CLIP_NONE
+		]
+		any [mode = replace all [mode = intersect r/kind = CLIP_NONE]][
+			if mode = replace [
+				unless whole? [reset-clip dc]
+				release-clip r
+				r/mask: 0
+			]
+			s/mask: r/mask
+			add-clip-shape ctx :s
+			CGContextClip ctx
+		]
+		true [										;-- through a mask of the new region
+			s/mask: make-clip-mask dc :s mode
+			if zero? s/mask [						;-- not made (no memory): the clip stays
+				if s/path <> 0 [CGPathRelease s/path]
+				exit
+			]
+			either mode = intersect [
+				add-clip-shape ctx :s
+				CGContextClip ctx
+			][
+				unless whole? [reset-clip dc]
+				id: CGAffineTransformMake F32_1 F32_0 F32_0 F32_1 F32_0 F32_0
+				CGContextSetCTM ctx id						;-- device space
+				CGContextClipToMask ctx dc/clip-x dc/clip-y dc/clip-w dc/clip-h s/mask
+				CGContextSetCTM ctx m
+			]
+			release-clip r
+			s/kind: CLIP_NONE
+		]
+	]
+	if all [s/kind = CLIP_NONE s/path <> 0][
+		CGPathRelease s/path
+		s/path: 0
+	]
+	copy-memory as byte-ptr! r as byte-ptr! :s size? clip-region!
 ]
 
-OS-clip-end: func [
+OS-clip-end: func [									;-- the state-pop that follows drops the clip
 	ctx		[draw-ctx!]
 ][]
 

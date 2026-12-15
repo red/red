@@ -266,6 +266,13 @@ Red/System [
 						pen-offset		[POINT_2F value]
 						brush-offset	[POINT_2F value]
 						clip-cnt		[integer!]
+						clip-flat		[integer!]			;-- times the clips pushed were all popped, for a mode other than intersect
+						clip-geom		[this!]				;-- the clip region in device space, null: none or a box
+						clip-box?		[logic!]			;-- the clip region is the device box clip-x1 clip-y1 clip-x2 clip-y2
+						clip-x1			[float32!]
+						clip-y1			[float32!]
+						clip-x2			[float32!]
+						clip-y2			[float32!]
 						font-color?		[logic!]
 						font?			[logic!]
 						shadow?			[logic!]
@@ -382,6 +389,17 @@ Red/System [
 					inset?			[logic!]
 				]
 
+				clip-region!: alias struct! [					;-- a Draw clip region: the mask, then the shape
+					mask			[integer!]					;-- gray CGImage over the context's box, 0: the box
+					kind			[integer!]					;-- the shape: CLIP_NONE, CLIP_RECT x y w h, CLIP_PATH path
+					path			[integer!]
+					m				[CGAffineTransform! value]	;-- CTM of the shape
+					x				[float32!]
+					y				[float32!]
+					w				[float32!]
+					h				[float32!]
+				]
+
 				draw-ctx!: alias struct! [
 					raw				[int-ptr!]					;-- OS drawing object: CGContext
 					matrix          [CGAffineTransform! value]
@@ -447,6 +465,12 @@ Red/System [
 					shadow-by		[float32!]					;-- of the command moved by the shadow's offset
 					shadow-bw		[float32!]
 					shadow-bh		[float32!]
+					clip			[clip-region! value]		;-- the clip of the gstate, to combine it by mode
+					clip-x			[float32!]					;-- device box of the context's clip at draw-begin:
+					clip-y			[float32!]					;-- every clip stays in it
+					clip-w			[float32!]
+					clip-h			[float32!]
+					clip-reset		[integer!]					;-- CGContextResetClip, found at its first use; -1: none
 				]
 			]
 			RPi

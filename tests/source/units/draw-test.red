@@ -733,7 +733,7 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		n
 	]
 
-	if system/platform = 'Linux [							;-- Direct2D and macOS intersect clips whatever the mode
+	if image? try [draw 1x1 compose [text 0x0 (td-rt)]][	;-- not GDI+, whose rotated clips cover other edge pixels
 		--test-- "clip-rotated-1"							;-- the clip set before the rotation stays where it was
 			--assert 0 = ct-diff [clip 0x0 8x8 [rotate 45 20x20 clip 14x14 26x26 union [rotate -45 20x20 (ct-fill)]]]
 				[any [ct-box? x y 0 0 8 8 ct-dia? x y 8.4853]]
@@ -761,7 +761,7 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 	ct-tri-1?: func [x y][to logic! all [y > 5.25 x - y > -2.5 x + y < 40.5]]	;-- (2.75, 5.25) (35.25, 5.25) (19.0, 21.5)
 	ct-tri-2?: func [x y][to logic! all [x < 30.75 x - y > 0.5 x + y > 33.5]]	;-- (30.75, 2.75) (30.75, 30.25) (17.0, 16.5)
 
-	if system/platform = 'Linux [							;-- Direct2D and macOS intersect clips whatever the mode
+	if image? try [draw 1x1 compose [text 0x0 (td-rt)]][	;-- not GDI+, whose rotated clips cover other edge pixels
 		--test-- "clip-combined-1"							;-- union after xor
 			--assert 0 = ct-diff [
 				clip 4x4 20x20 rotate 45 20x20 clip 14x14 26x26 xor
@@ -783,10 +783,12 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 				rotate 45 20x20 clip 14x14 26x26 rotate -45 20x20
 				clip 12x4 28x36 intersect clip 30x30 38x38 union (ct-fill)
 			] [any [all [ct-dia? x y 8.4853 ct-box? x y 12 4 28 36] ct-box? x y 30 30 38 38]]
-		--test-- "clip-combined-5"							;-- union with a box drawn the other way round
-			--assert 0 = ct-diff [
-				clip 4x4 24x24 translate 40x0 scale -1 1 clip 4x16 24x36 union (ct-fill)
-			] [any [ct-box? x y 4 4 24 24 ct-box? x y 16 16 36 36]]
+	]
+	--test-- "clip-combined-5"								;-- union with a box drawn the other way round
+		--assert 0 = ct-diff [
+			clip 4x4 24x24 translate 40x0 scale -1 1 clip 4x16 24x36 union (ct-fill)
+		] [any [ct-box? x y 4 4 24 24 ct-box? x y 16 16 36 36]]
+	if system/platform = 'Linux [							;-- Direct2D and macOS clips ignore anti-alias off
 		--test-- "clip-combined-7"							;-- a union keeps the edges of a box clip cairo snapped
 			--assert (draw 40x40 compose [
 				anti-alias off clip (4.4, 4.4) (15.4, 15.4) anti-alias on
@@ -1292,6 +1294,105 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		draw kp-img kp-row-mark
 		kp-img: load/as save/as copy #{} kp-img 'png 'png
 		--assert kp-left = kp-get-grid kp-img
+
+===end-group===
+
+===start-group=== "draw clip modes"
+
+	cm-fill: [pen off fill-pen 255.0.0 box -10x-10 30x30]	;-- past the edges: GDI+ fills a box short
+	cm-a: [clip 2x2 10x10]								;-- A
+	cm-b: [clip 6x6 16x16]								;-- B
+
+	cm-red?: func [c [tuple!]][to logic! all [c/1 > 200 c/2 < 100 c/3 < 100]]
+
+	cm-count-diffs: function [							;-- number of pixels where the clips in cmds and the
+		cmds  [block!]									;-- region made of the boxes in rects do not agree
+		rects [block!]									;-- on what cm-fill painted
+		return: [integer!]
+	][
+		img: draw 20x20 compose/deep cmds
+		ref: make image! [20x20 255.255.255]			;-- set pixel by pixel: no Draw in the reference
+		foreach [p q] rects [
+			repeat y q/y - p/y [
+				repeat x q/x - p/x [ref/(as-pair p/x + x p/y + y): 255.0.0]
+			]
+		]
+		n: 0
+		repeat i length? img [
+			if (cm-red? pick img i) <> cm-red? pick ref i [n: n + 1]
+		]
+		n
+	]
+
+	cm-and: [6x6 10x10]									;-- A intersect B
+	cm-or:  [2x2 10x10 6x6 16x16]						;-- A union B
+	cm-a-b: [2x2 10x6 2x6 6x10]							;-- A minus B
+	cm-xor: [2x2 10x6 2x6 6x10 10x6 16x10 6x10 16x16]	;-- A xor B
+	cm-not: [0x0 20x6 0x6 6x16 16x6 20x16 0x16 20x20]	;-- all but B
+
+	--test-- "clip-mode-1"								;-- replace is the default
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) [(cm-fill)]]] [6x6 16x16]
+	--test-- "clip-mode-2"
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) replace [(cm-fill)]]] [6x6 16x16]
+	--test-- "clip-mode-3"
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) intersect [(cm-fill)]]] cm-and
+	--test-- "clip-mode-4"
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) union [(cm-fill)]]] cm-or
+	--test-- "clip-mode-5"
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) xor [(cm-fill)]]] cm-xor
+	--test-- "clip-mode-6"
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) exclude [(cm-fill)]]] cm-a-b
+
+	--test-- "clip-mode-7"								;-- no clip before: everything
+		--assert 0 = cm-count-diffs [(cm-b) union [(cm-fill)]] [0x0 20x20]
+	--test-- "clip-mode-8"
+		--assert 0 = cm-count-diffs [(cm-b) xor [(cm-fill)]] cm-not
+	--test-- "clip-mode-9"
+		--assert 0 = cm-count-diffs [(cm-b) exclude [(cm-fill)]] cm-not
+	--test-- "clip-mode-10"
+		--assert 0 = cm-count-diffs [(cm-b) intersect [(cm-fill)]] [6x6 16x16]
+
+	--test-- "clip-mode-11"								;-- a mode applies to the next clips of its block
+		--assert 0 = cm-count-diffs [(cm-a) (cm-b) union clip 12x12 20x20 (cm-fill)] [2x2 10x10 6x6 16x16 12x12 20x20]
+	--test-- "clip-mode-12"								;-- the end of a clip's block restores the clip before it
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) union [] (cm-fill)]] [2x2 10x10]
+	--test-- "clip-mode-13"
+		--assert 0 = cm-count-diffs [(cm-a) push [(cm-b) union] (cm-fill)] [2x2 10x10]
+	--test-- "clip-mode-14"								;-- (A union B) intersect C
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) union [clip 4x4 14x14 intersect [(cm-fill)]]]] [4x4 10x10 6x6 14x14]
+
+	--test-- "clip-mode-15"								;-- shapes
+		--assert 0 = cm-count-diffs [
+			clip [move 2x2 line 10x2 10x10 2x10] [clip [move 6x6 line 16x6 16x16 6x16] xor [(cm-fill)]]
+		] cm-xor
+	--test-- "clip-mode-16"
+		--assert 0 = cm-count-diffs [(cm-a) [clip [move 6x6 line 16x6 16x16 6x16] union [(cm-fill)]]] cm-or
+	--test-- "clip-mode-17"
+		--assert 0 = cm-count-diffs [clip [move 2x2 line 10x2 10x10 2x10] [(cm-b) exclude [(cm-fill)]]] cm-a-b
+
+	--test-- "clip-mode-18"								;-- a clip stays where it was set
+		--assert 0 = cm-count-diffs [translate 1x1 clip 1x1 9x9 [clip 5x5 15x15 union [translate -1x-1 (cm-fill)]]] cm-or
+	--test-- "clip-mode-19"
+		--assert 0 = cm-count-diffs [scale 2 2 clip 1x1 5x5 [clip 3x3 8x8 xor [scale 0.5 0.5 (cm-fill)]]] cm-xor
+
+	--test-- "clip-mode-20"								;-- in a pattern, from the tile's own clip
+		--assert 0 = cm-count-diffs [
+			fill-pen pattern 20x20 [(cm-b) xor [(cm-fill)]]
+			pen off box -20x-20 40x40					;-- whole tiles past the edges
+		] cm-not
+	--test-- "clip-mode-21"								;-- a pattern's clips leave the outer clip alone
+		--assert 0 = cm-count-diffs [
+			(cm-a) [fill-pen pattern 20x20 [(cm-b) union [box 0x0 20x20]] (cm-fill)]
+		] [2x2 10x10]
+
+	--test-- "clip-mode-22"								;-- after an error in a combined clip
+		--assert error? try [draw 20x20 compose/deep [(cm-a) [(cm-b) union [box 0x0 foo]]]]
+		--assert 0 = cm-count-diffs [(cm-a) [(cm-b) union [(cm-fill)]]] cm-or
+
+	--test-- "clip-mode-23"								;-- an intersect in a shape clip leaves its edges alone
+		cm-disc: [move 2x10 arc 18x10 8 8 0 sweep arc 2x10 8 8 0 sweep close]
+		--assert (draw 20x20 compose/deep [clip [(cm-disc)] [(cm-fill) clip 0x0 20x20 intersect [] (cm-fill)]])
+			= draw 20x20 compose/deep [clip [(cm-disc)] [(cm-fill) (cm-fill)]]
 
 ===end-group===
 
