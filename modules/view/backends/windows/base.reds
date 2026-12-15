@@ -547,6 +547,7 @@ BaseWndProc: func [
 					#if draw-engine = 'GDI+ [
 					if 0 <> GetWindowLong hWnd wc-offset - 4 [
 						bitblt-memory-dc hWnd no null 0 0 null
+						painting?: no
 						return 0
 					]]
 					do-draw hWnd null draw no yes yes yes
