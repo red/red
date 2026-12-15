@@ -1447,6 +1447,20 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		--assert (draw 20x20 compose/deep [clip [(cm-disc)] [(cm-fill) clip 0x0 20x20 intersect [] (cm-fill)]])
 			= draw 20x20 compose/deep [clip [(cm-disc)] [(cm-fill) (cm-fill)]]
 
+	cm-tile: func [size [point2D!] mode [word!] cmds [block!]][	;-- a fill through a tile drawn by cmds
+		draw 42x20 compose/deep [pen off fill-pen pattern (size) (mode) [(compose cmds)] box 0x0 42x20]
+	]
+
+	--test-- "clip-mode-24"								;-- in a tile of a fractional size, against a shape clip
+		--assert (cm-tile (20.5, 20) 'tile [clip 2x2 10x18 clip 6x2 18x18 xor (cm-fill)])	;-- (Direct2D resamples such
+			= cm-tile (20.5, 20) 'tile [clip [move 2x2 line 6x2 6x18 2x18 move 10x2 line 18x2 18x18 10x18] (cm-fill)]	;-- a tile: a fill differs)
+	--test-- "clip-mode-25"								;-- in a tile less than a pixel wide
+		--assert (cm-tile (0.5, 20) 'tile [clip 0x0 1x5 clip 0x5 1x10 union (cm-fill)])
+			= cm-tile (0.5, 20) 'tile [pen off fill-pen 255.0.0 box 0x0 1x10]
+	--test-- "clip-mode-26"								;-- a union with the whole tile cuts nothing
+		--assert (cm-tile (20.5, 20) 'flip-x [clip 0x0 5x5 clip 0x0 30x30 union (cm-fill)])
+			= cm-tile (20.5, 20) 'flip-x [(cm-fill)]
+
 ===end-group===
 
 ;-- TODO: test more commands once the coordinate system mess is dealt with

@@ -1893,16 +1893,26 @@ add-clip-shape: func [									;-- adds the shape of r to the path of ctx
 	either r/kind = CLIP_RECT [CGContextAddRect ctx r/x r/y r/w r/h][CGContextAddPath ctx r/path]
 ]
 
+get-mask-box: func [									;-- the box of dc on whole pixels: a clip mask is an
+	dc		[draw-ctx!]									;-- image of it (a pattern tile's box may be fractional)
+	rc		[NSRect!]
+][
+	rc/x: as float32! floor as float! dc/clip-x
+	rc/y: as float32! floor as float! dc/clip-y
+	rc/w: (as float32! ceil as float! (dc/clip-x + dc/clip-w)) - rc/x
+	rc/h: (as float32! ceil as float! (dc/clip-y + dc/clip-h)) - rc/y
+]
+
 add-mask-shape: func [									;-- adds the shape of r, with its CTM, to the path
-	dc		[draw-ctx!]									;-- of the mask mctx
+	box		[NSRect!]									;-- of the mask mctx of box
 	mctx	[handle!]
 	r		[clip-region!]
 	/local
 		m	[CGAffineTransform! value]
 ][
 	copy-memory as byte-ptr! :m as byte-ptr! r/m size? CGAffineTransform!
-	m/tx: m/tx - dc/clip-x							;-- the mask starts at the box
-	m/ty: m/ty - dc/clip-y
+	m/tx: m/tx - box/x								;-- the mask starts at the box
+	m/ty: m/ty - box/y
 	CGContextSaveGState mctx						;-- the path is not part of the gstate: it stays
 	CGContextConcatCTM mctx m
 	add-clip-shape mctx r
@@ -1919,34 +1929,36 @@ make-clip-mask: func [									;-- a gray image over the box: the clip region of
 		gray	[integer!]
 		img		[integer!]
 		r		[clip-region!]
+		box		[NSRect! value]
 ][
+	get-mask-box dc :box
 	gray: CGColorSpaceCreateDeviceGray
-	mctx: as handle! OS-image/CGBitmapContextCreate null as-integer dc/clip-w as-integer dc/clip-h 8 0 gray 0	;-- kCGImageAlphaNone
+	mctx: as handle! OS-image/CGBitmapContextCreate null as-integer box/w as-integer box/h 8 0 gray 0	;-- kCGImageAlphaNone
 	CGColorSpaceRelease gray
 	if null? mctx [return 0]
 	CGContextSetRGBFillColor mctx F32_0 F32_0 F32_0 F32_1
-	CGContextFillRect mctx F32_0 F32_0 dc/clip-w dc/clip-h
+	CGContextFillRect mctx F32_0 F32_0 box/w box/h
 	r: dc/clip
 	CGContextSaveGState mctx						;-- the region of dc in white
 	if mode = intersect [
 		CGContextSetShouldAntialias mctx not s/aliased?
-		add-mask-shape dc mctx s
+		add-mask-shape :box mctx s
 		CGContextClip mctx
 	]
 	if r/kind <> CLIP_NONE [
 		CGContextSetShouldAntialias mctx not r/aliased?
-		add-mask-shape dc mctx r
+		add-mask-shape :box mctx r
 		CGContextClip mctx
 	]
 	CGContextSetRGBFillColor mctx F32_1 F32_1 F32_1 F32_1
 	either r/mask <> 0 [
-		CGContextDrawImage mctx F32_0 F32_0 dc/clip-w dc/clip-h r/mask
+		CGContextDrawImage mctx F32_0 F32_0 box/w box/h r/mask
 	][
-		CGContextFillRect mctx F32_0 F32_0 dc/clip-w dc/clip-h
+		CGContextFillRect mctx F32_0 F32_0 box/w box/h
 	]
 	CGContextRestoreGState mctx
 	if mode <> intersect [							;-- then the shape of s
-		add-mask-shape dc mctx s
+		add-mask-shape :box mctx s
 		CGContextSetShouldAntialias mctx not s/aliased?
 		CGContextSetRGBFillColor mctx F32_1 F32_1 F32_1 F32_1
 		if mode = _xor [CGContextSetBlendMode mctx kCGBlendModeExclusion]	;-- s + d - 2sd: the xor of the coverages
@@ -1975,6 +1987,7 @@ OS-set-clip: func [									;-- the clip region becomes the previous one combine
 		lo-x lo-y [float32!]
 		m		[CGAffineTransform! value]
 		id		[CGAffineTransform! value]
+		box		[NSRect! value]
 ][
 	ctx: dc/raw
 	set-memory as byte-ptr! :s null-byte size? clip-region!
@@ -2037,7 +2050,8 @@ OS-set-clip: func [									;-- the clip region becomes the previous one combine
 				unless whole? [reset-clip dc]
 				id: CGAffineTransformMake F32_1 F32_0 F32_0 F32_1 F32_0 F32_0
 				CGContextSetCTM ctx id						;-- device space
-				CGContextClipToMask ctx dc/clip-x dc/clip-y dc/clip-w dc/clip-h s/mask
+				get-mask-box dc :box
+				CGContextClipToMask ctx box/x box/y box/w box/h s/mask
 				CGContextSetCTM ctx m
 			]
 			release-clip r
