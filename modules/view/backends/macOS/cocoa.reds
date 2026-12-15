@@ -658,6 +658,10 @@ tagSIZE: alias struct! [
 			c			[handle!]
 			anti-alias? [logic!]
 		]
+		CGContextSetShouldAntialias: "CGContextSetShouldAntialias" [
+			c			[handle!]
+			anti-alias? [logic!]
+		]
 		CGContextSetAllowsFontSmoothing: "CGContextSetAllowsFontSmoothing" [
 			c			[handle!]
 			smooth?		[logic!]

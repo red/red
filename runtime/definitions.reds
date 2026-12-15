@@ -273,6 +273,7 @@ Red/System [
 						clip-y1			[float32!]
 						clip-x2			[float32!]
 						clip-y2			[float32!]
+						clip-aliased?	[logic!]			;-- the clip region was set under anti-alias off
 						font-color?		[logic!]
 						font?			[logic!]
 						shadow?			[logic!]
@@ -398,6 +399,7 @@ Red/System [
 					y				[float32!]
 					w				[float32!]
 					h				[float32!]
+					aliased?		[logic!]					;-- the shape was set under anti-alias off
 				]
 
 				draw-ctx!: alias struct! [

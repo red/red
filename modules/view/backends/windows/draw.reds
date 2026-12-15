@@ -3278,6 +3278,16 @@ combine-geometries: func [							;-- a geometry: a and b drawn with m combined b
 	pthis
 ]
 
+snap-clip-edge: func [							;-- an aliased box edge v in device space (s pixels per
+	v		[float32!]								;-- unit) on the pixel edge that keeps the pixels whose
+	s		[float32!]								;-- centers are inside
+	return:	[float32!]
+][
+	v: v * s - as float32! 0.5
+	v: as float32! ceil as float! v
+	v / s
+]
+
 push-clip: func [								;-- pushes the box of ctx (box? = yes) or geom drawn with m
 	ctx		[draw-ctx!]								;-- (null: in device space) on the clips pushed so far
 	geom	[this!]
@@ -3306,7 +3316,7 @@ push-clip: func [								;-- pushes the box of ctx (box? = yes) or geom drawn wi
 	either axis? [
 		dc/PushAxisAlignedClip this as RECT_F! :ctx/clip-x1 0	;-- D2D1_ANTIALIAS_MODE_PER_PRIMITIVE
 	][
-		para/mode: 0								;-- D2D1_ANTIALIAS_MODE_PER_PRIMITIVE
+		para/mode: as-integer ctx/clip-aliased?		;-- D2D1_ANTIALIAS_MODE_ALIASED: 1, PER_PRIMITIVE: 0
 		either m = null [matrix2d/identity para/trans][
 			copy-memory as byte-ptr! para/trans as byte-ptr! m size? D2D_MATRIX_3X2_F
 		]
@@ -3374,16 +3384,20 @@ OS-set-clip: func [								;-- the clip region becomes the previous one combined
 		new?	[logic!]
 		whole?	[logic!]
 		axis?	[logic!]
+		aliased? [logic!]
 		op		[integer!]
 		x1		[float32!]
 		y1		[float32!]
 		x2		[float32!]
 		y2		[float32!]
 		t		[float32!]
+		sx		[float32!]
+		sy		[float32!]
 ][
 	this: as this! ctx/dc
 	dc: as ID2D1DeviceContext this/vtbl
 	dc/GetTransform this :m
+	aliased?: 1 = dc/GetAntialiasMode this			;-- D2D1_ANTIALIAS_MODE_ALIASED: anti-alias off
 	shape: null										;-- the shape: a geometry drawn with m,
 	box?: no										;-- or the device box x1 y1 x2 y2
 	either rect? [
@@ -3394,6 +3408,17 @@ OS-set-clip: func [								;-- the clip region becomes the previous one combined
 			matrix2d/transform-point :m x2 y2 :x2 :y2
 			if x1 > x2 [t: x1 x1: x2 x2: t]
 			if y1 > y2 [t: y1 y1: y2 y2: t]
+			if aliased? [							;-- on the device's pixels
+				sx: F32_0
+				sy: F32_0
+				dc/GetDpi this :sx :sy
+				sx: sx / as float32! 96.0
+				sy: sy / as float32! 96.0
+				x1: snap-clip-edge x1 sx
+				y1: snap-clip-edge y1 sy
+				x2: snap-clip-edge x2 sx
+				y2: snap-clip-edge y2 sy
+			]
 			box?: yes
 		][
 			shape: create-rect-geometry x1 y1 x2 y2
@@ -3472,6 +3497,7 @@ OS-set-clip: func [								;-- the clip region becomes the previous one combined
 	COM_SAFE_RELEASE(unk ctx/clip-geom)
 	ctx/clip-geom: geom
 	ctx/clip-box?: box?
+	ctx/clip-aliased?: aliased?
 	ctx/clip-x1: x1									;-- also the box of a shape that intersects a geometry
 	ctx/clip-y1: y1
 	ctx/clip-x2: x2

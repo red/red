@@ -788,12 +788,28 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		--assert 0 = ct-diff [
 			clip 4x4 24x24 translate 40x0 scale -1 1 clip 4x16 24x36 union (ct-fill)
 		] [any [ct-box? x y 4 4 24 24 ct-box? x y 16 16 36 36]]
-	if system/platform = 'Linux [							;-- Direct2D and macOS clips ignore anti-alias off
-		--test-- "clip-combined-7"							;-- a union keeps the edges of a box clip cairo snapped
+	ct-make-ref: function [									;-- what an aliased clip of the shape s, set by mode on the
+		b1    [pair!]										;-- box clip b1 b2, paints: s filled aliased, combined with
+		b2    [pair!]										;-- the box by the same mode
+		s     [block!]
+		mode  [word!]
+	][
+		draw 40x40 compose/deep switch mode [
+			intersect [[clip (b1) (b2) anti-alias off pen off fill-pen 255.0.0 (s)]]
+			union     [[pen off fill-pen 255.0.0 box (b1) (b2) anti-alias off (s)]]
+			xor       [[pen off fill-pen 255.0.0 box (b1) (b2) anti-alias off push [(s)] fill-pen 255.255.255 clip (b1) (b2) (s)]]
+			exclude   [[pen off fill-pen 255.0.0 box (b1) (b2) anti-alias off fill-pen 255.255.255 (s)]]
+			replace   [[anti-alias off pen off fill-pen 255.0.0 (s)]]
+		]
+	]
+	if image? try [draw 1x1 compose [text 0x0 (td-rt)]][	;-- not GDI+, whose aliased clips cover other edge pixels
+		--test-- "clip-combined-7"							;-- a union keeps the hard edges of an aliased box clip
 			--assert (draw 40x40 compose [
 				anti-alias off clip (4.4, 4.4) (15.4, 15.4) anti-alias on
 				clip 20x20 30x30 union (ct-fill)
-			]) = draw 40x40 compose [clip 4x4 15x15 clip 20x20 30x30 union (ct-fill)]
+			]) = ct-make-ref 20x20 30x30 [box (4.4, 4.4) (15.4, 15.4)] 'union
+	]
+	if system/platform = 'Linux [							;-- pixel centers: macOS aliased clips cover every pixel they touch
 		--test-- "clip-combined-8"							;-- aliased: a pixel between two parts stays out
 			--assert 0 = ct-diff [
 				anti-alias off clip [move (2.75, 5.25) line (35.25, 5.25) (19.0, 21.5)]
@@ -812,6 +828,31 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 			clip 0x0 20x40 anti-alias off rotate 45 20x20 clip 14x14 26x26 intersect
 			rotate -45 20x20 anti-alias on (ct-fill)
 		]
+
+	if image? try [draw 1x1 compose [text 0x0 (td-rt)]][	;-- not GDI+, whose aliased clips cover other edge pixels
+		--test-- "clip-aliased-1"							;-- anti-alias off: the pixels an aliased fill paints
+			--assert (draw 40x40 compose [anti-alias off clip (4.4, 4.4) (15.4, 15.4) anti-alias on (ct-fill)])
+				= draw 40x40 [anti-alias off pen off fill-pen 255.0.0 box (4.4, 4.4) (15.4, 15.4)]
+		--test-- "clip-aliased-2"							;-- the pixels of the device
+			--assert (draw 40x40 compose [anti-alias off scale 2 2 clip (2.1, 2.1) (7.6, 7.6) anti-alias on (ct-fill)])
+				= draw 40x40 [anti-alias off scale 2 2 pen off fill-pen 255.0.0 box (2.1, 2.1) (7.6, 7.6)]
+		--test-- "clip-aliased-3"							;-- a box in every mode
+			foreach mode [intersect union xor exclude replace][
+				--assert (draw 40x40 compose [
+					clip 10x10 30x30 anti-alias off clip (4.4, 4.4) (15.4, 15.4) (mode) anti-alias on (ct-fill)
+				]) = ct-make-ref 10x10 30x30 [box (4.4, 4.4) (15.4, 15.4)] mode
+			]
+		--test-- "clip-aliased-4"							;-- a turned square in every mode
+			foreach [b1 b2 mode][4x4 20x36 intersect 2x2 10x10 union 14x4 26x36 xor 4x4 36x36 exclude 2x2 10x10 replace][
+				--assert (draw 40x40 compose [
+					clip (b1) (b2) anti-alias off rotate 45 20x20 clip 14x14 26x26 (mode)
+					rotate -45 20x20 anti-alias on (ct-fill)
+				]) = ct-make-ref b1 b2 [rotate 45 20x20 box 14x14 26x26] mode
+			]
+		--test-- "clip-aliased-5"							;-- anti-alias on after it: shapes anti-aliased again
+			--assert (draw 40x40 [anti-alias off clip 0x0 40x40 anti-alias on pen off fill-pen 255.0.0 circle 20x20 10.3])
+				= draw 40x40 [pen off fill-pen 255.0.0 circle 20x20 10.3]
+	]
 
 ===end-group===
 

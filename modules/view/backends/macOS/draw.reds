@@ -1929,10 +1929,12 @@ make-clip-mask: func [									;-- a gray image over the box: the clip region of
 	r: dc/clip
 	CGContextSaveGState mctx						;-- the region of dc in white
 	if mode = intersect [
+		CGContextSetShouldAntialias mctx not s/aliased?
 		add-mask-shape dc mctx s
 		CGContextClip mctx
 	]
 	if r/kind <> CLIP_NONE [
+		CGContextSetShouldAntialias mctx not r/aliased?
 		add-mask-shape dc mctx r
 		CGContextClip mctx
 	]
@@ -1945,6 +1947,7 @@ make-clip-mask: func [									;-- a gray image over the box: the clip region of
 	CGContextRestoreGState mctx
 	if mode <> intersect [							;-- then the shape of s
 		add-mask-shape dc mctx s
+		CGContextSetShouldAntialias mctx not s/aliased?
 		CGContextSetRGBFillColor mctx F32_1 F32_1 F32_1 F32_1
 		if mode = _xor [CGContextSetBlendMode mctx kCGBlendModeExclusion]	;-- s + d - 2sd: the xor of the coverages
 		if mode = exclude [CGContextSetRGBFillColor mctx F32_0 F32_0 F32_0 F32_1]
@@ -1977,6 +1980,7 @@ OS-set-clip: func [									;-- the clip region becomes the previous one combine
 	set-memory as byte-ptr! :s null-byte size? clip-region!
 	m: CGContextGetCTM ctx
 	copy-memory as byte-ptr! s/m as byte-ptr! :m size? CGAffineTransform!
+	s/aliased?: not dc/anti-alias?
 	either rect? [
 		GET_PAIR_XY(upper up-x up-y)
 		GET_PAIR_XY(lower lo-x lo-y)
@@ -2014,7 +2018,9 @@ OS-set-clip: func [									;-- the clip region becomes the previous one combine
 			]
 			s/mask: r/mask
 			add-clip-shape ctx :s
+			CGContextSetShouldAntialias ctx dc/anti-alias?	;-- Quartz clips follow it, not the allowed state
 			CGContextClip ctx
+			CGContextSetShouldAntialias ctx yes				;-- drawing follows the allowed state alone
 		]
 		true [										;-- through a mask of the new region
 			s/mask: make-clip-mask dc :s mode
@@ -2024,7 +2030,9 @@ OS-set-clip: func [									;-- the clip region becomes the previous one combine
 			]
 			either mode = intersect [
 				add-clip-shape ctx :s
+				CGContextSetShouldAntialias ctx dc/anti-alias?
 				CGContextClip ctx
+				CGContextSetShouldAntialias ctx yes
 			][
 				unless whole? [reset-clip dc]
 				id: CGAffineTransformMake F32_1 F32_0 F32_0 F32_1 F32_0 F32_0
