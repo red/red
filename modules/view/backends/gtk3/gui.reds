@@ -3246,6 +3246,8 @@ OS-to-image: func [
 		draw	[red-block!]
 		img		[red-image!]
 		color	[red-tuple!]
+		gray?	[logic!]
+		opts	[handle!]
 ][
 	word: as red-word! get-node-facet face/ctx FACE_OBJ_TYPE
 	type: symbol/resolve word/symbol
@@ -3282,14 +3284,25 @@ OS-to-image: func [
 					gdk_window_process_all_updates
 					face: get-face-obj widget
 					pixbuf: null
+					values: object/get-values face
+					color: as red-tuple! values + FACE_OBJ_COLOR
+					gray?: not all [						;-- the image is not opaque: grayscale text
+						TYPE_OF(color) = TYPE_TUPLE
+						any [TUPLE_SIZE?(color) = 3 color/array1 and FF000000h = 0]
+					]
 					if type = base [
-						values: object/get-values face
 						draw: as red-block! values + FACE_OBJ_DRAW
 						if TYPE_OF(draw) = TYPE_BLOCK [
 							img: as red-image! values + FACE_OBJ_IMAGE
-							color: as red-tuple! values + FACE_OBJ_COLOR
 							surf: cairo_image_surface_create CAIRO_FORMAT_ARGB32 sx sy
 							cr: cairo_create surf
+							if gray? [
+								opts: cairo_font_options_create
+								cairo_font_options_set_antialias opts CAIRO_ANTIALIAS_GRAY
+								cairo_set_font_options cr opts	;-- render-text's layout takes cr's options
+								cairo_font_options_destroy opts
+								opts: gray-text-begin			;-- Draw text
+							]
 							if all [
 								TYPE_OF(color) = TYPE_TUPLE
 								not all [
@@ -3306,6 +3319,7 @@ OS-to-image: func [
 							]
 							render-text cr face size values
 							do-draw cr null draw no yes no yes
+							if gray? [gray-text-end opts]
 							cairo_destroy cr
 							cairo_surface_flush surf
 							pixbuf: gdk_pixbuf_get_from_surface surf 0 0 sx sy
@@ -3315,6 +3329,7 @@ OS-to-image: func [
 					if type = rich-text [
 						surf: cairo_image_surface_create CAIRO_FORMAT_ARGB32 sx sy
 						cr: cairo_create surf
+						if gray? [opts: gray-text-begin]
 						scroll-x-int: GET-SCROLL-X(widget)
 						scroll-y-int: GET-SCROLL-Y(widget)
 						scroll-x: as-float scroll-x-int
@@ -3333,6 +3348,7 @@ OS-to-image: func [
 						pos/y: 0
 						catch RED_THROWN_ERROR [draw-text-box cr :pos face 0 no yes]
 						system/thrown: 0						;-- a Draw error in its data is reported
+						if gray? [gray-text-end opts]
 						cairo_destroy cr
 						cairo_surface_flush surf
 						pixbuf: gdk_pixbuf_get_from_surface surf 0 0 sx sy

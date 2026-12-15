@@ -3417,6 +3417,10 @@ GPtrArray!: alias struct! [
 			cr			[handle!]
 			antialias	[integer!]
 		]
+		cairo_set_font_options: "cairo_set_font_options" [
+			cr			[handle!]
+			options		[handle!]
+		]
 		cairo_pattern_get_surface: "cairo_pattern_get_surface" [
 			pattern		[handle!]
 			surf		[int-ptr!]
