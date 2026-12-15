@@ -1216,6 +1216,18 @@ do [if all [system/view value? 'image! datatype? get 'image!] [
 		da-img/rgb: 10.200.30
 		draw da-img da-fill
 		--assert da-near? da-img/6 225.24.4.78
+	--test-- "draw-alpha-32"							;-- a shadowed text, moved onto the image
+		da-img: draw/transparent 40x40 [translate -100x0 shadow 2x2 0.0.0 text 104x4 "M"]
+		--assert da-img/alpha <> append/dup copy #{} #{FF} 1600
+	--test-- "draw-alpha-33"							;-- a shadowed text, scaled: its glyphs as without the shadow
+		da-img: draw/transparent 80x80 [scale 4 4 text 1x1 "M"]
+		da-src: draw/transparent 80x80 [scale 4 4 shadow 0x0 0 0 0.0.0.255 text 1x1 "M"]
+		da-n: 0
+		repeat da-i 6400 [if 64 < absolute (pick da-img/alpha da-i) - (pick da-src/alpha da-i) [da-n: da-n + 1]]
+		--assert da-n = 0
+	--test-- "draw-alpha-34"							;-- a pattern's text, past the image's size in its block
+		da-img: draw/transparent 40x40 [pen off fill-pen pattern 80x80 50x50 80x80 [pen 0.0.0 text 60x60 "M"] box 0x0 40x40]
+		--assert da-img/alpha <> append/dup copy #{} #{FF} 1600
 
 ===end-group===
 

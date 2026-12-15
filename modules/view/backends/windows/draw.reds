@@ -637,6 +637,7 @@ draw-exact-text: func [									;-- draws LAYOUT at X Y via an 8-bit target, kep
 		rt		[render-target!]
 		m		[D2D_MATRIX_3X2_F value]
 		bm		[D2D_MATRIX_3X2_F value]
+		t		[D2D_MATRIX_3X2_F]
 		rc		[RECT_F! value]
 		dst		[RECT_F! value]
 		size	[SIZE_F! value]
@@ -668,16 +669,18 @@ draw-exact-text: func [									;-- draws LAYOUT at X Y via an 8-bit target, kep
 	lay/GetMetrics layout :tm							;-- its box, plus its height around for glyphs drawn past it
 	pad: tm/height
 	dc/GetTransform this :m
-	x0: IMAGE_WIDTH(img/size)							;-- the device box of its corners
-	y0: IMAGE_HEIGHT(img/size)
-	x1: 0
-	y1: 0
+	t: :m
+	if ctx/shadow-list <> null [t: as D2D_MATRIX_3X2_F ctx/shadow-m]	;-- recorded for a shadow: drawn later through it
+	x0: 7FFFFFFFh										;-- the device box of its corners
+	y0: 7FFFFFFFh
+	x1: 80000000h
+	y1: 80000000h
 	i: 0
 	while [i < 4][
 		px: either i and 1 = 0 [x + tm/left - pad][x + tm/left + tm/widthTrailing + pad]
 		py: either i and 2 = 0 [y + tm/top - pad][y + tm/top + tm/height + pad]
-		dst/left: (m/_11 * px) + (m/_21 * py) + m/_31
-		dst/top: (m/_12 * px) + (m/_22 * py) + m/_32
+		dst/left: (t/_11 * px) + (t/_21 * py) + t/_31
+		dst/top: (t/_12 * px) + (t/_22 * py) + t/_32
 		hr: as integer! floor as float! dst/left
 		if hr < x0 [x0: hr]
 		hr: as integer! ceil as float! dst/left
@@ -688,16 +691,22 @@ draw-exact-text: func [									;-- draws LAYOUT at X Y via an 8-bit target, kep
 		if hr > y1 [y1: hr]
 		i: i + 1
 	]
-	if x0 < 0 [x0: 0]
-	if y0 < 0 [y0: 0]
-	if x1 > IMAGE_WIDTH(img/size) [x1: IMAGE_WIDTH(img/size)]
-	if y1 > IMAGE_HEIGHT(img/size) [y1: IMAGE_HEIGHT(img/size)]
-	if any [x1 <= x0 y1 <= y0][exit]					;-- nothing on the image
 
 	rt: as render-target! ctx/target
 	dc/GetTarget this :tgt
 	keep?: tgt/value = rt/bitmap						;-- not recorded: its bitmap is drawn now
 	COM_SAFE_RELEASE(IUnk tgt/value)
+	if keep? [											;-- else all of it: its playback places it
+		if x0 < 0 [x0: 0]
+		if y0 < 0 [y0: 0]
+		if x1 > IMAGE_WIDTH(img/size) [x1: IMAGE_WIDTH(img/size)]
+		if y1 > IMAGE_HEIGHT(img/size) [y1: IMAGE_HEIGHT(img/size)]
+	]
+	if any [x1 <= x0 y1 <= y0][exit]					;-- nothing on the image
+	if all [not keep? any [x1 - x0 > 4096 y1 - y0 > 4096]][	;-- recorded glyphs too big for a box: as vectors
+		dc/DrawTextLayout this x y layout ctx/pen flags
+		exit
+	]
 	bthis: either keep? [ctx/exact-text][null]
 	if null? bthis [									;-- the size of the image if kept, else of the box
 		pixels/width: x1 - x0
@@ -731,11 +740,11 @@ draw-exact-text: func [									;-- draws LAYOUT at X Y via an 8-bit target, kep
 	bdc/PushAxisAlignedClip bthis rc 1					;-- D2D1_ANTIALIAS_MODE_ALIASED: only the box changes
 	bdc/Clear bthis to-dx-color FF000000h null			;-- transparent
 	bdc/SetTextAntialiasMode bthis 2					;-- grayscale, as on an image
-	copy-memory as byte-ptr! :bm as byte-ptr! :m size? D2D_MATRIX_3X2_F
+	copy-memory as byte-ptr! :bm as byte-ptr! t size? D2D_MATRIX_3X2_F
 	px: as float32! x0
 	py: as float32! y0
-	bm/_31: m/_31 - px
-	bm/_32: m/_32 - py
+	bm/_31: t/_31 - px
+	bm/_32: t/_32 - py
 	bdc/SetTransform bthis :bm
 	bdc/DrawTextLayout bthis x y layout ctx/pen flags
 	bdc/PopAxisAlignedClip bthis
@@ -751,6 +760,7 @@ draw-exact-text: func [									;-- draws LAYOUT at X Y via an 8-bit target, kep
 	dst/right: as float32! x1
 	dst/bottom: as float32! y1
 	matrix2d/identity bm
+	if ctx/shadow-list <> null [matrix2d/invert t :bm]	;-- its device box, back through the shadow's transform
 	dc/SetTransform this :bm
 	dc/DrawBitmap2 this as int-ptr! bmp/value dst as float32! 1.0 0 rc null	;-- D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
 	dc/SetTransform this :m
