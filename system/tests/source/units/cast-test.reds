@@ -918,4 +918,75 @@ Red/System [
 
 ===end-group===
 
+===start-group=== "casted comparison as a branch value"
+	;-- a comparison leaves its result in the CPU flags: type-casted at the end
+	;-- of an EITHER, CASE or SWITCH branch whose value is used, it must still
+	;-- be turned into 1 or 0 (the comparison's left operand was returned).
+
+	--test-- "cmp-branch-1"						;-- EITHER, global variable
+		cbv-c: yes
+		cbv-a: 0
+		cbv-x: either cbv-c [as-integer cbv-a = 0][7]
+		--assert cbv-x = 1
+		cbv-a: 2
+		cbv-x: either cbv-c [as-integer cbv-a = 0][7]
+		--assert cbv-x = 0
+
+	--test-- "cmp-branch-2"						;-- EITHER, local variable, FALSE branch
+		cbv-local: func [a [integer!] c [logic!] return: [integer!] /local x][
+			x: either c [7][as-integer a = 0]
+			x
+		]
+		--assert 1 = cbv-local 0 no
+		--assert 0 = cbv-local 2 no
+		--assert 7 = cbv-local 2 yes
+
+	--test-- "cmp-branch-3"						;-- EITHER as returned value, ZERO?
+		cbv-return: func [a [integer!] c [logic!] return: [integer!]][
+			either c [as-integer zero? a][7]
+		]
+		--assert 1 = cbv-return 0 yes
+		--assert 0 = cbv-return 2 yes
+
+	--test-- "cmp-branch-4"						;-- EITHER, struct paths, byte! cast
+		cbv-s: declare struct! [b [byte!] i [integer!]]
+		cbv-path: func [a [integer!] c [logic!]][
+			cbv-s/b: either c [as-byte a = 0][as-byte 7]
+			cbv-s/i: either c [as-integer a > 1][7]
+		]
+		cbv-path 0 yes
+		--assert cbv-s/b = as-byte 1
+		--assert cbv-s/i = 0
+		cbv-path 2 yes
+		--assert cbv-s/b = as-byte 0
+		--assert cbv-s/i = 1
+
+	--test-- "cmp-branch-5"						;-- CASE
+		cbv-case: func [a [integer!] c [logic!] return: [integer!] /local x][
+			x: case [c [as-integer a = 0] true [7]]
+			x
+		]
+		--assert 1 = cbv-case 0 yes
+		--assert 0 = cbv-case 2 yes
+		--assert 7 = cbv-case 2 no
+
+	--test-- "cmp-branch-6"						;-- SWITCH
+		cbv-switch: func [a [integer!] n [integer!] return: [integer!] /local x][
+			x: switch n [1 [as-integer a = 0] default [7]]
+			x
+		]
+		--assert 1 = cbv-switch 0 1
+		--assert 0 = cbv-switch 2 1
+		--assert 7 = cbv-switch 2 0
+
+	--test-- "cmp-branch-7"						;-- float! comparison
+		cbv-float: func [f [float!] c [logic!] return: [integer!] /local x][
+			x: either c [as-integer f = 0.0][7]
+			x
+		]
+		--assert 1 = cbv-float 0.0 yes
+		--assert 0 = cbv-float 2.0 yes
+
+===end-group===
+
 ~~~end-file~~~

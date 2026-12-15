@@ -3970,6 +3970,7 @@ system-dialect: make-profilable context [
 							#test <> pick tail expr-call-stack -2
 							4 <= length? expr-call-stack
 						]
+						all [boxed boxed/type/1 <> 'logic!]	;-- or if type-casted to a non-logic type
 					]
 					last-type/1 = 'logic!				;-- function's return type is logic!
 				][
