@@ -19,7 +19,11 @@ get-hwnd-render-target-d2d: func [
 	target: as int-ptr! GetWindowLong hWnd wc-offset - 36
 	if null? target [
 		target: as int-ptr! zero-alloc size? render-target!
-		target/1: as-integer create-hwnd-render-target hWnd
+		either layered-win? hWnd [						;-- update-base binds it to its bitmap
+			target/1: as-integer create-dc-render-target null null
+		][
+			target/1: as-integer create-hwnd-render-target hWnd
+		]
 		target/2: as-integer allocate D2D_MAX_BRUSHES * 2 * size? int-ptr!
 		target/3: 0
 		target/4: 0			;-- for text-box! background color
@@ -55,6 +59,7 @@ draw-begin-d2d: func [
 		clr		[red-tuple!]
 		text	[red-string!]
 		pos		[red-pair! value]
+		t-mode	[integer!]
 ][
 	target: get-hwnd-render-target-d2d hWnd
 
@@ -63,7 +68,9 @@ draw-begin-d2d: func [
 	ctx/brushes: target
 
 	rt: as ID2D1HwndRenderTarget this/vtbl
-	rt/SetTextAntialiasMode this 1				;-- ClearType
+	t-mode: 1									;-- ClearType
+	if layered-win? hWnd [t-mode: 2]			;-- gray scale for transparent target
+	rt/SetTextAntialiasMode this t-mode
 
 	rt/BeginDraw this
 	_11: 0 _12: 0 _21: 0 _22: 0 _31: 0 _32: 0

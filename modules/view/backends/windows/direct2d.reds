@@ -2377,6 +2377,7 @@ create-dc-render-target: func [
 	if hr <> 0 [return null]
 
 	IRT: as this! target
+	if null? dc [return IRT]						;-- to bind before each drawing
 	rt: as ID2D1DCRenderTarget IRT/vtbl
 	hr: rt/BindDC IRT dc rc
 	if hr <> 0 [rt/Release IRT return null]

@@ -499,7 +499,10 @@ BaseWndProc: func [
 		WM_ERASEBKGND	 [return 1]					;-- drawing in WM_PAINT to avoid flicker
 		WM_SIZE  [
 		#either draw-engine = 'GDI+ [
-			either (GetWindowLong hWnd wc-offset - 12) and BASE_FACE_D2D = 0 [
+			either any [
+				(GetWindowLong hWnd wc-offset - 12) and BASE_FACE_D2D = 0
+				layered-win? hWnd						;-- no window render target to resize
+			][
 				unless zero? GetWindowLong hWnd wc-offset [
 					update-base hWnd null null get-face-values hWnd
 				]
@@ -786,7 +789,24 @@ render-layered-base: func [						;-- paints a layered base on a 32-bit DC, alpha
 	/local
 		color	[red-tuple!]
 		graphic [integer!]
+		target	[int-ptr!]
+		this	[this!]
+		rt		[ID2D1DCRenderTarget]
+		rc		[RECT_STRUCT value]
 ][
+	if (GetWindowLong hWnd wc-offset - 12) and BASE_FACE_D2D <> 0 [	;-- rich-text: drawn by Direct2D
+		target: get-hwnd-render-target-d2d hWnd		;-- a DC render target for a layered face
+		this: as this! target/value
+		rt: as ID2D1DCRenderTarget this/vtbl
+		rc/left: 0
+		rc/top: 0
+		rc/right: width
+		rc/bottom: height
+		if zero? rt/BindDC this dc :rc [
+			do-draw hWnd null as red-block! values + FACE_OBJ_DRAW yes no no yes
+		]
+		exit
+	]
 	color: as red-tuple! values + FACE_OBJ_COLOR
 	graphic: 0
 	GdipCreateFromHDC dc :graphic
@@ -824,7 +844,10 @@ update-base: func [
 		graphic [integer!]
 		flags	[integer!]
 ][
-	if (GetWindowLong hWnd wc-offset - 12) and BASE_FACE_D2D <> 0 [
+	if all [
+		(GetWindowLong hWnd wc-offset - 12) and BASE_FACE_D2D <> 0
+		not layered-win? hWnd
+	][
 		InvalidateRect hWnd null 0
 		exit
 	]

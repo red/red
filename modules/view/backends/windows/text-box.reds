@@ -385,7 +385,11 @@ OS-text-box-layout: func [
 			]
 			hWnd: hidden-hwnd
 		]
-		target: get-hwnd-render-target hWnd no
+		#either draw-engine = 'GDI+ [
+			target: as render-target! get-hwnd-render-target-d2d hWnd	;-- the one its face is drawn with
+		][
+			target: get-hwnd-render-target hWnd no
+		]
 	]
 
 	pval: null
