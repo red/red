@@ -1129,7 +1129,7 @@ make-face: func [
 	/size
 		wh	[pair!]  "Size of the face"
 	/local 
-		svv face styles model opts css
+		svv face styles model opts css reactors
 ][
 	svv: system/view/VID
 	styles: svv/styles
