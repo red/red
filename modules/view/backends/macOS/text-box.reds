@@ -468,6 +468,9 @@ OS-text-box-layout: func [
 	]
 	objc_msgSend [tc sel_getUid "setSize:" sz/w sz/h]
 
+	if all [nscolor = 0 default-text? values][		;-- the OS text colour, following the appearance
+		nscolor: objc_msgSend [objc_getClass "NSColor" sel_getUid "textColor"]
+	]
 	objc_msgSend [ts sel_getUid "beginEditing"]
 
 	if cached? [

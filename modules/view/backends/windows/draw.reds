@@ -224,6 +224,7 @@ start-draw: func [
 		sym		[integer!]
 		font-clr? [logic!]
 		on-image? [logic!]
+		dark-clr [integer!]
 ][
 	time-meter/start _time_meter
 	zero-memory as byte-ptr! ctx size? draw-ctx!
@@ -337,6 +338,10 @@ start-draw: func [
 		values: get-face-values hWnd
 		clr: as red-tuple! values + FACE_OBJ_COLOR
 		bg-clr: either TYPE_OF(clr) = TYPE_TUPLE [get-tuple-color clr][-1]
+		if bg-clr <> -1 [
+			dark-clr: get-dark-background hWnd					;-- in dark mode, a VID colour gives way
+			if dark-clr <> -1 [bg-clr: dark-clr]
+		]
 		dc/Clear this to-dx-color bg-clr null
 		GetClientRect hWnd :wrc
 		if all [not on-image? oversized? wrc/right wrc/bottom][return ctx]	;-- its picture is 1x1 (#5683): only that color
@@ -365,6 +370,7 @@ start-draw: func [
 			]
 			unless font-clr? [		;-- use system's setting
 				ctx/font-color: GetSysColor COLOR_WINDOWTEXT
+				if all [dark-window? hWnd default-text? values][ctx/font-color: DARK_CLR_TEXT]
 			]
 			catch RED_THROWN_ERROR [draw-text ctx :pos as red-string! get-face-obj hWnd no yes]	;-- over the background and image above
 			system/thrown: 0							;-- a Draw error in its data is reported, the paint goes on

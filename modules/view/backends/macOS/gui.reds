@@ -359,11 +359,36 @@ support-dark-mode?: func [
 	false
 ]
 
+use-dark-mode?: func [								;-- the user's choice, read even when the app is kept in Aqua
+	return: [logic!]
+	/local
+		defaults [integer!]
+		style	 [integer!]
+][
+	if 0 = (FFh and objc_msgSend [NSApp sel_getUid "respondsToSelector:" sel_getUid "effectiveAppearance"]) [return false]	;-- 10.14+, a BOOL in AL
+	defaults: objc_msgSend [objc_getClass "NSUserDefaults" sel_getUid "standardUserDefaults"]
+	style: objc_msgSend [defaults sel_getUid "stringForKey:" NSString("AppleInterfaceStyle")]
+	all [
+		style <> 0
+		0 <> (FFh and objc_msgSend [style sel_getUid "isEqualToString:" NSString("Dark")])
+	]
+]
+
 set-dark-mode: func [
 	hWnd		[integer!]
 	dark?		[logic!]
 	top-level?	[logic!]
+	/local
+		appearance [integer!]
 ][
+	if all [
+		top-level?
+		0 <> (FFh and objc_msgSend [hWnd sel_getUid "respondsToSelector:" sel_getUid "setAppearance:"])	;-- 10.9+, a BOOL in AL
+	][
+		appearance: 0								;-- nil: the system's
+		if dark? [appearance: objc_msgSend [objc_getClass "NSAppearance" sel_getUid "appearanceNamed:" NSString("NSAppearanceNameDarkAqua")]]
+		objc_msgSend [hWnd sel_getUid "setAppearance:" appearance]
+	]
 ]
 
 init: func [
@@ -668,9 +693,12 @@ change-color: func [
 	case [
 		type = area [
 			hWnd: objc_msgSend [hWnd sel_getUid "documentView"]
-			clr: either t = TYPE_NONE [00FFFFFFh][get-tuple-color color]
-			set-caret-color hWnd clr
-			if t = TYPE_NONE [clr: objc_msgSend [objc_getClass "NSColor" sel_getUid "textBackgroundColor"]]
+			either t = TYPE_NONE [							;-- the caret follows the appearance, as the text
+				objc_msgSend [hWnd sel_getUid "setInsertionPointColor:" objc_msgSend [objc_getClass "NSColor" sel_getUid "textColor"]]
+				clr: objc_msgSend [objc_getClass "NSColor" sel_getUid "textBackgroundColor"]
+			][
+				set-caret-color hWnd get-tuple-color color
+			]
 		]
 		type = text [
 			if t = TYPE_NONE [set?: no]
@@ -678,7 +706,7 @@ change-color: func [
 		]
 		any [type = check type = radio][
 			hWnd: objc_msgSend [hWnd sel_getUid "cell"]
-			if t = TYPE_NONE [clr: objc_msgSend [objc_getClass "NSColor" sel_getUid "controlColor"]]
+			if t = TYPE_NONE [clr: 0]					;-- nil: no background, the label follows the appearance
 		]
 		type = field [
 			if t = TYPE_NONE [clr: objc_msgSend [objc_getClass "NSColor" sel_getUid "textBackgroundColor"]]
@@ -1533,6 +1561,7 @@ make-area: func [
 		obj		[integer!]
 		tbox	[integer!]
 		x		[integer!]
+		color	[red-tuple!]
 ][
 	rc/x: as float32! 0.0
 	rc/y: as float32! 0.0
@@ -1559,12 +1588,25 @@ make-area: func [
 	objc_msgSend [obj sel_getUid "setMinSize:" rc/x rc/h]
 	objc_msgSend [obj sel_getUid "setMaxSize:" rc/y rc/y]
 	objc_msgSend [obj sel_getUid "setAutomaticQuoteSubstitutionEnabled:" no]
+	;-- no text checking: on 32-bit its dictionary (LZFSE) fails to load and logs errors
+	objc_msgSend [obj sel_getUid "setAutomaticDashSubstitutionEnabled:" no]
+	objc_msgSend [obj sel_getUid "setAutomaticTextReplacementEnabled:" no]
+	objc_msgSend [obj sel_getUid "setAutomaticSpellingCorrectionEnabled:" no]
+	objc_msgSend [obj sel_getUid "setContinuousSpellCheckingEnabled:" no]
+	objc_msgSend [obj sel_getUid "setGrammarCheckingEnabled:" no]
+	objc_msgSend [obj sel_getUid "setAutomaticDataDetectionEnabled:" no]
+	objc_msgSend [obj sel_getUid "setAutomaticLinkDetectionEnabled:" no]
 	;objc_msgSend [obj sel_getUid "setAutoresizingMask:" NSViewWidthSizable]
 
 	tbox: objc_msgSend [obj sel_getUid "textContainer"]
 	objc_msgSend [tbox sel_getUid "setContainerSize:" rc/w rc/y]
 
 	if text <> 0 [objc_msgSend [obj sel_getUid "setString:" text]]
+
+	color: as red-tuple! (object/get-values face) + FACE_OBJ_COLOR
+	if TYPE_OF(color) = TYPE_NONE [					;-- on the OS text background: the OS text colour
+		objc_msgSend [obj sel_getUid "setTextColor:" objc_msgSend [objc_getClass "NSColor" sel_getUid "textColor"]]
+	]
 
 	objc_msgSend [obj sel_getUid "setAllowsUndo:" yes]
 	objc_msgSend [obj sel_getUid "setDelegate:" obj]

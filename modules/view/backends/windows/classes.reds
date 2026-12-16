@@ -29,6 +29,8 @@ OldComboWndProc:	0
 OldFaceWndProc:		0
 OldEditWndProc:		0
 OldCalendarWndProc: 0
+OldTabpanelWndProc: 0
+OldListBoxWndProc:  0
 
 find-class: func [
 	name	[red-word!]
@@ -185,6 +187,7 @@ AreaWndProc: func [
 	return: [integer!]
 	/local
 		s	[byte-ptr!]
+		res	[integer!]
 ][
 	switch msg [
 		WM_PASTE [
@@ -215,7 +218,99 @@ AreaWndProc: func [
 		]
 		default [0]
 	]
-	CallWindowProc as wndproc-cb! OldEditWndProc hWnd msg wParam lParam
+	res: CallWindowProc as wndproc-cb! OldEditWndProc hWnd msg wParam lParam
+	if all [msg = WM_NCPAINT dark-window? hWnd][repaint-dark-client-edge hWnd]	;-- field too (RedField's proc)
+	res
+]
+
+UpDownWndProc: func [									;-- a tab-panel's scroll arrows, dark with it
+	[stdcall]
+	hWnd	[handle!]
+	msg		[integer!]
+	wParam	[integer!]
+	lParam	[integer!]
+	return: [integer!]
+	/local
+		ps	[tagPAINTSTRUCT value]
+		rc	[RECT_STRUCT value]
+		dc	[handle!]
+		w	[integer!]
+][
+	if all [
+		any [msg = WM_PAINT msg = WM_ERASEBKGND]
+		(GetWindowLong GetParent hWnd GWL_STYLE) and TCS_OWNERDRAWFIXED <> 0	;-- dark (see TabPanelWndProc)
+	][
+		if msg = WM_ERASEBKGND [return 1]				;-- WM_PAINT covers it all
+		dc: BeginPaint hWnd ps
+		GetClientRect hWnd rc
+		w: rc/right
+		rc/right: w / 2
+		draw-dark-arrow-button hWnd dc rc -1
+		rc/left: rc/right
+		rc/right: w
+		draw-dark-arrow-button hWnd dc rc 1
+		EndPaint hWnd ps
+		return 0
+	]
+	CallWindowProc as wndproc-cb! GetWindowLong hWnd GWL_USERDATA hWnd msg wParam lParam
+]
+
+TabPanelWndProc: func [
+	[stdcall]
+	hWnd	[handle!]
+	msg		[integer!]
+	wParam	[integer!]
+	lParam	[integer!]
+	return: [integer!]
+	/local
+		ps	  [tagPAINTSTRUCT value]
+		dc	  [handle!]
+		child [handle!]
+][
+	if all [msg = WM_PARENTNOTIFY WIN32_LOWORD(wParam) = WM_CREATE][	;-- its scroll arrows, made when the tabs overflow
+		child: as handle! lParam
+		if child = FindWindowEx hWnd null #u16 "msctls_updown32" null [
+			SetWindowLong child GWL_USERDATA SetWindowLong child GWL_WNDPROC as-integer :UpDownWndProc
+		]
+	]
+	if (GetWindowLong hWnd GWL_STYLE) and TCS_OWNERDRAWFIXED <> 0 [	;-- dark mode (see theme-widget-dark)
+		if msg = WM_ERASEBKGND [return 1]				;-- WM_PAINT covers it all
+		if msg = WM_PAINT [
+			InvalidateRect hWnd null 0					;-- all of it: the control's own area misses our wider tabs
+			dc: BeginPaint hWnd ps
+			paint-dark-tabs hWnd dc
+			EndPaint hWnd ps
+			return 0
+		]
+	]
+	CallWindowProc as wndproc-cb! OldTabpanelWndProc hWnd msg wParam lParam
+]
+
+GroupBoxWndProc: func [								;-- a group-box's frame: clicks go through it,
+	[stdcall]											;-- also when owner-drawn (dark mode)
+	hWnd	[handle!]
+	msg		[integer!]
+	wParam	[integer!]
+	lParam	[integer!]
+	return: [integer!]
+][
+	if msg = WM_NCHITTEST [return HTTRANSPARENT]
+	CallWindowProc as wndproc-cb! GetWindowLong hWnd GWL_USERDATA hWnd msg wParam lParam
+]
+
+ListBoxWndProc: func [
+	[stdcall]
+	hWnd	[handle!]
+	msg		[integer!]
+	wParam	[integer!]
+	lParam	[integer!]
+	return: [integer!]
+	/local
+		res	[integer!]
+][
+	res: CallWindowProc as wndproc-cb! OldListBoxWndProc hWnd msg wParam lParam
+	if all [msg = WM_NCPAINT dark-window? hWnd][repaint-dark-client-edge hWnd]
+	res
 ]
 
 CalendarWndProc: func [
@@ -225,9 +320,19 @@ CalendarWndProc: func [
 	wParam	[integer!]
 	lParam	[integer!]
 	return: [integer!]
+	/local
+		res [integer!]
 ][
 	switch msg [
 		WM_LBUTTONDOWN	 [SetFocus hWnd]
+		WM_PAINT
+		WM_PRINTCLIENT [
+			if dark-window? hWnd [						;-- unthemed, it paints its month buttons light
+				res: CallWindowProc as wndproc-cb! OldCalendarWndProc hWnd msg wParam lParam
+				paint-dark-calendar-buttons hWnd as handle! wParam	;-- null: its own DC
+				return res
+			]
+		]
 		default [0]
 	]
 	CallWindowProc as wndproc-cb! OldCalendarWndProc hWnd msg wParam lParam
@@ -274,11 +379,20 @@ register-classes: func [
 
 	;-- superclass existing classes to add 16 extra bytes
 	make-super-class #u16 "RedButton"	#u16 "BUTTON"			 0 yes
-	make-super-class #u16 "RedListBox"	#u16 "ListBox"			 0 yes
+	OldListBoxWndProc: make-super-class					;-- own proc: dark WS_EX_CLIENTEDGE repaint
+		#u16 "RedListBox"
+		#u16 "ListBox"
+		as-integer :ListBoxWndProc
+		yes
 	make-super-class #u16 "RedProgress" #u16 "msctls_progress32" 0 yes
 	make-super-class #u16 "RedSlider"	#u16 "msctls_trackbar32" 0 yes
 	make-super-class #u16 "RedScroller"	#u16 "SCROLLBAR"		 0 yes
-	make-super-class #u16 "RedTabpanel"	#u16 "SysTabControl32"	 0 yes
+
+	OldTabpanelWndProc: make-super-class
+		#u16 "RedTabpanel"
+		#u16 "SysTabControl32"
+		as-integer :TabPanelWndProc
+		yes
 
 	OldComboWndProc: make-super-class
 		#u16 "RedCombo"

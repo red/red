@@ -24,9 +24,11 @@ Red/System [
 
 #define NM_CUSTOMDRAW			-12
 
+#define GWL_WNDPROC				-4
 #define GWL_HWNDPARENT			-8
 #define GWL_STYLE				-16
 #define GWL_EXSTYLE				-20
+#define GWL_USERDATA			-21
 
 #define CDRF_DODEFAULT			0
 #define CDRF_NEWFONT			2
@@ -41,8 +43,13 @@ Red/System [
 #define CDDS_POSTPAINT			2
 #define CDDS_PREERASE			3
 #define CDDS_POSTERASE			4
+#define CDDS_ITEMPREPAINT		00010001h
 
+#define TBCD_THUMB				2			;-- trackbar custom-draw sub-item
+
+#define CDIS_SELECTED			0001h
 #define CDIS_DISABLED			4
+#define CDIS_HOT				0040h
 
 #define GW_OWNER				4
 #define GW_CHILD				5
@@ -59,6 +66,7 @@ Red/System [
 #define DT_SINGLELINE			0020h
 #define DT_EXPANDTABS			0040h
 #define DT_CALCRECT				0400h
+#define DT_HIDEPREFIX			00100000h
 
 #define TBM_GETPOS			0400h
 #define TBM_SETPOS			0405h
@@ -67,6 +75,8 @@ Red/System [
 
 #define PBM_SETRANGE		0401h
 #define PBM_SETPOS			0402h
+#define PBM_SETBARCOLOR		0409h
+#define PBM_SETBKCOLOR		2001h
 
 #define TPM_RETURNCMD		0100h
 
@@ -92,8 +102,14 @@ Red/System [
 #define COLOR_BACKGROUND	1
 #define COLOR_MENU			4
 #define COLOR_WINDOW		5
+#define COLOR_ACTIVECAPTION	2
+#define COLOR_CAPTIONTEXT	9
+#define COLOR_GRAYTEXT		17
 #define COLOR_WINDOWTEXT	8
+#define COLOR_HIGHLIGHT		13
 #define COLOR_3DFACE		15
+
+#define CLR_DEFAULT			FF000000h
 
 #define CS_VREDRAW			1
 #define CS_HREDRAW			2
@@ -109,6 +125,7 @@ Red/System [
 #define CB_RESETCONTENT		014Bh
 #define CB_SETCURSEL		014Eh
 #define CB_SETHORIZONTALEXTENT 015Eh
+#define CB_GETCOMBOBOXINFO	0164h
 
 #define CBN_SELCHANGE       1
 #define CBN_SETFOCUS		3
@@ -150,11 +167,20 @@ Red/System [
 
 #define TCM_DELETEITEM		1308h
 #define TCM_DELETEALLITEMS	1309h
+#define TCM_GETITEMRECT		130Ah
 #define TCM_GETCURSEL		130Bh
 #define TCM_SETCURSEL		130Ch
 #define TCM_ADJUSTRECT		1328h
 #define TCM_SETCURFOCUS		1330h
 #define TCM_INSERTITEMW		133Eh
+
+#define TCS_OWNERDRAWFIXED	2000h
+
+#define ODS_SELECTED		0001h
+#define ODS_GRAYED			0002h
+#define ODS_DISABLED		0004h
+#define ODS_HOTLIGHT		0040h
+#define ODS_NOACCEL			0100h
 
 #define MCS_NOTODAY			10h
 #define MCS_SHORTDAYSOFWEEK 80h
@@ -165,6 +191,15 @@ Red/System [
 #define MCM_GETCURSEL       1001h
 #define MCM_SETCURSEL		1002h
 #define MCM_SETCOLOR		100Ah
+#define MCSC_TEXT			1
+#define MCSC_TITLEBK		2
+#define MCSC_TITLETEXT		3
+#define MCSC_MONTHBK		4
+#define MCSC_TRAILINGTEXT	5
+#define MCM_GETCALENDARGRIDINFO 1018h
+#define MCGIP_NEXT			1
+#define MCGIP_PREV			2
+#define MCGIF_RECT			2
 
 #define TCIF_TEXT			0001h
 
@@ -177,6 +212,11 @@ Red/System [
 #define MIIM_STRING			0040h
 #define MIIM_BITMAP			0080h
 #define MIIM_FTYPE			0100h
+
+#define OBJID_MENU			FFFFFFFDh					;-- GetMenuBarInfo: the window's menu bar
+#define MENU_BARITEM		8							;-- "Menu" theme part + state for bar item text
+#define MBI_NORMAL			1
+#define DTT_TEXTCOLOR		1
 
 #define MFT_STRING			00000000h
 #define MFT_BITMAP			00000004h
@@ -256,7 +296,11 @@ Red/System [
 #define BS_AUTO3STATE		00000006h
 #define BS_GROUPBOX			00000007h
 #define BS_AUTORADIOBUTTON	00000009h
+#define BS_OWNERDRAW		0000000Bh
+#define BS_TYPEMASK			0000000Fh
 #define BS_PUSHLIKE			00001000h
+
+#define ODT_BUTTON			4
 
 #define EM_GETSEL			000000B0h
 #define EM_SETSEL			000000B1h
@@ -284,6 +328,7 @@ Red/System [
 #define WM_NCCREATE			0081h
 #define WM_NCDESTROY		0082h
 #define WM_NCHITTEST		0084h
+#define HTTRANSPARENT		-1							;-- WM_NCHITTEST: the window below gets the click
 #define WM_DESTROY			0002h
 #define WM_MOVE				0003h
 #define WM_SIZE				0005h
@@ -301,6 +346,11 @@ Red/System [
 #define WM_SETCURSOR		0020h
 #define WM_MOUSEACTIVATE	0021h
 #define WM_GETMINMAXINFO	0024h
+#define WM_DRAWITEM			002Bh
+#define WM_NCPAINT			0085h
+#define WM_NCACTIVATE		0086h
+#define WM_UAHDRAWMENU		0091h						;-- undocumented: a themed window's menu bar
+#define WM_UAHDRAWMENUITEM	0092h						;-- undocumented: one item of that menu bar
 #define WM_SETFONT			0030h
 #define WM_GETFONT			0031h
 #define WM_WINDOWPOSCHANGED 0047h
@@ -331,6 +381,7 @@ Red/System [
 #define WM_CTLCOLORDLG		0136h
 #define WM_CTLCOLORSCROLLBAR 0137h
 #define WM_CTLCOLORSTATIC	0138h
+#define WM_PRINTCLIENT		0318h
 #define	WM_MOUSEMOVE		0200h
 #define WM_LBUTTONDOWN		0201h
 #define WM_LBUTTONUP		0202h
@@ -342,6 +393,7 @@ Red/System [
 #define WM_XBUTTONDOWN		020Bh
 #define WM_XBUTTONUP		020Ch
 #define	WM_MOUSEWHEEL		020Ah
+#define WM_PARENTNOTIFY		0210h
 #define WM_ENTERMENULOOP	0211h
 #define WM_SIZING			0214h
 #define WM_MOVING			0216h
@@ -470,6 +522,11 @@ Red/System [
 #define SWP_SHOWWINDOW		0040h
 #define SWP_HIDEWINDOW		0080h
 #define SWP_STATECHANGED	8000h						;-- undocumented: minimized, maximized or restored
+
+#define RDW_INVALIDATE		0001h						;-- RedrawWindow flags
+#define RDW_ERASE			0004h
+#define RDW_UPDATENOW		0100h
+#define RDW_FRAME			0400h
 
 #define BK_TRANSPARENT		1
 #define BK_OPAQUE			2
@@ -614,6 +671,19 @@ Red/System [
 #define BASE_FACE_D2D		4
 #define BASE_FACE_IME		8
 #define PAIR_SIZE_FACET		10h
+#define DARK_MODE_FACET		20h
+
+#define DARK_CLR_WINDOW		00202020h					;-- default background for dark windows/panels
+#define DARK_CLR_FIELD		002D2D2Dh					;-- default background for dark editable widgets
+#define DARK_CLR_TEXT		00E0E0E0h					;-- default text color on dark backgrounds
+#define DARK_CLR_BORDER		009B9B9Bh					;-- widget border on dark, as DarkMode_CFD's
+#define DARK_CLR_FRAME		006E6E6Eh					;-- group-box frame on dark
+#define DARK_CLR_MENU_HOT	00414141h					;-- dark menu bar item hovered or open
+#define DARK_CLR_GRAYTEXT	006D6D6Dh					;-- disabled text on dark backgrounds
+#define SM_CXEDGE			45							;-- width of a WS_EX_CLIENTEDGE 3D border
+
+#define HKEY_CURRENT_USER	80000001h
+#define RRF_RT_REG_DWORD	00000010h
 
 BUTTON_IMAGELIST: alias struct! [
 	handle		[integer!]
@@ -756,6 +826,97 @@ monitor-enum-cb!: alias function! [
 	lpRECT	[int-ptr!]
 	spec	[red-block!]								;-- user-defined argument
 	return: [logic!]
+]
+
+child-enum-cb!: alias function! [
+	[stdcall]
+	hWnd	[handle!]
+	lParam	[integer!]									;-- user-defined argument
+	return: [logic!]
+]
+
+COMBOBOXINFO!: alias struct! [
+	cbSize		[integer!]
+	rcItem		[RECT_STRUCT value]
+	rcButton	[RECT_STRUCT value]
+	stateButton	[integer!]
+	hwndCombo	[integer!]
+	hwndItem	[integer!]							;-- child edit (drop-down only)
+	hwndList	[integer!]							;-- dropdown listbox
+]
+
+DRAWITEMSTRUCT!: alias struct! [
+	CtlType		[integer!]
+	CtlID		[integer!]
+	itemID		[integer!]
+	itemAction	[integer!]
+	itemState	[integer!]
+	hwndItem	[handle!]
+	hDC			[handle!]
+	rcItem		[RECT_STRUCT value]
+	itemData	[integer!]
+]
+
+MENUBARINFO!: alias struct! [
+	cbSize		[integer!]
+	rcBar		[RECT_STRUCT value]					;-- screen coordinates
+	hMenu		[handle!]
+	hwndMenu	[handle!]
+	flags		[integer!]
+]
+
+UAHMENU!: alias struct! [								;-- undocumented, lParam of WM_UAHDRAWMENU
+	hmenu		[handle!]
+	hdc			[handle!]
+	dwFlags		[integer!]
+]
+
+UAHDRAWMENUITEM!: alias struct! [						;-- undocumented, lParam of WM_UAHDRAWMENUITEM
+	dis			[DRAWITEMSTRUCT! value]
+	hmenu		[handle!]							;-- UAHMENU um
+	hdcMenu		[handle!]
+	dwFlags		[integer!]
+	iPosition	[integer!]							;-- UAHMENUITEM umi (first field only)
+]
+
+MCGRIDINFO!: alias struct! [								;-- MCM_GETCALENDARGRIDINFO (Vista+), 84 bytes
+	cbSize		[integer!]
+	dwPart		[integer!]
+	dwFlags		[integer!]
+	iCalendar	[integer!]
+	iRow		[integer!]
+	iCol		[integer!]
+	bSelected	[integer!]
+	stStart1	[integer!]							;-- SYSTEMTIME stStart
+	stStart2	[integer!]
+	stStart3	[integer!]
+	stStart4	[integer!]
+	stEnd1		[integer!]							;-- SYSTEMTIME stEnd
+	stEnd2		[integer!]
+	stEnd3		[integer!]
+	stEnd4		[integer!]
+	rc			[RECT_STRUCT value]
+	pszName		[integer!]
+	cchName		[integer!]
+]
+
+DTTOPTS!: alias struct! [
+	dwSize			[integer!]
+	dwFlags			[integer!]
+	crText			[integer!]
+	crBorder		[integer!]
+	crShadow		[integer!]
+	iTextShadowType	[integer!]
+	ptShadowX		[integer!]
+	ptShadowY		[integer!]
+	iBorderSize		[integer!]
+	iFontPropId		[integer!]
+	iColorPropId	[integer!]
+	iStateId		[integer!]
+	fApplyOverlay	[integer!]
+	iGlowSize		[integer!]
+	pfnCallback		[integer!]
+	lParam			[integer!]
 ]
 
 wndproc-cb!: alias function! [
@@ -1060,9 +1221,14 @@ SetPreferredAppMode!: alias function! [
 	return:		[integer!]
 ]
 
-FlushMenuThemes!: alias function! [[stdcall]]
+AllowDarkModeForWindow!: alias function! [				;-- uxtheme ordinal 133 (1809+)
+	[stdcall]
+	hWnd		[handle!]
+	allow		[logic!]
+	return:		[logic!]
+]
 
-ShouldAppsUseDarkMode!: alias function! [[stdcall] return: [logic!]]
+FlushMenuThemes!: alias function! [[stdcall]]
 
 XFORM!: alias struct! [
     eM11        [float32!]
@@ -1473,9 +1639,22 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 			gaFlags		[integer!]
 			return:		[handle!]
 		]
+		EnumChildWindows: "EnumChildWindows" [
+			hWndParent	[handle!]
+			lpEnumFunc	[child-enum-cb!]
+			lParam		[integer!]
+			return:		[logic!]
+		]
 		GetWindow: "GetWindow" [
 			hWnd 		[handle!]
 			uCmd		[integer!]
+			return:		[handle!]
+		]
+		FindWindowEx: "FindWindowExW" [
+			hWndParent	[handle!]
+			hWndAfter	[handle!]
+			class		[c-string!]
+			title		[c-string!]
 			return:		[handle!]
 		]
 		WindowFromPoint: "WindowFromPoint" [
@@ -1583,6 +1762,18 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 			lprc		[RECT_STRUCT]
 			hbr			[handle!]
 			return:		[integer!]
+		]
+		FrameRect: "FrameRect" [
+			hDC			[handle!]
+			lprc		[RECT_STRUCT]
+			hbr			[handle!]
+			return:		[integer!]
+		]
+		InflateRect: "InflateRect" [
+			lprc		[RECT_STRUCT]
+			dx			[integer!]
+			dy			[integer!]
+			return:		[logic!]
 		]
 		AdjustWindowRectEx: "AdjustWindowRectEx" [
 			lpRect		[RECT_STRUCT]
@@ -1702,6 +1893,17 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 		GetMenu: "GetMenu" [
 			hWnd		[handle!]
 			return:		[handle!]
+		]
+		GetMenuBarInfo: "GetMenuBarInfo" [
+			hWnd		[handle!]
+			idObject	[integer!]
+			idItem		[integer!]
+			pmbi		[MENUBARINFO!]
+			return:		[logic!]
+		]
+		DrawMenuBar: "DrawMenuBar" [
+			hWnd		[handle!]
+			return:		[logic!]
 		]
 		DestroyWindow: "DestroyWindow" [
 			hWnd		[handle!]
@@ -3080,6 +3282,18 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 			pszSubIdList  [c-string!]
 			return:		  [integer!]
 		]
+		DrawThemeTextEx: "DrawThemeTextEx" [
+			hTheme		[handle!]
+			hdc			[handle!]
+			iPartId		[integer!]
+			iStateId	[integer!]
+			pszText		[c-string!]
+			cchText		[integer!]
+			dwTextFlags	[integer!]
+			pRect		[RECT_STRUCT]
+			pOptions	[DTTOPTS!]
+			return:		[integer!]
+		]
 	]
 	"Dwmapi.dll" stdcall [
 		DwmFlush: "DwmFlush" [
@@ -3090,6 +3304,18 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 			dwAttribute	[integer!]
 			pvAttribute	[int-ptr!]
 			cbAttribute	[integer!]
+			return:		[integer!]
+		]
+	]
+	"Advapi32.dll" stdcall [
+		RegGetValue: "RegGetValueW" [
+			hKey		[integer!]
+			lpSubKey	[c-string!]
+			lpValue		[c-string!]
+			dwFlags		[integer!]
+			pdwType		[int-ptr!]
+			pvData		[int-ptr!]
+			pcbData		[int-ptr!]
 			return:		[integer!]
 		]
 	]

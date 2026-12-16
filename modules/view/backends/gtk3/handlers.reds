@@ -339,11 +339,15 @@ base-draw: func [
 			color/array1 and FF000000h = FF000000h
 		]
 	][
-		gtk_render_background
-				gtk_widget_get_style_context widget
-				cr
-				0.0 0.0
-				as float! sx as float! sy
+		either sym = rich-text [
+			paint-rich-text-bg cr widget values as float! sx as float! sy
+		][
+			gtk_render_background
+					gtk_widget_get_style_context widget
+					cr
+					0.0 0.0
+					as float! sx as float! sy
+		]
 	][
 		if sym = base [
 			buf: GET-BASE-BUFFER(widget)
@@ -362,6 +366,7 @@ base-draw: func [
 	case [
 		sym = base [render-text cr face size values]
 		sym = rich-text [
+			set-rich-text-source cr widget values
 			pos/header: TYPE_PAIR
 			pos/x: 0 pos/y: 0
 			catch RED_THROWN_ERROR [draw-text-box cr :pos get-face-obj widget 0 no yes]

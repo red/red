@@ -110,7 +110,6 @@ rc-cache:		declare RECT_STRUCT
 kb-state: 		allocate 256							;-- holds keyboard state for keys conversion
 
 dark-mode?:		no
-pShouldAppsUseDarkMode: as int-ptr! 0
 
 monitor!: alias struct! [
 	handle	 [handle!]
@@ -272,6 +271,155 @@ get-face-handle: func [
 	handle: as red-handle! block/rs-head state
 	assert TYPE_OF(handle) = TYPE_HANDLE
 	as handle! handle/value
+]
+
+dark-window?: func [									;-- is the face, or one of its containers up to its window, dark?
+	hWnd	[handle!]
+	return: [logic!]
+][
+	while [hWnd <> null][								;-- GetParent: tab pages are reparented
+		if (GetWindowLong hWnd wc-offset - 12) and DARK_MODE_FACET <> 0 [return true]
+		if (GetWindowLong hWnd GWL_STYLE) and WS_CHILD = 0 [return false]	;-- a window: not its owner's mode
+		hWnd: GetParent hWnd
+	]
+	false
+]
+
+repaint-dark-client-edge: func [						;-- the dark border of a WS_EX_CLIENTEDGE widget
+;-- the default WM_NCPAINT draws it from the light COLOR_3D* colours: call this after it
+	hWnd	[handle!]
+	/local
+		rc	  [RECT_STRUCT value]
+		dc	  [handle!]
+		brush [handle!]
+		n	  [integer!]
+][
+	if (GetWindowLong hWnd GWL_EXSTYLE) and WS_EX_CLIENTEDGE = 0 [exit]	;-- no-border
+	GetWindowRect hWnd rc
+	rc/right:  rc/right - rc/left						;-- GetWindowDC's origin is the window
+	rc/bottom: rc/bottom - rc/top
+	rc/left:   0
+	rc/top:    0
+	dc: GetWindowDC hWnd
+	if dc = null [exit]
+	n: GetSystemMetrics SM_CXEDGE
+	if n < 1 [n: 1]
+	brush: GetStockObject DC_BRUSH
+	SetDCBrushColor dc DARK_CLR_WINDOW
+	loop n - 1 [										;-- outer rings blend into the window
+		FrameRect dc rc brush
+		InflateRect rc -1 -1
+	]
+	SetDCBrushColor dc DARK_CLR_BORDER
+	FrameRect dc rc brush								;-- the innermost ring is the border
+	ReleaseDC hWnd dc
+]
+
+get-dark-background: func [							;-- in dark mode, the colour replacing a VID one, or -1
+	hWnd	[handle!]
+	return: [integer!]
+	/local
+		w	[red-word!]
+][
+	unless all [dark-window? hWnd vid-color? get-face-values hWnd][return -1]
+	w: as red-word! (get-face-values hWnd) + FACE_OBJ_TYPE
+	either rich-text = symbol/resolve w/symbol [DARK_CLR_FIELD][DARK_CLR_WINDOW]	;-- rich-text: a text field
+]
+
+set-dark-theme: func [								;-- opt a control in or out of dark mode, with its dark theme
+	hWnd	[handle!]
+	dark?	[logic!]
+	name	[c-string!]
+	ids		[c-string!]
+	/local
+		proc  [int-ptr!]
+		allow [AllowDarkModeForWindow!]
+][
+	if version-info/dwBuildNumber >= 17763 [
+		proc: GetProcAddress GetModuleHandle as-integer #u16 "uxtheme.dll" as c-string! 133
+		if proc <> null [
+			allow: as AllowDarkModeForWindow! proc
+			allow hWnd dark?
+		]
+	]
+	unless dark? [										;-- the default theme back
+		name: null
+		ids: null
+	]
+	SetWindowTheme hWnd name ids
+]
+
+theme-widget-dark: func [							;-- theme a face's control for dark or light mode
+	hWnd	[handle!]
+	dark?	[logic!]
+	/local
+		cbi	   [COMBOBOXINFO! value]
+		values [red-value!]
+		w	   [red-word!]
+		sym	   [integer!]
+		inner  [handle!]
+		style  [integer!]
+][
+	values: get-face-values hWnd
+	w: as red-word! values + FACE_OBJ_TYPE
+	sym: symbol/resolve w/symbol
+	case [
+		any [sym = drop-list sym = drop-down][
+			set-dark-theme hWnd dark? #u16 "DarkMode_CFD" null
+			cbi/cbSize: size? COMBOBOXINFO!
+			if 0 <> as-integer SendMessage hWnd CB_GETCOMBOBOXINFO 0 as-integer :cbi [
+				set-dark-theme as handle! cbi/hwndList dark? #u16 "DarkMode_Explorer" null
+			]
+		]
+		sym = tab-panel [
+			set-dark-theme hWnd dark? #u16 "" #u16 ""		;-- unthemed: honours owner-drawn tabs
+			style: (GetWindowLong hWnd GWL_STYLE) and (not TCS_OWNERDRAWFIXED)
+			if dark? [style: style or TCS_OWNERDRAWFIXED]
+			SetWindowLong hWnd GWL_STYLE style
+		]
+		sym = progress [
+			set-dark-theme hWnd dark? #u16 "" #u16 ""		;-- unthemed: honours PBM_SET*COLOR
+			either dark? [
+				SendMessage hWnd PBM_SETBKCOLOR 0 DARK_CLR_FIELD
+				SendMessage hWnd PBM_SETBARCOLOR 0 GetSysColor COLOR_HIGHLIGHT
+			][
+				SendMessage hWnd PBM_SETBKCOLOR 0 CLR_DEFAULT
+				SendMessage hWnd PBM_SETBARCOLOR 0 CLR_DEFAULT
+			]
+		]
+		sym = calendar [
+			theme-calendar-dark hWnd dark?
+		]
+		sym = group-box [								;-- its frame: an inner button, owner-drawn when dark
+			inner: as handle! GetWindowLong hWnd wc-offset - 4
+			style: BS_GROUPBOX
+			if dark? [style: BS_OWNERDRAW]
+			SetWindowLong inner GWL_STYLE (GetWindowLong inner GWL_STYLE) and (not BS_TYPEMASK) or style
+			InvalidateRect inner null 1
+		]
+		true [											;-- field, area, text-list: see repaint-dark-client-edge
+			set-dark-theme hWnd dark? #u16 "DarkMode_Explorer" null
+		]
+	]
+	SetWindowPos hWnd null 0 0 0 0						;-- the non-client area too: the client edge
+		SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED
+	RedrawWindow hWnd null null RDW_FRAME or RDW_INVALIDATE or RDW_ERASE or RDW_UPDATENOW
+	if all [											;-- a layered face ignores invalidation:
+		IS_D2D_FACE(sym)								;-- update-base pushes a new picture
+		(GetWindowLong hWnd GWL_EXSTYLE) and WS_EX_LAYERED <> 0
+	][
+		update-base hWnd null null values
+	]
+]
+
+theme-child-dark: func [							;-- Red faces only: each one themes its inner controls
+	[stdcall]
+	hWnd	[handle!]
+	dark?	[integer!]
+	return: [logic!]
+][
+	if face-set? hWnd [theme-widget-dark hWnd dark? <> 0]
+	true
 ]
 
 get-window-pos: func [
@@ -1057,7 +1205,6 @@ init: func [
 	/local
 		ver   [red-tuple!]
 		int   [red-integer!]
-		dll	  [handle!]
 		;SetPreferredAppMode [SetPreferredAppMode!]
 ][
 	process-id:		GetCurrentProcessId
@@ -1113,13 +1260,7 @@ init: func [
 	
 	get-metrics
 
-	if win10+? [
-		dll: LoadLibraryA "uxtheme.dll"
-		if dll <> null [
-			pShouldAppsUseDarkMode: GetProcAddress dll as c-string! 132
-			dark-mode?: use-dark-mode?
-		]
-	]
+	dark-mode?: use-dark-mode?
 
 	collector/register as int-ptr! :on-gc-mark
 	time-meter/start _time_meter	
@@ -1127,21 +1268,19 @@ init: func [
 	com-ext-type: externals/register "com-object" as-integer :release-com-object
 ]
 
-use-dark-mode?: func [
+use-dark-mode?: func [								;-- the user's choice for apps (Settings > Colors)
 	return: [logic!]
 	/local
-		hc	[tagHIGHCONTRASTW value]
-		ShouldAppsUseDarkMode [ShouldAppsUseDarkMode!]
+		v	 [integer!]
+		size [integer!]
 ][
-	either all [win10+? pShouldAppsUseDarkMode <> null][
-		ShouldAppsUseDarkMode: as ShouldAppsUseDarkMode! pShouldAppsUseDarkMode
-		hc/cbSize: size? tagHIGHCONTRASTW
-		SystemParametersInfo 42h size? tagHIGHCONTRASTW as int-ptr! :hc 0
-		all [
-			hc/dwFlags and 1 = 0	; Not High Contrast scheme
-			ShouldAppsUseDarkMode
-		]
-	][false]
+	v: 1
+	size: 4
+	all [
+		support-dark-mode?
+		0 = RegGetValue HKEY_CURRENT_USER #u16 "Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" #u16 "AppsUseLightTheme" RRF_RT_REG_DWORD null :v :size
+		v = 0
+	]
 ]
 
 support-dark-mode?: func [
@@ -1149,7 +1288,7 @@ support-dark-mode?: func [
 	/local
 		hc	[tagHIGHCONTRASTW value]
 ][
-	either win10+? [
+	either version-info/dwBuildNumber >= 17763 [		;-- 1809: the dark themes
 		hc/cbSize: size? tagHIGHCONTRASTW
 		SystemParametersInfo 42h size? tagHIGHCONTRASTW as int-ptr! :hc 0
 		hc/dwFlags and 1 = 0	; Not High Contrast scheme
@@ -1161,18 +1300,29 @@ set-dark-mode: func [
 	dark?		[logic!]
 	top-level?	[logic!]
 	/local
-		flag	[integer!]
+		flag	 [integer!]
+		proc	 [int-ptr!]
+		set-mode [SetPreferredAppMode!]
 ][
+	if dark? [dark?: support-dark-mode?]
+	if all [dark? version-info/dwBuildNumber >= 18362][
+		proc: GetProcAddress GetModuleHandle as-integer #u16 "uxtheme.dll" as c-string! 135
+		if proc <> null [
+			set-mode: as SetPreferredAppMode! proc
+			set-mode 1									;-- AllowDark: windows may opt into dark mode
+		]
+	]
+	flag: (GetWindowLong hWnd wc-offset - 12) and (not DARK_MODE_FACET)	;-- dark-window? reads it
+	if dark? [flag: flag or DARK_MODE_FACET]
+	SetWindowLong hWnd wc-offset - 12 flag
 	if top-level? [
 		flag: either dark? [1][0]
 		;-- set DWMWA_USE_IMMERSIVE_DARK_MODE. needed for titlebar
 		DwmSetWindowAttribute hWnd 20 :flag size? flag
+		if null <> GetMenu hWnd [DrawMenuBar hWnd]
 	]
-	either dark? [
-		SetWindowTheme hWnd #u16 "DarkMode_Explorer" null
-	][
-		SetWindowTheme hWnd #u16 "Explorer" null
-	]
+	theme-widget-dark hWnd dark?
+	EnumChildWindows hWnd :theme-child-dark as-integer dark?
 ]
 
 cleanup: does [
@@ -2131,6 +2281,7 @@ make-face-view: func [
 				null
 
 			SendMessage hWnd WM_SETFONT as-integer default-font 1
+			SetWindowLong hWnd GWL_USERDATA SetWindowLong hWnd GWL_WNDPROC as-integer :GroupBoxWndProc
 			SetWindowLong handle wc-offset - 4 as-integer hWnd
 		]
 		panel? [
@@ -2221,6 +2372,10 @@ make-face-view: func [
 		true [0]
 	]
 	if TYPE_OF(rate) <> TYPE_NONE [change-rate handle rate]
+
+	if all [sym <> window parent <> 0 dark-window? as handle! parent][	;-- a dark container's mode
+		theme-widget-dark handle yes
+	]
 
 	SetWindowLong handle wc-offset + 16 get-flags as red-block! values + FACE_OBJ_FLAGS
 	stack/unwind

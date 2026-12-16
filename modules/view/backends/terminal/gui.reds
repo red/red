@@ -106,6 +106,12 @@ support-dark-mode?: func [
 	false
 ]
 
+use-dark-mode?: func [
+	return: [logic!]
+][
+	false
+]
+
 set-dark-mode: func [
 	hWnd		[handle!]
 	dark?		[logic!]

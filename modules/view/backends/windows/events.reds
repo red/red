@@ -1139,21 +1139,44 @@ paint-background: func [
 		gdiclr 	[integer!]
 		graphic	[integer!]
 		values 	[red-value!]
+		w		[red-word!]
+		sym		[integer!]
+		dark?	[logic!]
+		own?	[logic!]
+		dclr	[integer!]
 ][
 	values: get-face-values hWnd
 	color: as red-tuple! values + FACE_OBJ_COLOR
 
 	either any [win8+? color/array1 and FF000000h = 0][
 		;-- use plain old GDI fill when it's possible
-		either TYPE_OF(color) = TYPE_TUPLE [
-			hBrush: CreateSolidBrush color/array1 and 00FFFFFFh
+		own?: no
+		either all [
+			TYPE_OF(color) = TYPE_TUPLE
+			not all [dark-window? hWnd vid-color? values]	;-- VID's light colours lose in dark mode
 		][
-			if (GetWindowLong hWnd GWL_STYLE) and WS_CHILD <> 0 [return false]
-			hBrush: GetSysColorBrush COLOR_3DFACE
+			hBrush: CreateSolidBrush color/array1 and 00FFFFFFh
+			own?: yes
+		][
+			w: as red-word! values + FACE_OBJ_TYPE
+			sym: symbol/resolve w/symbol
+			dark?: all [							;-- containers only: bases keep their transparency
+				any [sym = window sym = panel sym = group-box vid-color? values]
+				dark-window? hWnd
+			]
+			either dark? [
+				dclr: get-dark-background hWnd
+				if dclr = -1 [dclr: DARK_CLR_WINDOW]
+				SetDCBrushColor hDC dclr
+				hBrush: GetStockObject DC_BRUSH
+			][
+				if (GetWindowLong hWnd GWL_STYLE) and WS_CHILD <> 0 [return false]
+				hBrush: GetSysColorBrush COLOR_3DFACE
+			]
 		]
 		GetClientRect hWnd rect
 		FillRect hDC rect hBrush
-		if TYPE_OF(color) = TYPE_TUPLE [DeleteObject hBrush]
+		if own? [DeleteObject hBrush]
 	][
 		;-- GDI+ alpha aware fill is required for W7 layered windows capture via OS-to-image
 		either TYPE_OF(color) = TYPE_TUPLE [
@@ -1175,6 +1198,134 @@ paint-background: func [
 	true
 ]
 
+shade-color: func [								;-- lighten/darken a COLORREF by a percentage
+	clr		[integer!]
+	pct		[integer!]
+	up?		[logic!]							;-- yes: toward white, no: toward black
+	return: [integer!]
+	/local
+		r g b [integer!]
+][
+	r: clr and FFh
+	g: (clr >> 8) and FFh
+	b: (clr >> 16) and FFh
+	either up? [
+		r: r + (((255 - r) * pct) / 100)
+		g: g + (((255 - g) * pct) / 100)
+		b: b + (((255 - b) * pct) / 100)
+	][
+		r: r - ((r * pct) / 100)
+		g: g - ((g * pct) / 100)
+		b: b - ((b * pct) / 100)
+	]
+	(b << 16) or ((g << 8) or r)
+]
+
+draw-dark-arrow-button: func [						;-- a calendar's month button, a tab-panel's scroll one
+	hWnd	[handle!]									;-- its control: pressed while it captures the mouse
+	dc		[handle!]
+	rc		[RECT_STRUCT]
+	d		[integer!]									;-- 1: the arrow points right, -1: left
+	/local
+		pt	[tagPOINT value]
+		y3 x3 y2 x2 y1 x1 [integer!]					;-- the arrow: x1 at the lowest address
+		old-brush [handle!]
+		old-pen	  [handle!]
+		clr	[integer!]
+		cx	[integer!]
+		cy	[integer!]
+		s	[integer!]
+][
+	clr: DARK_CLR_FIELD
+	if hWnd = GetCapture [
+		GetCursorPos pt
+		ScreenToClient hWnd pt
+		if all [
+			pt/x >= rc/left
+			pt/x < rc/right
+			pt/y >= rc/top
+			pt/y < rc/bottom
+		][
+			clr: shade-color clr 30 no
+		]
+	]
+	old-brush: SelectObject dc GetStockObject DC_BRUSH
+	old-pen: SelectObject dc GetStockObject DC_PEN
+	SetDCBrushColor dc clr
+	FillRect dc rc GetStockObject DC_BRUSH
+	SetDCBrushColor dc DARK_CLR_BORDER
+	FrameRect dc rc GetStockObject DC_BRUSH
+	cx: rc/left + rc/right / 2
+	cy: rc/top + rc/bottom / 2
+	s: rc/bottom - rc/top / 5							;-- half the arrow's height
+	x1: cx - (s / 2 * d)
+	y1: cy - s
+	x2: cx + (s / 2 * d)
+	y2: cy
+	x3: x1
+	y3: cy + s
+	SetDCPenColor dc DARK_CLR_TEXT
+	SetDCBrushColor dc DARK_CLR_TEXT
+	Polygon dc as tagPOINT :x1 3
+	SelectObject dc old-pen
+	SelectObject dc old-brush
+]
+
+draw-dark-thumb: func [							;-- a hot or pressed slider thumb: the theme's is black
+	item	[tagNMCUSTOMDRAWINFO]
+	/local
+		DC		[handle!]
+		rc		[RECT_STRUCT]
+		clr		[integer!]
+		old-brush [handle!]
+		old-pen	[handle!]
+		edge	[integer!]
+		cx		[integer!]
+		w		[integer!]
+		h		[integer!]
+		l		[integer!]
+		r		[integer!]
+		t		[integer!]
+		b		[integer!]
+		y6 x6 y5 x5 y4 x4 y3 x3 y2 x2 y1 x1 [integer!]	;-- the polygon: x1 at the lowest address
+][
+	DC: item/hdc
+	rc: as RECT_STRUCT (as int-ptr! item) + 5
+	clr: GetSysColor COLOR_HIGHLIGHT				;-- the system highlight blue, as the theme's normal thumb
+	either item/uItemState and CDIS_SELECTED <> 0 [
+		clr: shade-color clr 30 no
+	][
+		clr: shade-color clr 70 yes
+	]
+	w: rc/right - rc/left							;-- the theme's inset in the item rect
+	h: rc/bottom - rc/top
+	l: rc/left + (w / 16)
+	r: rc/right - (w / 8)
+	t: rc/top
+	b: rc/bottom - (h / 9)
+	edge: b - ((r - l) / 2)							;-- where the 45-degree point starts
+	cx: l + ((r - l) / 2)
+	x1: l											;-- clockwise; a 2px flat tip, as the theme's
+	y1: t
+	x2: r
+	y2: t
+	x3: r
+	y3: edge
+	x4: cx + 1
+	y4: b
+	x5: cx
+	y5: b
+	x6: l
+	y6: edge
+	old-brush: SelectObject DC GetStockObject DC_BRUSH
+	old-pen: SelectObject DC GetStockObject DC_PEN
+	SetDCBrushColor DC clr
+	SetDCPenColor DC clr
+	Polygon DC as tagPOINT :x1 6
+	SelectObject DC old-pen
+	SelectObject DC old-brush
+]
+
 process-custom-draw: func [
 	wParam	[integer!]
 	lParam	[integer!]
@@ -1192,13 +1343,30 @@ process-custom-draw: func [
 		old		[integer!]
 		DC		[handle!]
 		rc		[RECT_STRUCT]
+		m		[RECT_STRUCT value]
 ][
 	item:	as tagNMCUSTOMDRAWINFO lParam
 	values: get-face-values item/hWndFrom
 	type:	as red-word! values + FACE_OBJ_TYPE
 	DC:		item/hdc
 	sym:    symbol/resolve type/symbol
-	
+
+	if all [
+		sym = slider
+		dark-window? item/hWndFrom
+		(GetWindowLong item/hWndFrom GWL_STYLE) and TBS_VERT = 0	;-- the thumb's shape: horizontal only
+	][
+		if item/dwDrawStage = CDDS_PREPAINT [return CDRF_NOTIFYITEMDRAW]
+		if all [
+			item/dwDrawStage = CDDS_ITEMPREPAINT
+			TBCD_THUMB = as-integer item/dwItemSpec
+			item/uItemState and (CDIS_HOT or CDIS_SELECTED) <> 0
+		][
+			draw-dark-thumb item
+			return CDRF_SKIPDEFAULT
+		]
+	]
+
 	if any [
 		sym = check
 		sym = radio
@@ -1241,9 +1409,186 @@ process-custom-draw: func [
 				SetBkMode DC old
 				return CDRF_SKIPDEFAULT
 			]
+			if all [									;-- the dark theme draws a radio's label black
+				sym = radio
+				dark-window? item/hWndFrom
+				default-text? values
+			][
+				return CDRF_NOTIFYPOSTPAINT
+			]
+		]
+		if all [item/dwDrawStage = CDDS_POSTPAINT sym = radio][	;-- asked for just above
+			txt: as red-string! values + FACE_OBJ_TEXT
+			if TYPE_OF(txt) = TYPE_STRING [
+				para: as red-object! values + FACE_OBJ_PARA
+				rc: as RECT_STRUCT (as int-ptr! item) + 5
+				m/left:   rc/left + dpi-scale as float32! 16.0	;-- after the glyph
+				m/top:    rc/top
+				m/right:  rc/right
+				m/bottom: rc/bottom
+				SetDCBrushColor DC DARK_CLR_WINDOW		;-- default text: no colour of the user's behind
+				FillRect DC m GetStockObject DC_BRUSH
+				old: SetBkMode DC BK_TRANSPARENT
+				SetTextColor DC DARK_CLR_TEXT
+				flags: either TYPE_OF(para) <> TYPE_OBJECT [
+					0004h							;-- DT_VCENTER, left-aligned like the theme
+				][
+					get-para-flags base para
+				]
+				DrawText DC unicode/to-utf16 txt -1 m flags or DT_SINGLELINE
+				SetBkMode DC old
+			]
+			return CDRF_DODEFAULT
 		]
 	]
 	CDRF_DODEFAULT
+]
+
+draw-dark-menubar: func [							;-- WM_UAHDRAWMENU: a dark menu bar background
+	hWnd	[handle!]
+	lParam	[integer!]
+	/local
+		um	[UAHMENU!]
+		mbi	[MENUBARINFO! value]
+		wrc	[RECT_STRUCT value]
+		rc	[RECT_STRUCT value]
+][
+	um: as UAHMENU! lParam								;-- its DC is the window's: window coordinates
+	mbi/cbSize: size? MENUBARINFO!
+	unless GetMenuBarInfo hWnd OBJID_MENU 0 mbi [exit]
+	GetWindowRect hWnd wrc
+	rc/left:   mbi/rcBar/left   - wrc/left
+	rc/top:    mbi/rcBar/top    - wrc/top
+	rc/right:  mbi/rcBar/right  - wrc/left
+	rc/bottom: mbi/rcBar/bottom - wrc/top
+	SetDCBrushColor um/hdc DARK_CLR_WINDOW
+	FillRect um/hdc rc GetStockObject DC_BRUSH
+]
+
+draw-dark-menubar-item: func [						;-- WM_UAHDRAWMENUITEM: one item of that bar
+	hWnd	[handle!]
+	lParam	[integer!]
+	/local
+		di	  [UAHDRAWMENUITEM!]
+		mii	  [MENUITEMINFO value]
+		opts  [DTTOPTS! value]
+		buf	  [int-ptr!]
+		theme [handle!]
+		state [integer!]
+		flags [integer!]
+		clr	  [integer!]
+][
+	di: as UAHDRAWMENUITEM! lParam
+	state: di/dis/itemState
+	clr: either state and (ODS_HOTLIGHT or ODS_SELECTED) <> 0 [DARK_CLR_MENU_HOT][DARK_CLR_WINDOW]
+	SetDCBrushColor di/hdcMenu clr
+	FillRect di/hdcMenu di/dis/rcItem GetStockObject DC_BRUSH
+
+	buf: system/stack/allocate 64						;-- the item's text: 127 UTF-16 chars + NUL
+	mii/cbSize:		size? MENUITEMINFO
+	mii/fMask:		MIIM_STRING
+	mii/dwTypeData:	as c-string! buf
+	mii/cch:		127
+	unless GetMenuItemInfo di/hmenu di/iPosition yes mii [exit]
+
+	flags: DT_CENTER or DT_VCENTER or DT_SINGLELINE
+	if state and ODS_NOACCEL <> 0 [flags: flags or DT_HIDEPREFIX]	;-- access keys underlined only with Alt
+	clr: either state and (ODS_GRAYED or ODS_DISABLED) <> 0 [DARK_CLR_GRAYTEXT][DARK_CLR_TEXT]
+	zero-memory as byte-ptr! opts size? DTTOPTS!
+	opts/dwSize:  size? DTTOPTS!
+	opts/dwFlags: DTT_TEXTCOLOR
+	opts/crText:  clr
+	theme: OpenThemeData hWnd #u16 "Menu"				;-- the menu font, at the window's DPI
+	if theme <> null [
+		DrawThemeTextEx theme di/hdcMenu MENU_BARITEM MBI_NORMAL as c-string! buf mii/cch flags di/dis/rcItem opts
+		CloseThemeData theme
+	]
+]
+
+draw-dark-menubar-line: func [						;-- the light line under a dark menu bar
+	hWnd	[handle!]
+	/local
+		rc	[RECT_STRUCT value]
+		wrc	[RECT_STRUCT value]
+		pt	[tagPOINT value]
+		dc	[handle!]
+		w	[integer!]
+][
+	GetClientRect hWnd rc
+	w: rc/right
+	pt/x: 0
+	pt/y: 0
+	ClientToScreen hWnd pt
+	GetWindowRect hWnd wrc
+	rc/left:   pt/x - wrc/left							;-- the row above the client area, in window coordinates
+	rc/right:  rc/left + w
+	rc/bottom: pt/y - wrc/top
+	rc/top:    rc/bottom - 1
+	dc: GetWindowDC hWnd
+	if dc <> null [
+		SetDCBrushColor dc DARK_CLR_WINDOW
+		FillRect dc rc GetStockObject DC_BRUSH
+		ReleaseDC hWnd dc
+	]
+]
+
+draw-dark-groupbox: func [							;-- a dark group-box's owner-drawn frame and caption
+	DC		[handle!]
+	rc		[RECT_STRUCT]
+	values	[red-value!]									;-- the group-box face's
+	/local
+		m		[RECT_STRUCT value]
+		color	[red-tuple!]
+		txt		[red-string!]
+		s		[c-string!]
+		brush	[handle!]
+		clr		[integer!]
+		capW	[integer!]
+		capH	[integer!]
+		x0		[integer!]
+][
+	clr: DARK_CLR_WINDOW
+	color: as red-tuple! values + FACE_OBJ_COLOR
+	if all [TYPE_OF(color) = TYPE_TUPLE not vid-color? values][clr: color/array1 and 00FFFFFFh]
+	brush: GetStockObject DC_BRUSH
+	SetDCBrushColor DC clr
+	FillRect DC rc brush
+
+	txt: as red-string! values + FACE_OBJ_TEXT
+	capW: 0
+	capH: dpi-scale as float32! 12.0
+	s: null
+	if TYPE_OF(txt) = TYPE_STRING [
+		s: unicode/to-utf16 txt
+		m/left: 0
+		m/top: 0
+		m/right: 0
+		m/bottom: 0
+		DrawText DC s -1 m DT_CALCRECT or DT_SINGLELINE
+		capW: m/right
+		capH: m/bottom
+	]
+	m/left: rc/left										;-- the frame, its top at mid-caption
+	m/top: rc/top + (capH / 2)
+	m/right: rc/right
+	m/bottom: rc/bottom
+	SetDCBrushColor DC DARK_CLR_FRAME
+	FrameRect DC m brush
+	if s <> null [										;-- the caption, over the frame's line
+		x0: rc/left + dpi-scale as float32! 8.0
+		m/left: x0
+		m/top: rc/top
+		m/right: x0 + capW + dpi-scale as float32! 8.0
+		m/bottom: rc/top + capH
+		SetDCBrushColor DC clr
+		FillRect DC m brush
+		m/left: x0 + dpi-scale as float32! 3.0
+		clr: 0
+		if default-text? values [clr: DARK_CLR_TEXT]
+		SetBkMode DC BK_TRANSPARENT
+		SetTextColor DC clr
+		DrawText DC s -1 m DT_SINGLELINE or DT_VCENTER
+	]
 ]
 
 bitblt-memory-dc: func [
@@ -1530,9 +1875,9 @@ WndProc: func [
 		flags  [integer!]
 		font?  [logic!]
 		dark?  [logic!]
+		dis	   [DRAWITEMSTRUCT!]
 		x xx   [integer!]
 		y yy   [integer!]
-		ShouldAppsUseDarkMode [ShouldAppsUseDarkMode!]
 ][
 	unless face-set? hWnd [return DefWindowProc hWnd msg wParam lParam]
 
@@ -1731,6 +2076,27 @@ WndProc: func [
 				;return 0
 			]
 		]
+		WM_UAHDRAWMENU [
+			if dark-window? hWnd [draw-dark-menubar hWnd lParam return 1]
+		]
+		WM_UAHDRAWMENUITEM [
+			if dark-window? hWnd [draw-dark-menubar-item hWnd lParam return 1]
+		]
+		WM_NCPAINT
+		WM_NCACTIVATE [
+			if all [type = window dark-window? hWnd null <> GetMenu hWnd][
+				res: DefWindowProc hWnd msg wParam lParam
+				draw-dark-menubar-line hWnd					;-- after the frame, which draws it light
+				return res
+			]
+		]
+		WM_DRAWITEM [										;-- owner-drawn in dark mode only
+			dis: as DRAWITEMSTRUCT! lParam
+			if dis/CtlType = ODT_BUTTON [					;-- a group-box's frame
+				draw-dark-groupbox dis/hDC dis/rcItem values
+				return 1
+			]
+		]
 		WM_COMMAND [
 			process-command-event hWnd msg wParam lParam
 		]
@@ -1854,13 +2220,30 @@ WndProc: func [
 				]
 				face: as red-object! references/get GetWindowLong handle wc-offset
 				color: to-bgr face/ctx FACE_OBJ_COLOR
+				;-- in dark mode, a VID colour gives way to the dark defaults below
+				if all [color <> -1 dark-window? hWnd vid-color? get-face-values handle][color: -1]
 				either color = -1 [
-					if font? [
-						brush: either msg = WM_CTLCOLORSTATIC [
+					either dark-window? hWnd [			;-- dark defaults for colorless widgets
+						unless font? [SetTextColor as handle! wParam DARK_CLR_TEXT]
+						either msg = WM_CTLCOLORSTATIC [
 							SetBkMode as handle! wParam BK_TRANSPARENT
-							GetSysColorBrush COLOR_3DFACE
+							parent: as red-object! references/get GetWindowLong hWnd wc-offset
+							color: to-bgr parent/ctx FACE_OBJ_COLOR	;-- match container's background
+							if any [color = -1 vid-color? get-face-values hWnd][color: DARK_CLR_WINDOW]
+							SetDCBrushColor as handle! wParam color
 						][
-							GetStockObject DC_BRUSH
+							SetBkColor as handle! wParam DARK_CLR_FIELD
+							SetDCBrushColor as handle! wParam DARK_CLR_FIELD
+						]
+						brush: GetStockObject DC_BRUSH
+					][
+						if font? [
+							brush: either msg = WM_CTLCOLORSTATIC [
+								SetBkMode as handle! wParam BK_TRANSPARENT
+								GetSysColorBrush COLOR_3DFACE
+							][
+								GetStockObject DC_BRUSH
+							]
 						]
 					]
 				][
@@ -1870,6 +2253,22 @@ WndProc: func [
 					brush: GetStockObject DC_BRUSH
 				]
 				if brush <> null [return as-integer brush]
+			]
+			;-- combo's internal listbox/edit is not a Red face: honor a dark root window
+			if all [handle = as handle! -1 dark-window? hWnd][
+				SetTextColor as handle! wParam DARK_CLR_TEXT
+				SetBkColor   as handle! wParam DARK_CLR_FIELD
+				SetDCBrushColor as handle! wParam DARK_CLR_FIELD
+				return as-integer GetStockObject DC_BRUSH
+			]
+		]
+		WM_CTLCOLORBTN [									;-- dark: a button's corners show its container
+			if dark-window? hWnd [
+				parent: as red-object! references/get GetWindowLong hWnd wc-offset
+				color: to-bgr parent/ctx FACE_OBJ_COLOR
+				if any [color = -1 vid-color? values][color: DARK_CLR_WINDOW]
+				SetDCBrushColor as handle! wParam color
+				return as-integer GetStockObject DC_BRUSH
 			]
 		]
 		WM_SETCURSOR [

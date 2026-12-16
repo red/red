@@ -32,6 +32,7 @@ Red/System [
 ]
 
 #define G_ASCII_DTOSTR_BUF_SIZE	39
+#define G_BUS_TYPE_SESSION		2
 
 #define G_TYPE_MAKE_FUNDAMENTAL(x) [x << 2]
 #define G_TYPE_INT		24 ;[G_TYPE_MAKE_FUNDAMENTAL(6)]
@@ -1113,6 +1114,11 @@ GPtrArray!: alias struct! [
 			[variadic]
 			return:		[c-string!]
 		]
+		g_ascii_strcasecmp: "g_ascii_strcasecmp" [
+			s1			[c-string!]
+			s2			[c-string!]
+			return:		[integer!]
+		]
 		g_strcmp0: "g_strcmp0" [
 			str			[c-string!]
 			str2		[c-string!]
@@ -1187,6 +1193,31 @@ GPtrArray!: alias struct! [
 			offset		[integer!]
 			return:		[c-string!]
 		]
+		g_variant_new: "g_variant_new" [
+			[variadic]
+			return:		[handle!]
+		]
+		g_variant_get_child_value: "g_variant_get_child_value" [
+			value		[handle!]
+			index		[integer!]
+			return:		[handle!]
+		]
+		g_variant_get_variant: "g_variant_get_variant" [
+			value		[handle!]
+			return:		[handle!]
+		]
+		g_variant_is_of_type: "g_variant_is_of_type" [
+			value		[handle!]
+			type		[c-string!]
+			return:		[logic!]
+		]
+		g_variant_get_uint32: "g_variant_get_uint32" [
+			value		[handle!]
+			return:		[integer!]
+		]
+		g_variant_unref: "g_variant_unref" [
+			value		[handle!]
+		]
 	;; ]
 	;; LIBGIO-file cdecl [
 		g_application_register: "g_application_register" [
@@ -1201,6 +1232,26 @@ GPtrArray!: alias struct! [
 		g_application_id_is_valid: "g_application_id_is_valid" [
 			id			[c-string!]
 			return: 	[logic!]
+		]
+		g_bus_get_sync: "g_bus_get_sync" [
+			bus_type	[integer!]
+			cancellable	[int-ptr!]
+			error		[int-ptr!]
+			return:		[handle!]
+		]
+		g_dbus_connection_call_sync: "g_dbus_connection_call_sync" [
+			connection	[handle!]
+			bus_name	[c-string!]
+			object_path	[c-string!]
+			interface	[c-string!]
+			method		[c-string!]
+			parameters	[handle!]
+			reply_type	[int-ptr!]
+			flags		[integer!]
+			timeout		[integer!]
+			cancellable	[int-ptr!]
+			error		[int-ptr!]
+			return:		[handle!]
 		]
 		g_settings_sync: "g_settings_sync" []
 		gtk_disable_setlocale: "gtk_disable_setlocale" []
@@ -2678,6 +2729,12 @@ GPtrArray!: alias struct! [
 			type		[integer!]
 			return:		[handle!]
 		]
+		gtk_style_context_lookup_color: "gtk_style_context_lookup_color" [
+			context		[handle!]
+			name		[c-string!]
+			color		[GdkRGBA!]
+			return:		[integer!]
+		]
 		gtk_widget_get_style_context: "gtk_widget_get_style_context" [
 			widget		[handle!]
 			return:		[handle!]
@@ -2995,6 +3052,10 @@ GPtrArray!: alias struct! [
 
 		gtk_settings_get_default: "gtk_settings_get_default" [
 			return: 	[handle!]
+		]
+		gtk_settings_reset_property: "gtk_settings_reset_property" [
+			settings	[handle!]
+			name		[c-string!]
 		]
 		gtk_scrolled_window_set_max_content_height: "gtk_scrolled_window_set_max_content_height" [
 			scrolled	[handle!]

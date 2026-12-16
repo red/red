@@ -552,7 +552,7 @@ OS-text-box-layout: func [
 	lc/layout: layout
 	lc/text: str
 	lc/attrs: attrs
-	unless font-color? [
+	unless any [font-color? default-text? values][	;-- default text: the cairo source, set by base-draw
 		OS-text-box-color target as handle! lc 0 string/rs-length? text ft-clr
 	]
 	if all [

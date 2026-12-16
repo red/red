@@ -1748,7 +1748,12 @@ draw-rect: func [
 	sym: symbol/resolve type/symbol
 
 	if TYPE_OF(clr) = TYPE_TUPLE [
-		paint-background ctx get-tuple-color clr x y width height
+		either all [sym = rich-text vid-color? vals][	;-- VID's white: the OS text background
+			objc_msgSend [objc_msgSend [objc_getClass "NSColor" sel_getUid "textBackgroundColor"] sel_getUid "setFill"]
+			CGContextFillRect ctx x y width height
+		][
+			paint-background ctx get-tuple-color clr x y width height
+		]
 	]
 	if TYPE_OF(img) = TYPE_IMAGE [
 		GET_PAIR_XY_INT(size sx sy)

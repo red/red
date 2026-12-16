@@ -443,7 +443,12 @@ BaseInternalWndProc: func [
 		WM_MOUSEACTIVATE [return 3]							;-- do not make it activated when click it
 		WM_NCHITTEST	 [return -1]
 		WM_ERASEBKGND	 [
-			hBrush: GetSysColorBrush COLOR_3DFACE
+			either dark-window? hWnd [
+				SetDCBrushColor as handle! wParam DARK_CLR_WINDOW
+				hBrush: GetStockObject DC_BRUSH
+			][
+				hBrush: GetSysColorBrush COLOR_3DFACE
+			]
 			rect: declare RECT_STRUCT
 			GetClientRect hWnd rect
 			FillRect as handle! wParam rect hBrush
@@ -752,7 +757,10 @@ update-base-text: func [
 	rect/width: as float32! width
 	rect/height: as float32! height
 	either bbox = null [
-		if default-color [clr: GetSysColor COLOR_WINDOWTEXT]
+		if default-color [
+			clr: GetSysColor COLOR_WINDOWTEXT
+			if all [dark-window? hWnd default-text? get-face-values hWnd][clr: DARK_CLR_TEXT]
+		]
 		gdiclr: to-gdiplus-color-fixed clr
 		GdipCreateSolidFill gdiclr :hBrush
 		GdipDrawString graphic unicode/to-utf16 text -1 hFont :rect format hBrush

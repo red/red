@@ -22,6 +22,98 @@ refresh-tab-panel: func [
 	]
 ]
 
+paint-dark-tabs: func [								;-- a dark tab-panel: its body, frame and tabs
+	hWnd	[handle!]
+	dc		[handle!]
+	/local
+		rc	   [RECT_STRUCT value]
+		irc	   [RECT_STRUCT value]
+		values [red-value!]
+		data   [red-block!]
+		str	   [red-string!]
+		tail   [red-string!]
+		brush  [handle!]
+		saved  [handle!]
+		hfont  [handle!]
+		i	   [integer!]
+		sel	   [integer!]
+		n	   [integer!]
+		pass   [integer!]
+		text   [integer!]
+		this-pass? [logic!]
+][
+	irc/bottom: 0										;-- no tab: no strip
+	SendMessage hWnd TCM_GETITEMRECT 0 as-integer :irc
+	GetClientRect hWnd rc
+	rc/top: irc/bottom
+	brush: GetStockObject DC_BRUSH
+	SetDCBrushColor dc DARK_CLR_BORDER					;-- the body frame: one grey line
+	FrameRect dc rc brush
+	InflateRect rc -1 -1
+	SetDCBrushColor dc DARK_CLR_WINDOW
+	FillRect dc rc brush
+	GetClientRect hWnd rc
+	rc/bottom: irc/bottom								;-- the strip, wiped
+	FillRect dc rc brush
+
+	values: get-face-values hWnd
+	data: as red-block! values + FACE_OBJ_DATA
+	if TYPE_OF(data) <> TYPE_BLOCK [exit]				;-- no tab
+	tail: as red-string! block/rs-tail data
+	sel: as-integer SendMessage hWnd TCM_GETCURSEL 0 0
+	n: dpi-scale as float32! 2.0						;-- the selected tab's overhang
+	text: DARK_CLR_TEXT
+	unless IsWindowEnabled hWnd [text: DARK_CLR_GRAYTEXT]
+	hfont: SendMessage hWnd WM_GETFONT 0 0				;-- borrowed from the face's font: never deleted
+	if hfont = null [hfont: GetStockObject DEFAULT_GUI_FONT]
+	saved: SelectObject dc hfont
+	SetBkMode dc BK_TRANSPARENT
+	SetTextColor dc text
+	pass: 0
+	while [pass < 2][									;-- the selected tab last, over its neighbours
+		i: 0
+		str: as red-string! block/rs-head data			;-- tab i: the i-th string (see set-tabs)
+		while [0 <> as-integer SendMessage hWnd TCM_GETITEMRECT i as-integer :irc][
+			while [all [str < tail TYPE_OF(str) <> TYPE_STRING]][str: str + 1]
+			this-pass?: either pass = 0 [i <> sel][i = sel]
+			if all [this-pass? str < tail irc/left >= 0][	;-- not scrolled out on the left
+				either i = sel [						;-- wider, its bottom merged into the body
+					irc/left: irc/left - n
+					irc/right: irc/right + n
+					if irc/left < 0 [irc/left: 0]
+					SetDCBrushColor dc DARK_CLR_WINDOW
+					rc/left: irc/left + 1				;-- covers the body frame's top line between
+					rc/right: irc/right - 1				;-- its edges only
+					rc/top: irc/bottom
+					rc/bottom: irc/bottom + n
+					FillRect dc rc brush
+				][
+					irc/top: irc/top + n				;-- lower
+					SetDCBrushColor dc DARK_CLR_FIELD
+				]
+				FillRect dc irc brush
+				SetDCBrushColor dc DARK_CLR_BORDER		;-- left, top and right edges: the body's
+				rc/left: irc/left						;-- frame is its bottom one
+				rc/top: irc/top
+				rc/right: irc/left + 1
+				rc/bottom: irc/bottom
+				FillRect dc rc brush
+				rc/left: irc/right - 1
+				rc/right: irc/right
+				FillRect dc rc brush
+				rc/left: irc/left
+				rc/bottom: irc/top + 1
+				FillRect dc rc brush
+				DrawText dc unicode/to-utf16 str -1 irc DT_CENTER or DT_VCENTER or DT_SINGLELINE or DT_HIDEPREFIX
+			]
+			str: str + 1
+			i: i + 1
+		]
+		pass: pass + 1
+	]
+	SelectObject dc saved
+]
+
 select-tab: func [
 	hWnd [handle!]
 	idx  [integer!]

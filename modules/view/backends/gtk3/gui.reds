@@ -762,11 +762,120 @@ support-dark-mode?: func [
 	false
 ]
 
-set-dark-mode: func [
+use-dark-mode?: func [								;-- the user's choice: the portal's colour scheme, else a dark theme
+	return: [logic!]
+	/local
+		bus		 [handle!]
+		params	 [handle!]
+		reply	 [handle!]
+		value	 [handle!]
+		inner	 [handle!]
+		settings [handle!]
+		scheme	 [integer!]
+		name	 [integer!]
+		len		 [integer!]
+		dark?	 [logic!]
+][
+	scheme: 0										;-- no preference
+	bus: g_bus_get_sync G_BUS_TYPE_SESSION null null
+	if bus <> null [
+		params: g_variant_new ["(ss)" "org.freedesktop.appearance" "color-scheme"]
+		reply: g_dbus_connection_call_sync bus "org.freedesktop.portal.Desktop" "/org/freedesktop/portal/desktop" "org.freedesktop.portal.Settings" "Read" params null 0 1000 null null	;-- 1 s at most
+		if reply <> null [
+			value: g_variant_get_child_value reply 0
+			while [g_variant_is_of_type value "v"][	;-- Read's value comes in nested variants
+				inner: g_variant_get_variant value
+				g_variant_unref value
+				value: inner
+			]
+			if g_variant_is_of_type value "u" [scheme: g_variant_get_uint32 value]
+			g_variant_unref value
+			g_variant_unref reply
+		]
+		g_object_unref bus
+	]
+	if scheme = 1 [return true]
+	if scheme = 2 [return false]
+	settings: gtk_settings_get_default
+	name: 0
+	g_object_get [settings "gtk-theme-name" :name null]
+	if name = 0 [return false]
+	len: length? as c-string! name
+	dark?: all [len >= 5 0 = g_ascii_strcasecmp (as c-string! name) + len - 5 "-dark"]	;-- Adwaita-dark, Breeze-Dark...
+	g_free as handle! name
+	dark?
+]
+
+set-dark-mode: func [								;-- GtkSettings are per display: the last window's call wins
 	hWnd		[handle!]
 	dark?		[logic!]
 	top-level?	[logic!]
+	/local
+		settings [handle!]
 ][
+	if top-level? [
+		settings: gtk_settings_get_default
+		either dark? [
+			g_object_set [settings "gtk-application-prefer-dark-theme" dark? null]
+		][
+			gtk_settings_reset_property settings "gtk-application-prefer-dark-theme"	;-- the user's setting
+		]
+	]
+]
+
+dark-theme?: func [									;-- is the theme's dark variant in use?
+	return:		[logic!]
+	/local
+		settings [handle!]
+		v		 [integer!]
+][
+	settings: gtk_settings_get_default
+	v: 0
+	g_object_get [settings "gtk-application-prefer-dark-theme" :v null]
+	v <> 0
+]
+
+set-theme-source: func [							;-- cairo source: one of the theme's named colours
+	cr			[handle!]
+	widget		[handle!]
+	name		[c-string!]
+	color		[integer!]								;-- used when the theme has no such colour
+	/local
+		rgba	[GdkRGBA! value]
+][
+	either 0 <> gtk_style_context_lookup_color gtk_widget_get_style_context widget name rgba [
+		cairo_set_source_rgba cr rgba/red rgba/green rgba/blue rgba/alpha
+	][
+		set-source-color cr color
+	]
+]
+
+paint-rich-text-bg: func [							;-- with the dark theme, VID's white is the theme's
+	cr			[handle!]
+	widget		[handle!]
+	values		[red-value!]
+	w			[float!]
+	h			[float!]
+][
+	either all [dark-theme? vid-color? values][
+		set-theme-source cr widget "theme_base_color" 00FFFFFFh
+		cairo_rectangle cr 0.0 0.0 w h
+		cairo_fill cr
+	][
+		gtk_render_background gtk_widget_get_style_context widget cr 0.0 0.0 w h
+	]
+]
+
+set-rich-text-source: func [						;-- default text: black, the theme's with the dark theme
+	cr			[handle!]
+	widget		[handle!]
+	values		[red-value!]
+][
+	either all [dark-theme? default-text? values][
+		set-theme-source cr widget "theme_text_color" 0
+	][
+		set-source-color cr 0
+	]
 ]
 
 monitor-refresh-pending?:	no
@@ -3335,14 +3444,11 @@ OS-to-image: func [
 						scroll-x: as-float scroll-x-int
 						scroll-y: as-float scroll-y-int
 						render: get-face-layout widget type
-						gtk_render_background
-							gtk_widget_get_style_context widget
-							cr
-							0.0 0.0
-							as float! sx as float! sy
+						paint-rich-text-bg cr widget values as float! sx as float! sy
 						if all [render <> widget not null? render][
 							cairo_translate cr 0.0 - scroll-x 0.0 - scroll-y
 						]
+						set-rich-text-source cr widget values
 						pos/header: TYPE_PAIR
 						pos/x: 0
 						pos/y: 0

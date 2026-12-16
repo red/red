@@ -933,6 +933,68 @@ system/view/platform: context [
 				as red-block! (block/rs-head state) + 4
 			]
 
+			vid-color?: func [									;-- is a face's colour one VID gave it at layout time?
+			;-- the rich-text style's white, its type's metrics colour, or its container's VID colour
+				values	[red-value!]
+				return: [logic!]
+				/local
+					c		[red-tuple!]
+					w		[red-word!]
+					parent	[red-object!]
+					sym		[integer!]
+					rgb		[integer!]
+			][
+				c: as red-tuple! values + FACE_OBJ_COLOR
+				if any [TYPE_OF(c) <> TYPE_TUPLE TUPLE_SIZE?(c) <> 3][return false]
+				rgb: c/array1 and 00FFFFFFh
+				w: as red-word! values + FACE_OBJ_TYPE
+				sym: symbol/resolve w/symbol
+				if sym = rich-text [return rgb = 00FFFFFFh]
+				unless any [sym = text sym = window][
+					c: as red-tuple! map/select as red-hash! #get system/view/metrics/colors as red-value! w null no no no no null null no no
+					if all [TYPE_OF(c) = TYPE_TUPLE c/array1 and 00FFFFFFh = rgb][return true]
+				]
+				parent: as red-object! values + FACE_OBJ_PARENT
+				if TYPE_OF(parent) <> TYPE_OBJECT [return false]
+				values: object/get-values parent
+				c: as red-tuple! values + FACE_OBJ_COLOR
+				if any [TYPE_OF(c) <> TYPE_TUPLE c/array1 and 00FFFFFFh <> rgb][return false]
+				vid-color? values
+			]
+
+			default-text?: func [								;-- does a face in a window take the OS text colour?
+			;-- yes when the first colour on its way up to the window is VID's, or there is none
+				values	[red-value!]
+				return: [logic!]
+				/local
+					c		[red-tuple!]
+					w		[red-word!]
+					parent	[red-object!]
+					found?	[logic!]
+					vid?	[logic!]
+			][
+				found?: no
+				vid?: yes
+				while [
+					c: as red-tuple! values + FACE_OBJ_COLOR
+					if all [
+						not found?
+						TYPE_OF(c) = TYPE_TUPLE
+						any [TUPLE_SIZE?(c) = 3 c/array1 >>> 24 <> FFh]	;-- a transparent colour is none
+					][
+						found?: yes
+						vid?: vid-color? values
+					]
+					w: as red-word! values + FACE_OBJ_TYPE
+					window <> symbol/resolve w/symbol
+				][
+					parent: as red-object! values + FACE_OBJ_PARENT
+					if TYPE_OF(parent) <> TYPE_OBJECT [return false]	;-- in no window: drawn elsewhere
+					values: object/get-values parent
+				]
+				vid?
+			]
+
 			#include %keycodes.reds
 			#switch GUI-engine [
 				native [
@@ -1269,6 +1331,7 @@ system/view/platform: context [
 	]
 
 	set-dark-mode: routine [face [object!] dark? [logic!] /local word [red-word!]][
+		if null = gui/face-handle? face [fire [TO_ERROR(script not-linked)]]
 		word: as red-word! (object/get-values face) + gui/FACE_OBJ_TYPE
 		gui/set-dark-mode gui/get-face-handle face dark? gui/window = symbol/resolve word/symbol
 	]
@@ -1276,6 +1339,8 @@ system/view/platform: context [
 	support-dark-mode?: routine [return: [logic!]][
 		gui/support-dark-mode?
 	]
+
+	OS-dark-mode?: routine [return: [logic!]][gui/use-dark-mode?]
 
 	toggle-GPU: routine [][
 		#if GUI-engine <> 'terminal [

@@ -68,7 +68,10 @@ with [platform][
 		painted?: yes
 		switch TYPE_OF(color) [
 			TYPE_TUPLE [colorref: color/data1]
-			TYPE_NONE  [colorref: GetSysColor COLOR_3DFACE]				;-- same as panel
+			TYPE_NONE  [
+				colorref: GetSysColor COLOR_3DFACE						;-- same as panel,
+				if dark-window? handle [colorref: DARK_CLR_WINDOW]		;-- or a dark one
+			]
 			default    [painted?: no]
 		]
 		
@@ -92,5 +95,54 @@ with [platform][
 		if year < 1601 [year: 1601]
 		if year > 9999 [year: 9999]
 		return year
+	]
+
+	theme-calendar-dark: func [						;-- unthemed, MonthCal honours MCM_SETCOLOR and does not animate
+		hWnd	[handle!]
+		dark?	[logic!]
+	][
+		set-dark-theme hWnd dark? #u16 "" #u16 ""
+		either dark? [
+			SendMessage hWnd MCM_SETCOLOR MCSC_MONTHBK		DARK_CLR_FIELD
+			SendMessage hWnd MCM_SETCOLOR MCSC_TEXT			DARK_CLR_TEXT
+			SendMessage hWnd MCM_SETCOLOR MCSC_TITLEBK		shade-color GetSysColor COLOR_HIGHLIGHT 40 yes	;-- the day names too
+			SendMessage hWnd MCM_SETCOLOR MCSC_TITLETEXT	DARK_CLR_WINDOW
+			SendMessage hWnd MCM_SETCOLOR MCSC_TRAILINGTEXT	DARK_CLR_GRAYTEXT
+		][
+			SendMessage hWnd MCM_SETCOLOR MCSC_MONTHBK		GetSysColor COLOR_WINDOW
+			SendMessage hWnd MCM_SETCOLOR MCSC_TEXT			GetSysColor COLOR_WINDOWTEXT
+			SendMessage hWnd MCM_SETCOLOR MCSC_TITLEBK		GetSysColor COLOR_ACTIVECAPTION
+			SendMessage hWnd MCM_SETCOLOR MCSC_TITLETEXT	GetSysColor COLOR_CAPTIONTEXT
+			SendMessage hWnd MCM_SETCOLOR MCSC_TRAILINGTEXT	GetSysColor COLOR_GRAYTEXT
+		]
+		update-calendar-color hWnd (get-face-values hWnd) + FACE_OBJ_COLOR
+	]
+
+	paint-dark-calendar-buttons: func [				;-- its two month buttons, which it paints light
+		hWnd	[handle!]
+		dc		[handle!]								;-- null: the window's own DC
+		/local
+			gi	 [MCGRIDINFO! value]
+			own? [logic!]
+			part [integer!]
+			d	 [integer!]
+	][
+		own?: null? dc
+		if own? [dc: GetDC hWnd]
+		if null? dc [exit]
+		part: MCGIP_NEXT
+		d: 1											;-- the arrow points right, then left
+		loop 2 [
+			zero-memory as byte-ptr! gi size? MCGRIDINFO!
+			gi/cbSize: size? MCGRIDINFO!
+			gi/dwPart: part
+			gi/dwFlags: MCGIF_RECT
+			if 0 <> as-integer SendMessage hWnd MCM_GETCALENDARGRIDINFO 0 as-integer gi [
+				draw-dark-arrow-button hWnd dc gi/rc d
+			]
+			part: MCGIP_PREV
+			d: -1
+		]
+		if own? [ReleaseDC hWnd dc]
 	]
 ]
