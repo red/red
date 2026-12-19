@@ -2376,6 +2376,7 @@ make-face-view: func [
 	if all [sym <> window parent <> 0 dark-window? as handle! parent][	;-- a dark container's mode
 		theme-widget-dark handle yes
 	]
+	if all [sym = window bits and FACET_FLAGS_DARK <> 0][set-dark-mode handle yes yes]	;-- before its children: they are made in its look
 
 	SetWindowLong handle wc-offset + 16 get-flags as red-block! values + FACE_OBJ_FLAGS
 	stack/unwind
@@ -3370,6 +3371,9 @@ update-facets: func [
 	]
 	if flags and FACET_FLAG_FLAGS <> 0 [
 		flags: get-flags as red-block! values + FACE_OBJ_FLAGS
+		if all [type = window (flags and FACET_FLAGS_DARK <> 0) <> dark-window? hWnd][	;-- the same look: no control themed again
+			set-dark-mode hWnd flags and FACET_FLAGS_DARK <> 0 yes
+		]
 		SetWindowLong
 			hWnd
 			wc-offset + 16

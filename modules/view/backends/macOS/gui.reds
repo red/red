@@ -2281,6 +2281,7 @@ OS-make-view: func [
 				build-menu menu AppMainMenu obj
 			]
 			if bits and FACET_FLAGS_MODAL <> 0 [vector/rs-append-int active-wins obj]
+			if bits and FACET_FLAGS_DARK <> 0 [set-dark-mode obj yes yes]
 		]
 		sym = slider [
 			either rc/w > rc/h [flt: as-float rc/w][flt: as-float rc/h]
@@ -2428,6 +2429,7 @@ OS-update-view: func [
 	]
 	if flags and FACET_FLAG_FLAGS <> 0 [
 		flags: get-flags as red-block! values + FACE_OBJ_FLAGS
+		if type = window [set-dark-mode hWnd flags and FACET_FLAGS_DARK <> 0 yes]
 		if type = field [
 			hWnd2: objc_getAssociatedObject hWnd RedSecureFieldKey
 

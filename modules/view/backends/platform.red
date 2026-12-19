@@ -91,6 +91,7 @@ system/view/platform: context [
 				FACET_FLAGS_PASSWORD:	00080000h
 				FACET_FLAGS_NO_SYNC:	00100000h
 				FACET_FLAGS_FULLSCREEN:	00200000h
+				FACET_FLAGS_DARK:		00800000h
 
 				FACET_FLAGS_POPUP:		01000000h
 				FACET_FLAGS_MODAL:		02000000h
@@ -310,6 +311,7 @@ system/view/platform: context [
 			password:		symbol/make "password"
 			no-sync:		symbol/make "no-sync"
 			fullscreen:		symbol/make "fullscreen"
+			dark:			symbol/make "dark"
 
 			_accelerated:	symbol/make "accelerated"
 
@@ -660,6 +662,7 @@ system/view/platform: context [
 						sym = password	 [flags: flags or FACET_FLAGS_PASSWORD]
 						sym = no-sync	 [flags: flags or FACET_FLAGS_NO_SYNC]
 						sym = fullscreen [flags: flags or FACET_FLAGS_FULLSCREEN]
+						sym = dark		 [flags: flags or FACET_FLAGS_DARK]
 						true			 [fire [TO_ERROR(script invalid-arg) word]]
 					]
 					word: word + 1

@@ -670,6 +670,13 @@ system/view/VID: context [
 							image! [panel/image: value]
 						]
 					]
+					look [									;-- the window's look: its dark flag, set or not
+						if panel/type <> 'window [throw-error spec]
+						value: fetch-argument word! spec
+						unless find [light dark system] value [throw-error spec]
+						if value = 'system [value: pick [dark light] system/view/platform/OS-dark-mode?]	;-- read once, when the layout is made
+						either value = 'dark [set-flag panel 'dark][set-flag/clear panel 'dark]
+					]
 				][
 					either all [word? spec/1 find/skip next system/view/evt-names spec/1 2][
 						make-actor panel spec/1 spec/2 spec spec: next spec

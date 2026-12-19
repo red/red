@@ -2786,6 +2786,7 @@ OS-make-view: func [
 			if bits and FACET_FLAGS_NO_BTNS <> 0 [
 				gtk_window_set_deletable widget no					;-- hide Close button
 			]
+			if bits and FACET_FLAGS_DARK <> 0 [set-dark-mode widget yes yes]
 
 			unless null? caption [gtk_window_set_title widget caption]
 
@@ -3140,6 +3141,7 @@ OS-update-view: func [
 	]
 	if flags and FACET_FLAG_FLAGS <> 0 [
 		flags-flags: get-flags as red-block! values + FACE_OBJ_FLAGS
+		if type = window [set-dark-mode widget flags-flags and FACET_FLAGS_DARK <> 0 yes]
 		if type = field [
 			if flags-flags and FACET_FLAGS_PASSWORD <> 0 [
 				gtk_entry_set_visibility widget no

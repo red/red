@@ -176,7 +176,7 @@ set-flag: function [
 	flags: face/flags
 	case [
 		clear [
-			either block? flags [if pos: find flags flag [remove pos]][face/flags: none]
+			either block? flags [if pos: find flags flag [remove pos]][if flags = flag [face/flags: none]]
 		]
 		toggle [
 			either block? flags [
@@ -187,6 +187,7 @@ set-flag: function [
 				]
 			]
 		]
+		any [flags = flag all [block? flags find flags flag]] []	;-- already set
 		flags [
 			if word? flags [face/flags: flags: reduce [flags]]
 			either block? flags [append flags flag][face/flags: flag]
