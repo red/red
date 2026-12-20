@@ -299,6 +299,10 @@ do %../../../encapper/lexer.r
 		--assert error? try [lexer/process {Red [] 19991005T1020+1600}]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-45"								;-- fractional seconds in ISO basic dates
+		src: {Red [] 19991005T102030.5 19991005T102059.25+0530}
+		--assert [5-Oct-1999/10:20:30.5 5-Oct-1999/10:20:59.25+5:30] = next lexer/process src
+
 ===end-group===
 	
 ~~~end-file~~~

@@ -396,7 +396,7 @@ lexer: context [
 				s: 6 digit opt [#"." 1 9 digit ee:] (	;-- Thhmmss[.sss]
 					hour: load-number copy/part s 2
 					mn:	  load-number copy/part skip s 2 2
-					sec: load-number either ee [copy/part skip s 4 ee][copy/part skip s 4 2]
+					sec: either ee [load-decimal copy/part skip s 4 ee][load-number copy/part skip s 4 2]
 					if any [hour > 23 mn > 59 sec >= 60][throw-error]
 					date/time: as-time hour mn sec no
 				)
