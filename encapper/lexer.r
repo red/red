@@ -39,6 +39,7 @@ lexer: context [
 	otag: 	none
 	ot:		none
 	ct:		none
+	sym:	none									;-- start of the symbol being scanned
 	sep:	none
 	year:	none
 	month:	none
@@ -187,15 +188,15 @@ lexer: context [
 	symbol-rule: [
 		(stop: [not-word-char | ws-no-count | control-char | tag-char] otag: #"<" ot: none)
 		some [
-			otag ot: [#"/" (otag: [end skip] ot: back ot) :ot | none] ;-- a</b>
-			| #">" ct: (if ot [otag: [end skip] ct: back ot]) :ct	  ;-- a<b>
+			otag ot: [#"/" (otag: [end skip] if sym <> back ot [ot: back ot]) :ot | none] ;-- a</b>
+			| #">" ct: (if all [ot sym <> back ot] [otag: [end skip] ct: back ot]) :ct	  ;-- a<b>
 			| UTF8-filtered-char
 		] e:
 	]
 	
 	begin-symbol-rule: [							;-- 1st char in symbols is restricted
 		(stop: [not-word-1st | ws-no-count | control-char])
-		UTF8-filtered-char
+		sym: UTF8-filtered-char
 		opt symbol-rule
 	]
 	
@@ -277,11 +278,11 @@ lexer: context [
 		)
 	]
 	
-	issue-rule: [#"#" (type: issue!) s: any [symbol-rule | #"#" | #":"] e:]
+	issue-rule: [#"#" (type: issue!) s: any [sym: symbol-rule | #"#" | #":"] e:]
 	
 	ref-rule: [(stop: [not-ref-char]) #"@" s: any UTF8-filtered-char e:]
 	
-	refinement-rule: [slash (type: refinement!) s: some [symbol-rule | #":"] e:]
+	refinement-rule: [slash (type: refinement!) s: some [sym: symbol-rule | #":"] e:]
 	
 	slash-rule: [
 		[[#":" (type: get-word!) | #"'" (type: lit-word!)] | none (type: word!)]

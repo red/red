@@ -265,6 +265,11 @@ do %../../../encapper/lexer.r
 			"Nice^^World}% rawstring! "
 		] = next lexer/process src
 
+	--test-- "lexer-42"								;-- refinements and issues holding a tag-like part used to hang
+		src: {Red [] /<> /</ /<a> /a<b> /a</b> #a<b>}
+		--assert "[/<> /< / /<a> /a<b> /a< /b> #a<b>]" = mold next lexer/process src
+		--assert block? lexer/process {Red [] #<> #</}
+
 ===end-group===
 	
 ~~~end-file~~~
