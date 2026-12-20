@@ -284,6 +284,21 @@ do %../../../encapper/lexer.r
 		--assert error? try [lexer/process {Red [] 2017-999}]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-44"								;-- time and zone ranges in dates
+		src: {Red [] 1999-10-05/23:59:59 19991005T2359 1999-10-05/10:00-15}
+		--assert [5-Oct-1999/23:59:59 5-Oct-1999/23:59 5-Oct-1999/10:00-15:00] = next lexer/process src
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! "syntax error"]
+		--assert error? try [lexer/process {Red [] 1999-10-05/24:00}]
+		--assert error? try [lexer/process {Red [] 1999-10-05/10:60}]
+		--assert error? try [lexer/process {Red [] 1999-10-05/10:20:60}]
+		--assert error? try [lexer/process {Red [] 19991005T2400}]
+		--assert error? try [lexer/process {Red [] 19991005T235960}]
+		--assert error? try [lexer/process {Red [] 2004-W01-1T25:00}]
+		--assert error? try [lexer/process {Red [] 1999-10-05T10:00+16}]
+		--assert error? try [lexer/process {Red [] 19991005T1020+1600}]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

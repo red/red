@@ -397,15 +397,26 @@ lexer: context [
 					hour: load-number copy/part s 2
 					mn:	  load-number copy/part skip s 2 2
 					sec: load-number either ee [copy/part skip s 4 ee][copy/part skip s 4 2]
+					if any [hour > 23 mn > 59 sec >= 60][throw-error]
 					date/time: as-time hour mn sec no
 				)
 				| 4 digit (								;-- Thhmm
 					hour: load-number copy/part s 2
 					mn:	  load-number copy/part skip s 2 2
+					if any [hour > 23 mn > 59][throw-error]
 					date/time: as-time hour mn 0 no
 				)
-				| s: positive-integer-rule (value: load-number copy/part s e)
-				#":" [(neg?: no) time-rule (date/time: value) | (throw-error)]
+				| s: positive-integer-rule (
+					hour: value: load-number copy/part s e
+					value2: none
+				)
+				#":" [(neg?: no) time-rule (
+					if any [hour > 23 value/hour <> hour value/minute <> value2][ ;-- out of range values carry over
+						type: date!
+						throw-error
+					]
+					date/time: value
+				) | (throw-error)]
 			]
 			opt [
 				#"Z" | [#"-" (neg?: yes) | #"+" (neg?: no)][
@@ -416,6 +427,7 @@ lexer: context [
 					| 1 2 digit e: (hour: load-number copy/part s e mn: none) ;-- +/-h, +/-hh
 					opt [#":" s: 2 digit e: (mn: load-number copy/part s e)]
 				](
+					if hour > 15 [type: date! throw-error]	;-- out of range zone
 					either all [mn find [15 45] mn: round/floor/to mn 15][
 						date: reduce [#!date! date as-time hour mn 0 neg?] ;-- special encoding for 15/45
 					][
