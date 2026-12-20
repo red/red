@@ -1644,6 +1644,13 @@ Red [
 		--assert lxe-res/3/id = 'invalid
 		unset [lxe-src lxe-err lxe-res]
 
+	--test-- "load-err-3"									;-- point coordinate with an exponent missing its digits
+		--assert error? try [transcode "(1, 2e-)"]
+		--assert error? try [transcode "(1e+, 2)"]
+		--assert error? try [transcode "(1, 2, 3E-)"]
+		--assert error? try [transcode "(1, 1e1a)"]
+		--assert (1, 2e-5) == transcode/one "(1, 2e-5)"
+
 ===end-group===
 
 ===start-group=== "issues"

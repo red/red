@@ -1452,6 +1452,7 @@ dtoa: context [
 			any [c = #"e" c = #"E"]
 			s + 1 < end
 		][
+			s1: s										;-- exponent marker
 			s: s + 1
 			e-neg?: no
 
@@ -1465,13 +1466,13 @@ dtoa: context [
 			]
 
 			n: 0
-			until [
+			while [all [s < end s/1 >= #"0" s/1 <= #"9"]][
 				c: s/1 - #"0"
 				n: n * 10
 				n: n + c
 				s: s + 1
-				s = end
 			]
+			if any [s/0 < #"0" s/0 > #"9"][s: s1]		;-- no exponent digit: left unparsed
 			e: either e-neg? [0 - n][n]
 		]
 
