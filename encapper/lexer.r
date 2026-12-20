@@ -56,6 +56,7 @@ lexer: context [
 	four:	  charset "01234"
 	half:	  charset "012345"
 	non-zero: charset "123456789"
+	week-day: charset "1234567"
 	digit:	  union non-zero charset "0"
 	dot:	  #"."
 	comma:	  #","
@@ -370,11 +371,19 @@ lexer: context [
 				year: load-number copy/part s 4
 				date: make date! reduce [1 1 year]
 			)[
-				"W" s: 2 digit (ee: none) opt [#"-" ee: non-zero] (	;-- yyyy-Www
-					date: to-iso-week date load-number copy/part s 2
+				"W" s: 2 digit (ee: none) opt [#"-" week-day ee:] (	;-- yyyy-Www
+					value: load-number copy/part s 2
+					if any [							;-- week not in the year
+						value < 1
+						(to-iso-week date value) >= to-iso-week make date! reduce [1 1 year + 1] 1
+					][type: date! throw-error]
+					date: to-iso-week date value
 					if ee [date: to-weekday date to integer! s/4 - #"0"] ;-- yyyy-Www-d
 				)
-				| s: 3 digit (date: date + (load-number copy/part s 3) - 1) ;-- yyyy-ddd
+				| s: 3 digit (							;-- yyyy-ddd
+					date: date + (load-number copy/part s 3) - 1
+					if date/year <> year [type: date! throw-error]	;-- day not in the year
+				)
 			] (month: -1)
 		](
 			type: date!

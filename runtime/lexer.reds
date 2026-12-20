@@ -1966,7 +1966,7 @@ lexer: context [
 			err year month day hour min tz-h tz-m len ylen dlen value
 			week wday yday [integer!]
 			do-error check-err check-all grab2 grab2r grab2-max grab-time-TZ
-			store-date grab4 calc-time [subroutine!]
+			store-date grab4 calc-time check-fields [subroutine!]
 			sec	tm		   [float!]
 			time? TZ? neg? [logic!]
 			sep			   [byte!]
@@ -2035,6 +2035,17 @@ lexer: context [
 			if load? [dt: date/make-at alloc-slot lex year month day tm tz-h tz-m time? TZ?]
 			lex/in-pos: e								;-- reset the input position to delimiter byte
 		]
+		check-fields: [									;-- out of range values are rejected
+			if any [
+				day < 1 month < 1 month > 12 year > 9999 year < -9999
+				day > as-integer days-max/month
+				tz-h > 15 tz-h < -15					;-- out of range TZ
+				hour > 23 min > 59 sec >= 60.0
+				all [day = 29 month = 2 not date/leap-year? year]
+			][
+				do-error
+			]
+		]
 		
 		year: grab4										;-- year or day
 		ylen: as-integer p - me
@@ -2046,22 +2057,22 @@ lexer: context [
 			time?: yes
 			p: p + 1
 			hour: grab2
-			min:  grab2
-			either p/1 = #"Z" [p: p + 1][				;-- yyymmddThhmmZ
-				p: grab-float p e :sec :err
+			min:  grab2r
+			if all [p < e any [p/1 = #"." all [p/1 >= #"0" p/1 <= #"9"]]][
+				p: grab-float p e :sec :err				;-- yyyymmddThhmmss
 				check-err
-				if p < e [
-					either p/1 = #"Z" [p: p + 1][
-						TZ?: yes
-						neg?: p/1 = #"-"
-						either any [p/1 = #"+" neg?][	;-- yyymmddThhmm+-hhmm
-							p: p + 1
-							TZ-h: grab2r
-							if neg? [TZ-h: 0 - TZ-h]
-							TZ-m: grab2r
-						][
-							do-error
-						]
+			]
+			if p < e [
+				either p/1 = #"Z" [p: p + 1][			;-- yyyymmddThhmm[ss]Z
+					TZ?: yes
+					neg?: p/1 = #"-"
+					either any [p/1 = #"+" neg?][		;-- yyyymmddThhmm[ss]+-hhmm
+						p: p + 1
+						TZ-h: grab2r
+						if neg? [TZ-h: 0 - TZ-h]
+						TZ-m: grab2r
+					][
+						do-error
 					]
 				]
 			]
@@ -2074,13 +2085,20 @@ lexer: context [
 					week: grab2r
 					if all [p < e p/1 = #"-"][			;-- yyyy-Www-d
 						p: grab-digits p + 1 e 1 1 :wday :err
+						check-err
+						if any [wday < 1 wday > 7][do-error]
 					]
 					if all [p < e p/1 = #"T"][grab-time-TZ]
+					if any [week < 1 week > 53][do-error]
+					if week = 53 [						;-- only in ISO long years
+						value: (date/Jan-1st-of year << 17) + 2 // 7 + 1	;-- weekday of Jan 1st (4 = Thursday)
+						unless any [value = 4 all [value = 3 date/leap-year? year]][do-error]
+					]
+					check-fields
 					store-date
-					if all [week or wday <> 0 load?][date/set-isoweek dt week]
-					if wday <> 0 [
-						if any [wday < 1 wday > 7][do-error]
-						if load? [date/set-weekday dt wday]
+					if load? [
+						date/set-isoweek dt week
+						if wday <> 0 [date/set-weekday dt wday]
 					]
 					exit
 				]
@@ -2089,8 +2107,10 @@ lexer: context [
 				if all [zero? err 3 = as-integer p - me][
 					if zero? month [do-error]
 					yday: month
+					if any [yday > 366 all [yday = 366 not date/leap-year? year]][do-error]
 					day: month: 1
 					if all [p < e p/1 = #"T"][grab-time-TZ]
+					check-fields
 					store-date
 					if load? [date/set-yearday dt yday]	;-- yyyy-ddd
 					exit
@@ -2129,15 +2149,7 @@ lexer: context [
 			]
 			if all [p < e any [p/1 = #"/" p/1 = #"T"]][grab-time-TZ]
 		]
-		if any [
-			day < 1 month < 1 month > 12 year > 9999 year < -9999
-			day > as-integer days-max/month
-			tz-h > 15 tz-h < -15						;-- out of range TZ
-			hour > 23 min > 59 sec >= 60.0
-			all [day = 29 month = 2 not date/leap-year? year]
-		][
-			do-error
-		]
+		check-fields
 		store-date
 	]
 	

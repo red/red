@@ -100,6 +100,23 @@ Red [
 	--test-- "rfmt-29" --assert 9-Jun-2017/10:50:00-04:00 = load "2017-W23-5T10:50:00-4:00"
 	--test-- "rfmt-30" --assert 1-Jan-2017/10:50:00		  = load "2017-001T10:50"
 	--test-- "rfmt-31" --assert 2-Jun-2017/10:50:00-04:00 = load "2017-153T10:50:00-4:00"
+	--test-- "rfmt-32" --assert 5-Oct-1999/10:20:00		  = load "19991005T1020"
+	--test-- "rfmt-33" --assert 5-Oct-1999/10:20:00-05:30 = load "19991005T1020-0530"
+	--test-- "rfmt-34" --assert 27-Dec-2004 			  = load "2004-W53-1"
+	--test-- "rfmt-35" --assert 28-Dec-2020 			  = load "2020-W53"
+	--test-- "rfmt-36" --assert 31-Dec-2016 			  = load "2016-366"
+	--test-- "rfmt-37"										;-- out of range values
+		--assert error? try [load "2004-W00"]
+		--assert error? try [load "2004-W99"]
+		--assert error? try [load "2005-W53"]
+		--assert error? try [load "2004-W01-0"]
+		--assert error? try [load "2004-W01-8"]
+		--assert error? try [load "2004-W01-"]
+		--assert error? try [load "2017-366"]
+		--assert error? try [load "2017-999"]
+		--assert error? try [load "2017-001T25:00"]
+		--assert error? try [load "2017-W01T10:60"]
+		--assert error? try [load "2017-W01-1T10:00+16"]
 
 ===end-group===
 

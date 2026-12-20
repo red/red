@@ -270,6 +270,20 @@ do %../../../encapper/lexer.r
 		--assert "[/<> /< / /<a> /a<b> /a< /b> #a<b>]" = mold next lexer/process src
 		--assert block? lexer/process {Red [] #<> #</}
 
+	--test-- "lexer-43"								;-- ISO week and year day dates
+		src: {Red [] 2004-W53-1 2020-W53 2016-366 19991005T1020}
+		--assert [27-Dec-2004 28-Dec-2020 31-Dec-2016 5-Oct-1999/10:20] = next lexer/process src
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! "syntax error"]
+		--assert error? try [lexer/process {Red [] 2004-W00}]
+		--assert error? try [lexer/process {Red [] 2004-W99}]
+		--assert error? try [lexer/process {Red [] 2005-W53}]
+		--assert error? try [lexer/process {Red [] 2004-W01-8}]
+		--assert error? try [lexer/process {Red [] 2017-000}]
+		--assert error? try [lexer/process {Red [] 2017-366}]
+		--assert error? try [lexer/process {Red [] 2017-999}]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~
