@@ -129,6 +129,13 @@ Red [
 		--assert error? try [load "5-Oct-1999/10:20+05:"]
 		--assert error? try [load "19991005T1020.5"]
 		--assert error? try [load "19991005T10203"]
+	--test-- "rfmt-45"										;-- negative zones under one hour
+		dz: load "5-Oct-1999/10:20-0:30"
+		--assert -0:30 = dz/zone
+		--assert 5-Oct-1999/10:50:00 = dz
+		dz: load "19991005T1020-0030"
+		--assert -0:30 = dz/zone
+		--assert "5-Oct-1999/10:20:00" = mold load "5-Oct-1999/10:20-0:10"	;-- rounded to zero: no -00:00
 
 ===end-group===
 
@@ -244,6 +251,7 @@ Red [
 	--test-- "make56"	--assert error? try [make date! [99 1 2]]
 	--test-- "make57"	--assert 2-Jan-0100				  = make date! [100 1 2]
 	--test-- "make58"	--assert 1-Jan-2024/0:00:00.1	  = make date! [2024 1 1 0 0 0.1]
+	--test-- "make59"	--assert "3-Feb-1978/5:20:30-00:30" = mold make date! [1978 2 3 5 20 30 -0:30]
 	
 ===end-group===
 
@@ -507,6 +515,14 @@ Red [
 		d/zone: -9:00
 		--assert d/zone = -9:00
 		--assert "6-Jul-2017/1:51:42-09:00" = mold d
+
+	--test-- "pw-zone9"
+		d: 5-Jul-2017/12:41:40+08:00
+		d/zone: -0:30
+		--assert d/zone = -0:30
+		--assert "5-Jul-2017/12:41:40-00:30" = mold d
+		d/zone: -0:10									;-- rounded to zero: no -00:00
+		--assert "5-Jul-2017/12:41:40" = mold d
 	
 	
 	--test-- "pw-timezone1"
@@ -550,6 +566,12 @@ Red [
 		d/timezone: -9:00
 		--assert d/timezone = -9:00
 		--assert "5-Jul-2017/14:51:42-09:00" = mold d
+
+	--test-- "pw-timezone9"
+		d: 5-Jul-2017/12:41:40+08:00
+		d/timezone: -0:30
+		--assert d/timezone = -0:30
+		--assert "5-Jul-2017/4:11:40-00:30" = mold d
 	
 	
 	--test-- "pw-time1"

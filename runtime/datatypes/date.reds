@@ -563,19 +563,21 @@ date: context [
 				int: as red-integer! value
 				h: int/value % 16
 				m: 0
+				neg?: h < 0
 			]
 			TYPE_TIME [
 				tm: as red-time! value
 				t: fmod tm/time 57600.0					;-- 16.0 hours in seconds
 				h: time/get-hours t
 				m: time/get-minutes t
+				neg?: t < 0.0							;-- also -0:mm zones
 			]
 			default [fire [TO_ERROR(script invalid-arg) value]]
 		]
 		d: dt/date
-		neg?: either h < 0 [h: 0 - h yes][no]
+		if neg? [h: 0 - h]
 		v: h << 2 or (m / 15 and 03h)
-		if neg? [v: DATE_SET_ZONE_NEG(v)]
+		if all [neg? v <> 0][v: DATE_SET_ZONE_NEG(v)]	;-- no negative zero zone
 
 		either both? [									;-- /timezone
 			dt/date: DATE_SET_ZONE(d v)
@@ -617,8 +619,9 @@ date: context [
 		
 		-TZ?: no
 		if tz-h < 0 [-TZ?: yes tz-h: 0 - tz-h]
+		if tz-m < 0 [-TZ?: yes tz-m: 0 - tz-m]		;-- -0:mm zones
 		z: tz-h << 2 and 7Fh or (tz-m / 15)
-		if -TZ? [z: DATE_SET_ZONE_NEG(z)]
+		if all [-TZ? z <> 0][z: DATE_SET_ZONE_NEG(z)]	;-- no negative zero zone
 		dt/date: DATE_SET_ZONE(dt/date z)
 		either time? [
 			dt/time: to-utc-time tm DATE_GET_ZONE(dt/date)
@@ -753,7 +756,7 @@ date: context [
 		if zone-m <> 0 [zone-m: zone-m / 15]
 
 		if any [zone-h <> 0 zone-m <> 0][
-			neg?: either zone-h < 0 [zone-h: 0 - zone-h yes][no]
+			neg?: either any [zone-h < 0 zone-t < 0.0][zone-h: 0 - zone-h yes][no] ;-- also -0:mm zones
 			zone: zone-h << 2 and 7Fh or zone-m
 			if neg? [zone: DATE_SET_ZONE_NEG(zone)]
 		]

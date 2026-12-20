@@ -2035,7 +2035,7 @@ lexer: context [
 							TZ-m: grab2r						;-- +-hhmm
 						]
 					]
-					if neg? [TZ-h: 0 - TZ-h]
+					if neg? [TZ-h: 0 - TZ-h TZ-m: 0 - TZ-m]
 				]
 			]
 			calc-time
@@ -2049,7 +2049,7 @@ lexer: context [
 			if any [
 				day < 1 month < 1 month > 12 year > 9999 year < -9999
 				day > as-integer days-max/month
-				tz-h > 15 tz-h < -15 tz-m > 59			;-- out of range TZ
+				tz-h > 15 tz-h < -15 tz-m > 59 tz-m < -59	;-- out of range TZ
 				hour > 23 min > 59 sec >= 60.0
 				all [day = 29 month = 2 not date/leap-year? year]
 			][
