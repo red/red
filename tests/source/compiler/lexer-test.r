@@ -303,6 +303,14 @@ do %../../../encapper/lexer.r
 		src: {Red [] 19991005T102030.5 19991005T102059.25+0530}
 		--assert [5-Oct-1999/10:20:30.5 5-Oct-1999/10:20:59.25+5:30] = next lexer/process src
 
+	--test-- "lexer-46"								;-- zone minutes
+		--assert [5-Oct-1999/10:20+5:00] = next lexer/process {Red [] 5-Oct-1999/10:20+5:3}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! "syntax error"]
+		--assert error? try [lexer/process {Red [] 5-Oct-1999/10:20+5:60}]
+		--assert error? try [lexer/process {Red [] 19991005T1020+0599}]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

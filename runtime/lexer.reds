@@ -2007,25 +2007,35 @@ lexer: context [
 		]
 		grab-time-TZ: [
 			time?: yes
+			me: p + 1
 			hour: grab2-max
-			if p/1 <> #":" [do-error]
-			min: grab2-max
+			either p/1 = #":" [
+				min: grab2-max							;-- hh:mm[:ss[.dec]]
+				if all [p < e p/1 = #":"][p: grab-float p + 1 e :sec :err check-err]
+			][
+				if 2 <> as-integer p - me [do-error]
+				min: grab2r								;-- hhmm[ss[.dec]]
+				if all [p < e p/1 >= #"0" p/1 <= #"9"][
+					me: p
+					grab2r
+					sec: as-float value
+					if all [p < e p/1 = #"."][p: grab-float me e :sec :err check-err]
+				]
+			]
 			if p < e [
-				if p/1 = #":" [p: grab-float p + 1 e :sec :err check-err]
-				if p < e [
-					either p/1 = #"Z" [p: p + 1][
-						neg?: p/1 = #"-"
-						either any [p/1 = #"+" neg?][
-							TZ-h: grab2-max
-							if neg? [TZ-h: 0 - TZ-h]
-							if p < e [
-								if p/1 = #":" [p: p + 1]
-								p: grab-digits p e 0 2 :TZ-m :err
-							]
-						][
-							do-error
+				either p/1 = #"Z" [p: p + 1][
+					TZ?: yes
+					neg?: p/1 = #"-"
+					unless any [p/1 = #"+" neg?][do-error]
+					me: p + 1
+					TZ-h: grab2-max
+					if p < e [
+						either p/1 = #":" [TZ-m: grab2-max][	;-- +-h[h]:m[m]
+							if 2 <> as-integer p - me [do-error]
+							TZ-m: grab2r						;-- +-hhmm
 						]
 					]
+					if neg? [TZ-h: 0 - TZ-h]
 				]
 			]
 			calc-time
@@ -2039,7 +2049,7 @@ lexer: context [
 			if any [
 				day < 1 month < 1 month > 12 year > 9999 year < -9999
 				day > as-integer days-max/month
-				tz-h > 15 tz-h < -15					;-- out of range TZ
+				tz-h > 15 tz-h < -15 tz-m > 59			;-- out of range TZ
 				hour > 23 min > 59 sec >= 60.0
 				all [day = 29 month = 2 not date/leap-year? year]
 			][
@@ -2054,29 +2064,7 @@ lexer: context [
 			month: grab2
 			day:   grab2
 			if p/1 <> #"T" [do-error]					;-- yyyymmddT...
-			time?: yes
-			p: p + 1
-			hour: grab2
-			min:  grab2r
-			if all [p < e any [p/1 = #"." all [p/1 >= #"0" p/1 <= #"9"]]][
-				p: grab-float p e :sec :err				;-- yyyymmddThhmmss
-				check-err
-			]
-			if p < e [
-				either p/1 = #"Z" [p: p + 1][			;-- yyyymmddThhmm[ss]Z
-					TZ?: yes
-					neg?: p/1 = #"-"
-					either any [p/1 = #"+" neg?][		;-- yyyymmddThhmm[ss]+-hhmm
-						p: p + 1
-						TZ-h: grab2r
-						if neg? [TZ-h: 0 - TZ-h]
-						TZ-m: grab2r
-					][
-						do-error
-					]
-				]
-			]
-			calc-time
+			grab-time-TZ
 		][
 			either sep = #"-" [
 				if all [ylen = 4 p/2 = #"W"][			;-- yyyy-Www

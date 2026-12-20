@@ -117,6 +117,18 @@ Red [
 		--assert error? try [load "2017-001T25:00"]
 		--assert error? try [load "2017-W01T10:60"]
 		--assert error? try [load "2017-W01-1T10:00+16"]
+	--test-- "rfmt-38" --assert 5-Oct-1999/10:20:30		  = load "5-Oct-1999/102030"
+	--test-- "rfmt-39" --assert 5-Oct-1999/10:20:30.5	  = load "1999-10-05T102030.5Z"
+	--test-- "rfmt-40" --assert 29-Dec-2003/10:20:00	  = load "2004-W01-1T1020"
+	--test-- "rfmt-41" --assert 2-Jun-2017/10:50:00-04:00 = load "2017-153T1050-4"
+	--test-- "rfmt-42" --assert 5-Oct-1999/10:20:30+05:30 = load "19991005T10:20:30+5:30"
+	--test-- "rfmt-43" --assert 5-Oct-1999/10:20:30-05:00 = load "19991005T102030-05"
+	--test-- "rfmt-44"										;-- zone minutes out of range, undocumented forms
+		--assert error? try [load "5-Oct-1999/10:20+5:60"]
+		--assert error? try [load "19991005T1020+0599"]
+		--assert error? try [load "5-Oct-1999/10:20+05:"]
+		--assert error? try [load "19991005T1020.5"]
+		--assert error? try [load "19991005T10203"]
 
 ===end-group===
 

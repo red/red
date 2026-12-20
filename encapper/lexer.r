@@ -425,9 +425,9 @@ lexer: context [
 						mn:   load-number copy/part e e: skip e 2
 					)
 					| 1 2 digit e: (hour: load-number copy/part s e mn: none) ;-- +/-h, +/-hh
-					opt [#":" s: 2 digit e: (mn: load-number copy/part s e)]
+					opt [#":" s: 1 2 digit e: (mn: load-number copy/part s e)]
 				](
-					if hour > 15 [type: date! throw-error]	;-- out of range zone
+					if any [hour > 15 all [mn mn > 59]][type: date! throw-error] ;-- out of range zone
 					either all [mn find [15 45] mn: round/floor/to mn 15][
 						date: reduce [#!date! date as-time hour mn 0 neg?] ;-- special encoding for 15/45
 					][
