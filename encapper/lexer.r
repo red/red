@@ -465,7 +465,7 @@ lexer: context [
 					value: value2
 				)
 			]
-			e: opt [#":" [time-rule | (unless in-path? [throw-error]) :e]]
+			e: opt [#":" [time-rule opt [dot (throw-error)] | (unless in-path? [throw-error]) :e]] ;-- no trailing dot
 	]
 
 	decimal-special: [

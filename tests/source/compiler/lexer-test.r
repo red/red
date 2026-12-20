@@ -311,6 +311,14 @@ do %../../../encapper/lexer.r
 		--assert error? try [lexer/process {Red [] 19991005T1020+0599}]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-47"								;-- seconds ending with a dot
+		--assert [10:20:30.5] = next lexer/process {Red [] 10:20:30.5}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! "syntax error"]
+		--assert error? try [lexer/process {Red [] 10:20:30.}]
+		--assert error? try [lexer/process {Red [] 10:20.}]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

@@ -1651,6 +1651,14 @@ Red [
 		--assert error? try [transcode "(1, 1e1a)"]
 		--assert (1, 2e-5) == transcode/one "(1, 2e-5)"
 
+	--test-- "load-err-4"									;-- seconds ending with a dot
+		--assert error? try [transcode "10:20:30."]
+		--assert error? try [transcode "10:20."]
+		--assert error? try [transcode "-1:2:3."]
+		--assert error? try [transcode "5-Oct-1999/10:20:30."]
+		--assert error? try [transcode "19991005T102030.+0530"]
+		--assert 10:20:30.5 == transcode/one "10:20:30.5"
+
 ===end-group===
 
 ===start-group=== "issues"

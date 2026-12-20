@@ -994,6 +994,7 @@ lexer: context [
 		p: s
 		while [all [p < e any [all [p/1 >= #"0" p/1 <= #"9"] p/1 = #"."]]][p: p + 1]
 		dst/value: dtoa/to-float s p 0 err
+		if p/0 = #"." [err/value: -1]					;-- no decimals after the dot
 		p
 	]
 	
@@ -2243,6 +2244,7 @@ lexer: context [
 		if any [err <> 0 min < 0][do-error]
 		p: p + 1
 		if all [p = e p/0 = #":"][do-error]
+		if any [e/0 = #"." e/0 = #","][do-error]		;-- no decimals after the separator
 	
 		if p < e [
 			if any [
