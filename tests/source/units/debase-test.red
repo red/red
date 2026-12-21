@@ -27,6 +27,11 @@ Red [
 		--assert strict-equal? "A simple string" to string! debase/base "QSBzaW1wb;i'm comment^/GUgc3RyaW5n" 64
 	--test-- "debase 64 7"
 		--assert strict-equal? "A simple string" to string! debase/base "QSBzaW1wbGUgc3RyaW5n;" 64
+	--test-- "debase 64 8"									;-- non-ASCII chars are not base64 digits
+		--assert none? debase "QU€JD"
+		--assert none? debase "QU😀JD"
+		--assert none? debase "QUJDÁ"
+		--assert none? debase "QUJD»x"
 
 ===end-group===
 
