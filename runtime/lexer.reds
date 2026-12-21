@@ -1442,6 +1442,7 @@ lexer: context [
 		/local
 			p [red-triple!]
 	][
+		if lex/head = lex/buffer [throw-error lex s e TYPE_POINT2D] ;-- no enclosing series to read
 		p: as red-triple! lex/head - 1
 		switch GET_BLOCK_TYPE(p) [
 			TYPE_POINT2D [p/y: p/y and FFFFh or (p/y >> 16 + 1 << 16)] ;-- increments counter

@@ -1632,6 +1632,15 @@ Red [
 		--assert [[] x] == transcode/trace "[(1,)] x" :lex-logger
 		--assert [x] == transcode/trace "(, 2) x" :lex-logger
 
+	--test-- "tt-35"									;-- a comma loaded from a callback leaves the outer series alone
+		tt35-r: none
+		tt35-cb: func [e i t l o][
+			if all [e = 'prescan t = word! none? tt35-r][tt35-r: try [transcode "1,"]]
+			true
+		]
+		--assert [(a b)] == try [transcode/trace "(a b)" :tt35-cb]
+		--assert error? tt35-r
+
 ===end-group===
 
 ===start-group=== "load errors"
