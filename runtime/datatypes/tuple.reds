@@ -81,8 +81,8 @@ tuple: context [
 	][
 		do-err: [fire [TO_ERROR(script invalid-data) issue]]
 		decode-char: [
-			c: 7Fh and string/get-char p unit
-			if any [c = -1 c < as-integer space][do-err]
+			c: string/get-char p unit
+			if any [c = -1 c < as-integer space c > 7Fh][do-err]
 			c: c + 1
 			hex: as-integer table/c
 			if hex > 15 [do-err]

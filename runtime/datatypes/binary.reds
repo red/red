@@ -796,10 +796,11 @@ binary: context [
 		accum: 0
 		count: 0
 		until [
-			c: 7Fh and string/get-char p unit
+			c: string/get-char p unit
 			BINARY_SKIP_COMMENT
 			if c = -1 [break]
 			if c > as-integer space [
+				if c > 7Fh [return null]			;-- non-ASCII char: not a hex digit
 				c: c + 1
 				hex: as-integer table/c
 				if hex > 15 [return null]		;@@ release node!!!

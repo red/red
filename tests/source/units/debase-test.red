@@ -69,6 +69,11 @@ Red [
 		--assert strict-equal?
 			"A simple string"
 			to string! debase/base "412073696d706c6520737472696e67;" 16
+	--test-- "debase 16 6"									;-- non-ASCII chars are not hex digits
+		--assert none? debase/base "ÁÁ" 16
+		--assert none? debase/base "ŁŁ" 16
+		--assert none? debase/base "41»x^/42" 16
+		--assert none? debase/base "41^(A0)42" 16
 
 ===end-group===
 

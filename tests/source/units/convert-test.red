@@ -70,6 +70,9 @@ Red [
 	--test-- "to-integer!-integer!-3"	--assert -1 = to integer! -1
 	--test-- "to-integer!-float!-2"		--assert -1 = to integer! -1.5
 	--test-- "to-integer!-issue!"		--assert 65280 = to integer! #FF00
+	--test-- "to-integer!-issue!-2"		--assert error? try [to integer! #Á]
+	--test-- "to-integer!-issue!-3"		--assert error? try [to integer! #00Á1]
+	--test-- "to-integer!-issue!-4"		--assert error? try [to integer! #Ł]
 	--test-- "to-integer!-binary!"		--assert 0 = to integer! #{}
 	--test-- "to-integer!-binary!"		--assert 6382179 = to integer! #{616263}
 	--test-- "to-integer!-time!"		--assert 36000 = to integer! 10:00
@@ -528,6 +531,10 @@ Red [
 			if error? try [to binary! #xyz] [cvt-bin-errors: cvt-bin-errors + 1]
 		]
 		--assert cvt-bin-errors = 10000
+	--test-- "to-binary!-issue!-non-ascii"				;-- non-ASCII chars are not hex digits
+		--assert error? try [to binary! #Á1]
+		--assert error? try [to binary! #Ā1]
+		--assert error? try [to binary! #0000Ā]
 ===end-group===
 ===start-group=== "to-block!"
 	--test-- "to-block!-char!"
@@ -594,6 +601,10 @@ Red [
 		--assert error? try [to tuple! #f]
 		--assert error? try [to tuple! #ff]
 		--assert error? try [to tuple! #ffff]
+	--test-- "to-tuple!-issue!-2"							;-- non-ASCII chars are not hex digits
+		--assert error? try [to tuple! #ÁÁÁ]
+		--assert error? try [to tuple! #ŁŁŁ]
+		--assert error? try [to tuple! #ÁÁÁÁÁÁ]
 
 	--test-- "to-tuple!-binary!"
 		--assert 0.0.0 = to tuple! #{}

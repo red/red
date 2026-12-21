@@ -141,8 +141,8 @@ integer: context [
 		acc: 0
 		p: as byte-ptr! s/offset
 		until [
-			c: 7Fh and string/get-char p unit
-			if any [c = -1 c < as-integer space][do-err]
+			c: string/get-char p unit
+			if any [c = -1 c < as-integer space c > 7Fh][do-err]
 			c: c + 1
 			hex: as-integer table/c
 			if hex > 15 [do-err]
