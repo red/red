@@ -716,7 +716,7 @@ system-dialect: make-profilable context [
 			reduce [count array]
 		]
 		
-		variadic?: func [value][all [issue? value value/1 <> #"."]]
+		variadic?: func [value][all [issue? value value/1 <> #","]]
 		
 		any-path?: func [value][
 			find [path! set-path! lit-path!] type?/word value
@@ -4117,7 +4117,7 @@ system-dialect: make-profilable context [
 				decimal!	[do pass]
 				binary!		[do pass]
 				block!		[also preprocess-array pc/1 pc: next pc]
-				issue!		[either pc/1/1 = #"." [do pass][comp-directive]]
+				issue!		[either pc/1/1 = #"," [do pass][comp-directive]]
 			][
 				throw-error "datatype not allowed"
 			]
@@ -4161,7 +4161,7 @@ system-dialect: make-profilable context [
 			block-level: 0
 			while [not tail? pc][
 				case [
-					all [issue? pc/1 pc/1/1 <> #"."][comp-directive]
+					all [issue? pc/1 pc/1/1 <> #","][comp-directive]
 					all [
 						set-word? pc/1
 						find [func function] pc/2

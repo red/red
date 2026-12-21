@@ -274,7 +274,7 @@ lexer: context [
 	
 	map-rule: [
 		"#[" (stack/allocate block! 10) any-value #"]" (
-			stack/prefix #!map!
+			stack/prefix #!\map!
 			value: stack/pop block!
 		)
 	]
@@ -429,7 +429,7 @@ lexer: context [
 				](
 					if any [hour > 15 all [mn mn > 59]][type: date! throw-error] ;-- out of range zone
 					either all [mn find [15 45] mn: round/floor/to mn 15][
-						date: reduce [#!date! date as-time hour mn 0 neg?] ;-- special encoding for 15/45
+						date: reduce [#!\date! date as-time hour mn 0 neg?] ;-- special encoding for 15/45
 					][
 						date/zone: as-time hour any [mn 0] 0 neg?
 					]
@@ -508,7 +508,7 @@ lexer: context [
 		any-ws-strict dec-or-int any-ws-strict comma		(append list load-number copy/part s e)
 		any-ws-strict dec-or-int any-ws-strict				(append list load-number copy/part s e)
 		opt [comma any-ws-strict dec-or-int any-ws-strict	(append list load-number copy/part s e)]
-		(value: append copy [#!point!] list)
+		(value: append copy [#!\point!] list)
 		#")"
 	]
 	
@@ -649,7 +649,7 @@ lexer: context [
 		pos: mark: "#(" any-ws [
 			  "true"  (value: true)
 			| "false" (value: false)
-			| s: [3 20 [alpha | #"-"] #"!"] e: (value: rejoin [#!~ copy/part s e])
+			| s: [3 20 [alpha | #"-"] #"!"] e: (value: rejoin [#!, copy/part s e])
 			| "none" (value: none)
 			| (pos: mark throw-error/with "invalid construction syntax")
 		]  any-ws #")"
@@ -865,7 +865,7 @@ lexer: context [
 	]
 	
 	encode-char: func [value [integer!]][
-		head insert to-hex value #"'"
+		head insert to-hex value #"\"
 	]
 	
 	decode-hexa: func [s [string!]][
@@ -914,7 +914,7 @@ lexer: context [
 	]
 	
 	load-tuple: func [s [string!] /local new byte p e][
-		new: join make issue! 1 + length? s #"~"
+		new: join make issue! 1 + length? s #"%"
 		byte: [p: 1 3 digit e: (append new skip to-hex load copy/part p e 6)]
 		unless parse s [byte 2 11 [dot byte]][throw-error]
 		new
@@ -926,7 +926,7 @@ lexer: context [
 			#[datatype! issue!  ][
 				if s = "-0.0" [s: "0-"]					;-- re-encoded for consistency
 				either #"%" = last s [s: to issue! s][
-					s: to issue! join "." s
+					s: to issue! join "," s
 					if all [neg? not find s "nan"][append s #"-"]
 				]
 			]

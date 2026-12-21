@@ -326,17 +326,18 @@ red: context [
 		all [not empty? locals-stack find last locals-stack name]
 	]
 	
-	unicode-char?:  func [value][value/1 = #"'"]
-	float-special?: func [value][value/1 = #"."]
-	tuple-value?:	func [value][value/1 = #"~"]
+	;-- lexer's special encodings use chars that a source issue cannot start with (after any leading "!")
+	unicode-char?:  func [value][value/1 = #"\"]
+	float-special?: func [value][value/1 = #","]
+	tuple-value?:	func [value][value/1 = #"%"]
 	money-value?:	func [value][value/1 = #"$"]
 	ref-value?:		func [value][value/1 = #"@"]
-	type-value?:	func [value][all [value/1 = #"!" value/2 = #"~"]]
+	type-value?:	func [value][all [value/1 = #"!" value/2 = #","]]
 	percent-value?: func [value][#"%" = last value]
 	
-	date-special?:  func [value][all [block? value value/1 = #!date!]]
-	map-value?:     func [value][all [block? value value/1 = #!map!]]
-	point-value?:   func [value][all [block? value value/1 = #!point!]]
+	date-special?:  func [value][all [block? value value/1 = #!\date!]]
+	map-value?:     func [value][all [block? value value/1 = #!\map!]]
+	point-value?:   func [value][all [block? value value/1 = #!\point!]]
 	
 	insert-lf: func [pos][
 		new-line skip tail output pos yes

@@ -390,7 +390,7 @@ loader: make-profilable context [
 				) :s
 				| line-rule
 				| s: issue! (
-					if s/1/1 = #"'" [
+					if s/1/1 = #"\" [
 						value: to integer! debase/base next s/1 16
 						either value > 255 [
 							throw-error ["unsupported literal byte:" next s/1]

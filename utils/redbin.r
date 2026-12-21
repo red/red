@@ -371,15 +371,15 @@ context [
 				blk/1: to word! blk/1 					;-- workround for missing get-path! in R2
 				'get-path
 			]
-			blk/1 = #!map! [
+			blk/1 = #!\map! [
 				remove blk
 				'map
 			]
-			blk/1 = #!point! [
+			blk/1 = #!\point! [
 				emit-point next blk
 				exit
 			]
-			blk/1 = #!date! [
+			blk/1 = #!\date! [
 				emit-date/with blk/2 blk/3
 				exit
 			]
@@ -498,7 +498,7 @@ context [
 			]
 		]
 		nl?: no
-		if type = 'TYPE_MAP [insert blk #!map!]
+		if type = 'TYPE_MAP [insert blk #!\map!]
 		unless sub [index: index + 1]
 		index - 1										;-- return the block index
 	]

@@ -1670,6 +1670,36 @@ Red [
 
 ===end-group===
 
+===start-group=== "compiler encodings"
+
+	--test-- "comp-enc-1"									;-- compiled issues starting with ' . ~ or ! stay issues
+		--assert "#'41" = mold #'41
+		--assert "#'zz" = mold #'zz
+		--assert "#.5" = mold #.5
+		--assert "#.INF" = mold #.INF
+		--assert "#~0102" = mold #~0102
+		--assert "#!~integer!" = mold #!~integer!
+		--assert "[#'41 #.5 #~0102 #!~integer!]" = mold [#'41 #.5 #~0102 #!~integer!]
+		--assert "[#!map! a 1]" = mold [#!map! a 1]
+		--assert "[#!point! 1 2]" = mold [#!point! 1 2]
+		--assert "[#!date! 1 2]" = mold [#!date! 1 2]
+
+	--test-- "comp-enc-2"									;-- literals the compiler encodes as issues
+		--assert {#"é"} = mold #"é"
+		--assert {[#"A" #"é" #"😀"]} = mold [#"A" #"é" #"^(1F600)"]
+		--assert "-1.#INF" = mold -1.#INF
+		--assert "[1.#INF -1.#INF 1.#NaN -0.0]" = mold [1.#INF -1.#INF 1.#NaN -0.0]
+		--assert "1.2.3.4.5.6.7.8.9.10.11.12" = mold 1.2.3.4.5.6.7.8.9.10.11.12
+		--assert "[1.2.3 1.2.3.4.5.6.7.8.9.10.11.12]" = mold [1.2.3 1.2.3.4.5.6.7.8.9.10.11.12]
+		--assert integer! == #(integer!)
+		--assert "[integer! block!]" = mold [#(integer!) #(block!)]
+		--assert "#[a: 1]" = mold/flat #[a: 1]
+		--assert "[(1, 2) (1.5, 2, 3)]" = mold [(1, 2) (1.5, 2, 3)]
+		--assert "1-Jan-2000/10:00:00+05:45" = mold 1-Jan-2000/10:00+5:45
+		--assert "[1-Jan-2000/10:00:00+05:45]" = mold [1-Jan-2000/10:00+5:45]
+
+===end-group===
+
 ===start-group=== "issues"
 
 	--test-- "#4562"

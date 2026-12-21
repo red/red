@@ -65,7 +65,7 @@ do %../../../encapper/lexer.r
 
 	--test-- "lexer-11"
 	src: {Red [] #"a"}
-	--assert [[] #'00000061] = lexer/process src
+	--assert [[] #\00000061] = lexer/process src
 
 	--test-- "lexer-12"
 	src: {Red [] #a}
@@ -73,7 +73,7 @@ do %../../../encapper/lexer.r
 
 	--test-- "lexer-13"
 	src: {Red [] #"^^(00)"}
-	--assert [[] #'00000000] = lexer/process src
+	--assert [[] #\00000000] = lexer/process src
 
 	--test-- "lexer-14"
 	src: {Red [] foo/bar}
@@ -195,7 +195,7 @@ do %../../../encapper/lexer.r
 	
 	--test-- "lexer-23"
 	  src: {Red [] #"^^/"}
-	--assert "[[] #'0000000A]" = mold lexer/process src
+	--assert "[[] #\0000000A]" = mold lexer/process src
 
 	--test-- "lexer-30"
 	src: {Red [] 123.0}
