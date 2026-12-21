@@ -319,6 +319,31 @@ do %../../../encapper/lexer.r
 		--assert error? try [lexer/process {Red [] 10:20.}]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-48"								;-- a point can't be a path element
+		--assert block? lexer/process {Red [] a/((1, 2)) a/(1)}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][
+			lex-msg: either with [reform msg][reform ["Invalid" mold lexer/type "value"]]
+			make error! lex-msg
+		]
+		--assert "Invalid path! value" = all [error? try [lex-msg: none lexer/process {Red [] a/(1, 2)}] lex-msg]
+		--assert "Invalid path! value" = all [error? try [lex-msg: none lexer/process {Red [] a/(1, 2, 3)/c}] lex-msg]
+		--assert "Invalid path! value" = all [error? try [lex-msg: none lexer/process {Red [] 'a/(1, 2)}] lex-msg]
+		--assert "Invalid path! value" = all [error? try [lex-msg: none lexer/process {Red [] :a/b/(1 , 2)}] lex-msg]
+		lexer/throw-error: :lexer-err
+
+	--test-- "lexer-49"								;-- a paren not closed inside a path
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][
+			lex-msg: either with [reform msg][reform ["Invalid" mold lexer/type "value"]]
+			make error! lex-msg
+		]
+		--assert {missing #")" character} = all [error? try [lex-msg: none lexer/process {Red [] a/(1 ]}] lex-msg]
+		--assert {missing #")" character} = all [error? try [lex-msg: none lexer/process {Red [] a/((a)/c}] lex-msg]
+		--assert {missing #")" character} = all [error? try [lex-msg: none lexer/process {Red [] 'a/b/(1}] lex-msg]
+		--assert {missing #")" character} = all [error? try [lex-msg: none lexer/process {Red [] [a/(b, c)]}] lex-msg]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

@@ -213,7 +213,9 @@ lexer: context [
 			s: [(in-path?: yes)
 				integer-rule
 				| begin-symbol-rule			(type: word!)
+				| point-rule				(type: path! pos: path throw-error) ;-- a point can't be a path element
 				| paren-rule 				(type: paren!)
+				| pos: #"("					(throw-error/with ["missing" mold #")" "character"]) ;-- a paren not closed by )
 				| #":" s: begin-symbol-rule	(type: get-word!)
 				| line-string 				(value: load-string s e)
 				| char-rule 				(value: decode-UTF8-char value)
