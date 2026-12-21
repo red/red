@@ -524,6 +524,7 @@ free-handles: func [
 		;-- would otherwise survive the destroy and confuse the alive checks.
 		g_object_set_qdata widget red-face-id null
 		g_object_set_qdata widget in-loop-id null
+		set-dark-mode widget no yes							;-- its dark look goes with it
 		gtk_widget_destroy widget
 		;-- TBD: don't know why widget has been destroyed, but still need do event loop
 		;-- otherwise the window can't be closed
@@ -806,14 +807,27 @@ use-dark-mode?: func [								;-- the user's choice: the portal's colour scheme,
 	dark?
 ]
 
-set-dark-mode: func [								;-- GtkSettings are per display: the last window's call wins
+set-dark-mode: func [								;-- GtkSettings are per display: dark while a window asks for it
 	hWnd		[handle!]
 	dark?		[logic!]
 	top-level?	[logic!]
 	/local
 		settings [handle!]
+		list	 [GList!]
+		item	 [GList!]
+		id		 [integer!]
 ][
 	if top-level? [
+		id: g_quark_from_string "red-dark"							;-- not null: the window asked for the dark look
+		if all [not dark? null? g_object_get_qdata hWnd id][exit]	;-- it never did: nothing changes
+		g_object_set_qdata hWnd id as handle! as-integer dark?
+		list: gtk_window_list_toplevels
+		item: list
+		while [all [not dark? not null? item]][
+			dark?: not null? g_object_get_qdata item/data id
+			item: item/next
+		]
+		g_list_free list
 		settings: gtk_settings_get_default
 		either dark? [
 			g_object_set [settings "gtk-application-prefer-dark-theme" dark? null]

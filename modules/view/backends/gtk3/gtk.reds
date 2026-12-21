@@ -1685,6 +1685,9 @@ GPtrArray!: alias struct! [
 			window		[handle!]
 			return:		[logic!]
 		]
+		gtk_window_list_toplevels: "gtk_window_list_toplevels" [
+			return:		[GList!]
+		]
 		gtk_window_get_modal: "gtk_window_get_modal" [
 			window		[handle!]
 			return:		[logic!]
