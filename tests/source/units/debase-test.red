@@ -49,6 +49,10 @@ Red [
 		--assert strict-equal? "A simple string" to string! debase/base "2pgMs77CDKsWa7MuTCEMt;" 58
 	--test-- "debase 58 6"
 		--assert strict-equal? #{000295EC35D638C16B25608B4E362A214A5692D2005677274F} debase/base "1EfxCKm257NbVJhJCVMzyhkvuJh1j6Zyx" 58
+	--test-- "debase 58 7"									;-- non-ASCII chars are not base58 digits
+		--assert none? debase/base "2NEpo7TZRRrLZSi2Ué" 58
+		--assert none? debase/base "é2NEpo7TZRRrLZSi2U" 58
+		--assert none? debase/base "2NEpo7€TZRRrLZSi2U" 58
 
 ===end-group===
 

@@ -644,7 +644,8 @@ binary: context [
 		until [
 			c: string/get-char p unit
 			BINARY_SKIP_COMMENT
-			if any [c = -1 c > 7Fh] [break]
+			if c = -1 [break]
+			if c > 7Fh [free temp return null]		;-- non-ASCII char: not a base58 digit
 			c: c + 1
 			val: as-integer debase58/c
 			either val < 40h [
