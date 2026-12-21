@@ -70,6 +70,10 @@ Red [
 	--test-- "url-19"
 		--assert %"https://www.red-lang.org/中 文" = to file! https://www.red-lang.org/%E4%B8%AD%20%E6%96%87
 
+	--test-- "url-20"										;-- "%" followed by a non-ASCII char stays as is
+		--assert "http://a%é" == to string! transcode/one "http://a%é"
+		--assert "http://a%4é" == to string! transcode/one "http://a%4é"
+
 ===end-group===
 
 ===start-group=== "read url!"

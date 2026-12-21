@@ -197,6 +197,12 @@ ser-formed: {1 none true false c red Red a/b a/b a/b a/b 1 + 2 a  a c d b e f w 
 		--assert  "a%ceb2b" = dehex "a%ceb2b"
 	--test-- "dehex-8"
 		--assert  "a^(80)b" = dehex "a%C2%80b"
+	--test-- "dehex-9"										;-- "%" followed by a non-ASCII char stays as is
+		--assert  "%é" == dehex "%é"
+		--assert  "a%éb" == dehex "a%éb"
+		--assert  "%aé" == dehex "%aé"
+		--assert  "%C3%é" == dehex "%C3%é"
+		--assert  "%Ā" == dehex "%Ā"
 ===end-group===
 
 ===start-group=== "enhex"

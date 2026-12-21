@@ -67,6 +67,11 @@ Red [
 	--test-- "url-18"
 		--assert %"/d/folder 1/中文" = %/d/folder%201/%E4%B8%AD%E6%96%87
 
+	--test-- "file-11"										;-- "%" followed by a non-ASCII char stays as is
+		--assert "a%é/b" == to string! transcode/one "%a%é/b"
+		--assert "a%4é" == to string! transcode/one "%a%4é"
+		--assert %"a%é" == load mold transcode/one "%a%é"
+
 ===end-group===
 
 ~~~end-file~~~

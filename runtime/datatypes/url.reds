@@ -95,6 +95,7 @@ url: context [
 		if p/1 <> #"%" [return false]
 		v1: 1 + as-integer p/2
 		v2: 1 + as-integer p/3
+		if any [v1 > 128 v2 > 128][return false]		;-- non-ASCII byte: past the end of escape-url-chars
 		v1: as-integer escape-url-chars/v1
 		v2: as-integer escape-url-chars/v2
 		if any [
