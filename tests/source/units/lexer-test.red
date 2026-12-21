@@ -1682,6 +1682,14 @@ Red [
 		--assert (-0.5, 500) == transcode/one "(-.5, +.5e3)"
 		--assert (1, -1.#INF) == transcode/one "(1, -1.#INF)"
 
+	--test-- "load-err-7"									;-- point as a path element
+		--assert error? try [transcode "a/(1, 2)/[b]"]
+		--assert error? try [transcode "a/(1, 2)/(3)"]
+		--assert error? try [transcode "a/(1, 2)"]
+		--assert error? try [transcode "'a/b/(1, 2, 3)/c"]
+		--assert error! = transcode/scan "a/(1, 2)/[b]"
+		--assert "[a/((1, 2)) (1, 2)]" == mold transcode "a/((1, 2)) (1, 2)"
+
 ===end-group===
 
 ===start-group=== "compiler encodings"

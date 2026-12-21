@@ -1164,10 +1164,17 @@ lexer: context [
 	]
 	
 	scan-block-open: func [lex [state!] s e [byte-ptr!] flags [integer!] load? [logic!]
-		/local type [integer!]
+		/local
+			p	 [red-triple!]
+			type [integer!]
 	][
 		type: either s/1 = #"(" [
 			if prescan-point s + 1 lex/in-end [
+				p: as red-triple! lex/head - 1			;-- frame of the enclosing series
+				if all [lex/buffer < lex/head TYPE_OF(p) = TYPE_TRIPLE][
+					type: GET_BLOCK_TYPE(p)
+					if ANY_PATH?(type) [throw-error lex null e TYPE_PATH] ;-- a point can't be a path element
+				]
 				lex/p-nline: lex/nline
 				lex/scanned: 0
 				lex/in-pos: e + 1						;-- skip delimiter
