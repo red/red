@@ -2178,6 +2178,9 @@ lexer: context [
 			skip-ws
 			s: p
 			if any [p/1 = #"," p/1 = #")"][throw-error lex s e TYPE_POINT2D]
+			if any [p/1 = #"-" p/1 = #"+"][p: p + 1]
+			if p/1 = #"." [p: p + 1]
+			if any [p/1 < #"0" p/1 > #"9"][throw-error lex s e TYPE_FLOAT]	;-- coordinate without a mantissa digit
 			while [all [p/1 <> #"," p/1 <> #")" p/1 <> #" " p/1 <> #"^-"]][
 				if p/1 = #"#" [sp?: yes]
 				p: p + 1

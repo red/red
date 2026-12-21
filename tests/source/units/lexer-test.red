@@ -1668,6 +1668,20 @@ Red [
 		--assert block! = transcode/scan "[[[]]]"
 		--assert error? try [transcode "(1, 2, [3])"]
 
+	--test-- "load-err-6"									;-- point coordinate without digits
+		--assert error? try [transcode "(-, 1)"]
+		--assert error? try [transcode "(1, +)"]
+		--assert error? try [transcode "(., 1)"]
+		--assert error? try [transcode "(1, -.)"]
+		--assert error? try [transcode "(+., 1)"]
+		--assert error? try [transcode "(1, .e5)"]
+		--assert error? try [transcode "(1, 2, -)"]
+		--assert error! = transcode/scan "(., 1)"
+		--assert error! = transcode/scan "(1, -.)"
+		--assert (0.5, 5) == transcode/one "(.5, 5.)"
+		--assert (-0.5, 500) == transcode/one "(-.5, +.5e3)"
+		--assert (1, -1.#INF) == transcode/one "(1, -1.#INF)"
+
 ===end-group===
 
 ===start-group=== "compiler encodings"
