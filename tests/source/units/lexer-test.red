@@ -1627,6 +1627,11 @@ Red [
 		--assert tt33-r = [[1 "a" [2 "b"]] [3 "c"]]
 		--assert tt33-n = 1
 
+	--test-- "tt-34"									;-- lexing resumes normally after a skipped invalid point
+		clear logs
+		--assert [[] x] == transcode/trace "[(1,)] x" :lex-logger
+		--assert [x] == transcode/trace "(, 2) x" :lex-logger
+
 ===end-group===
 
 ===start-group=== "load errors"
@@ -1689,6 +1694,11 @@ Red [
 		--assert error? try [transcode "'a/b/(1, 2, 3)/c"]
 		--assert error! = transcode/scan "a/(1, 2)/[b]"
 		--assert "[a/((1, 2)) (1, 2)]" == mold transcode "a/((1, 2)) (1, 2)"
+
+	--test-- "scan-111"									;-- an invalid point inside a series doesn't stall SCAN
+		--assert block! = transcode/scan "[(1,)]"
+		--assert block! = transcode/scan "[x (, 2) y]"
+		--assert paren! = transcode/scan "((1 ,))"
 
 ===end-group===
 

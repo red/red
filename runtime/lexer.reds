@@ -2208,6 +2208,8 @@ lexer: context [
 			skip-ws
 			f
 		]
+		lex/entry: S_START								;-- set first, so that scanning resumes after the point
+		lex/in-pos: e + 1								;-- even when an error is skipped (/scan or /trace)
 		p: s
 		x: as-float32 grab
 		if p/1 <> #"," [throw-error lex s e TYPE_POINT2D]
@@ -2225,8 +2227,6 @@ lexer: context [
 			if load? [point2D/make-at alloc-slot lex x y]
 			lex/scanned: TYPE_POINT2D
 		]
-		lex/entry: S_START
-		lex/in-pos: e + 1								;-- set the input position after ending delimiter
 	]
 	
 	load-time: func [lex [state!] s e [byte-ptr!] flags [integer!] load? [logic!]
