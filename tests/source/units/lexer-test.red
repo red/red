@@ -1659,6 +1659,15 @@ Red [
 		--assert error? try [transcode "19991005T102030.+0530"]
 		--assert 10:20:30.5 == transcode/one "10:20:30.5"
 
+	--test-- "load-err-5"									;-- a failed point does not break the next transcode
+		--assert error? try [transcode "0(,"]
+		--assert [[[]]] = try [transcode "[[]]"]
+		--assert error? try [transcode "0 0(,"]
+		--assert [a [[1]]] = try [transcode "a [[1]]"]
+		--assert error? try [transcode "0 0(1,"]
+		--assert block! = transcode/scan "[[[]]]"
+		--assert error? try [transcode "(1, 2, [3])"]
+
 ===end-group===
 
 ===start-group=== "issues"

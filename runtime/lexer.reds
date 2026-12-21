@@ -675,8 +675,8 @@ lexer: context [
 	][
 		if null? s [s: lex/in-pos]
 		if null? e [e: s]
-		p: as red-triple! lex/head
-		if all [lex/buffer < lex/tail TYPE_OF(p) = TYPE_TRIPLE GET_BLOCK_TYPE(p) = TYPE_POINT2D][
+		p: as red-triple! lex/head - 1					;-- frame of the enclosing series
+		if all [lex/buffer < lex/head TYPE_OF(p) = TYPE_TRIPLE GET_BLOCK_TYPE(p) = TYPE_POINT2D][
 			throw-error lex s e TYPE_POINT2D
 		]
 		if lex/fun-ptr <> null [unless fire-event lex EVT_OPEN type null s e [exit]]
