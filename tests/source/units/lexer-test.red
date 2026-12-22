@@ -1758,6 +1758,37 @@ Red [
 
 ===end-group===
 
+===start-group=== "floats without a leading digit or with an uppercase exponent"
+
+	--test-- "dot-cmt-1"
+		--assert [0.5]		   == transcode ".5;c"
+		--assert [-0.5 0.5]	   == transcode "-.5;c^/+.5;"
+		--assert [500.0 0.05]  == transcode ".5e3;c^/.5E-1;c"
+		--assert [[0.5] (0.5)] == transcode "[.5;]c^/](.5;)c^/)"
+
+	--test-- "dot-cmt-2"
+		--assert 0.5 == load ".5;c"
+		--assert float! = scan ".5;c"
+		--assert float! = scan/fast ".5;c"
+		--assert error? try [transcode ".5e;c"]
+
+	--test-- "dot-cmt-3"
+		--assert [500000.0]	   == transcode "5E5;c"
+		--assert [-50.0 5.0]   == transcode "-5E1;c^/05E0;"
+		--assert [[500.0]]	   == transcode "[5E2;]c^/]"
+		--assert 500000.0 == load "5E5;c"
+		--assert [1509 5E5h]   == transcode "5E5h;c^/5E5h"
+
+	--test-- "dot-quote-1"
+		--assert [0.55 -0.55]  == transcode ".5'5 -.5'5"
+		--assert [0.123456]	   == transcode ".123'456;c"
+		--assert [550.0]	   == transcode ".5'5e3"
+		--assert [0.5]		   == transcode ".5'"
+		--assert float! = scan ".5'5"
+		foreach src [".5''5" ".5'e3" ".5e'3" ".5e3'0"][--assert error? try [transcode src]]
+
+===end-group===
+
 ===start-group=== "compiler encodings"
 
 	--test-- "comp-enc-1"									;-- compiled issues starting with ' . ~ or ! stay issues
