@@ -160,7 +160,7 @@ context [
 	]
 	
 	emit-percent: func [value [issue!] /local d k][
-		d: to decimal! append to string! copy/part value back tail value "e-2"	;-- (#5753)
+		d: lexer/decode-percent value
 		k: 0
 		either all [
 			d >= -21474836.0

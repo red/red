@@ -1817,6 +1817,11 @@ Red [
 		--assert "1-Jan-2000/10:00:00+05:45" = mold 1-Jan-2000/10:00+5:45
 		--assert "[1-Jan-2000/10:00:00+05:45]" = mold [1-Jan-2000/10:00+5:45]
 
+	--test-- "comp-enc-3"									;-- a ref ending with % is not a percent
+		--assert "@50%" = mold @50%
+		--assert ref? @%
+		--assert "[@50% @ab% @% 50% @1e5% 1e22%]" = mold [@50% @ab% @% 50% @1e5% 1e22%]
+
 ===end-group===
 
 ===start-group=== "issues"

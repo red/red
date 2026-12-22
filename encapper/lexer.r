@@ -953,8 +953,8 @@ lexer: context [
 			]
 			#[datatype! issue!  ][
 				either #"%" = last s [
-					if find s #"e" [throw-error]			;-- no exponent in a percent
 					s: to issue! s
+					unless attempt [decode-percent s][throw-error]
 				][
 					s: to issue! join "," s
 					if all [neg? not find s "nan"][append s #"-"]
@@ -969,6 +969,16 @@ lexer: context [
 			]
 		]
 		s
+	]
+
+	decode-percent: func [value [issue!] /local s e][	;-- return the percent divided by 100
+		s: to string! copy/part value back tail value
+		either e: find s #"e" [							;-- scale in a single rounding step (#5753)
+			change/part next e -2 + to integer! next e tail e
+		][
+			append s "e-2"
+		]
+		to decimal! s
 	]
 
 	load-decimal: func [s [string!]][

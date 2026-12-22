@@ -334,7 +334,7 @@ red: context [
 	ref-value?:		func [value][value/1 = #"@"]
 	type-value?:	func [value][all [value/1 = #"!" value/2 = #","]]
 	time-value?:	func [value][all [value/1 = #"!" value/2 = #"%"]]	;-- a time too big for R2's time!
-	percent-value?: func [value][#"%" = last value]
+	percent-value?: func [value][all [not ref-value? value #"%" = last value]]
 	
 	date-special?:  func [value][all [block? value value/1 = #!\date!]]
 	map-value?:     func [value][all [block? value value/1 = #!\map!]]
@@ -1942,9 +1942,8 @@ red: context [
 					insert-lf -2
 				]
 				percent? [
-					value: to string! copy/part value back tail value
 					emit 'percent/push64
-					emit-float to decimal! append value "e-2"	;-- scale by 1/100 in a single rounding step (#5753)
+					emit-float lexer/decode-percent value
 					insert-lf -3
 				]
 				special? [

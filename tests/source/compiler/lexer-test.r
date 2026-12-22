@@ -357,8 +357,6 @@ do %../../../encapper/lexer.r
 		]
 		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] .5x3}] lex-msg]
 		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] -.5x3}] lex-msg]
-		--assert "Invalid issue! value" = all [error? try [lex-msg: none lexer/process {Red [] 1.5e1%}] lex-msg]
-		--assert "Invalid issue! value" = all [error? try [lex-msg: none lexer/process {Red [] .5e1%}] lex-msg]
 		lexer/throw-error: :lexer-err
 
 	--test-- "lexer-51"								;-- only integers make a time or a pair
@@ -478,6 +476,21 @@ do %../../../encapper/lexer.r
 			lex-msg: none
 			--assert error? try [lexer/process join "Red [] " src]
 			--assert lex-msg = "Invalid time! value"
+		]
+		lexer/throw-error: :lexer-err
+
+	--test-- "lexer-61"								;-- percents with an exponent
+		--assert [#1e22% #0.5e5% #.5e5% #-1.5E+3% [#1e-8%]] = next lexer/process {Red [] 1e22% 0.5e5% .5e5% -1.5E+3% [1e-8%]}
+		--assert 1e20  = lexer/decode-percent #1e22%
+		--assert 1e-10 = lexer/decode-percent #1e-8%
+		--assert -15.0 = lexer/decode-percent #-1.5E+3%
+		--assert 0.5   = lexer/decode-percent #50%
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! lex-msg: reform ["Invalid" mold lexer/type "value"]]
+		foreach src ["1e311%" "-1e400%" "5E999%"][		;-- too big for a float
+			lex-msg: none
+			--assert error? try [lexer/process join "Red [] " src]
+			--assert lex-msg = "Invalid issue! value"
 		]
 		lexer/throw-error: :lexer-err
 

@@ -81,6 +81,32 @@ Red [
 
 	;-- for issue #3449 (compile lexer reads percent! as an issue!)
 	--test-- "load-percent-3"	--assert -10% == load "-10%"
+
+	--test-- "load-percent-4"								;-- percents with an exponent
+		--assert (to percent! 1e20)  == load "1e22%"
+		--assert (to percent! 1e-10) == load "1e-8%"
+		--assert 50000%   == load "0.5e5%"
+		--assert 500000%  == load "5e5%"
+		--assert 0.001%   == load "1E-3%"
+		--assert -1500%   == load "-1.5e+3%"
+		--assert [1000% 2 1000% a] == load "[1e3%^/2 1e3%;c^/a]"
+
+	--test-- "load-percent-5"								;-- same ones as literals
+		--assert 1e22%    == to percent! 1e20
+		--assert 1e-8%    == to percent! 1e-10
+		--assert 0.5e5%   == 50000%
+		--assert 1E-3%    == 0.001%
+		--assert -1.5e+3% == -1500%
+		--assert [1e22% -5e3%] == reduce [to percent! 1e20 -5000%]
+
+	--test-- "load-percent-6"
+		foreach value [1e-15 1e-10 1e-5 0.5 1e13 1.5e18 1e20 1e300 -1e20][
+			value: to percent! value
+			--assert value == load mold value
+		]
+
+	--test-- "load-percent-7"
+		foreach src ["1e%" "1e-%" "1.5e+%" "1e5.2%" "1e5e5%"][--assert error? try [load src]]
 	
 ===end-group===
 
