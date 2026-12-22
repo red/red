@@ -333,6 +333,7 @@ red: context [
 	money-value?:	func [value][value/1 = #"$"]
 	ref-value?:		func [value][value/1 = #"@"]
 	type-value?:	func [value][all [value/1 = #"!" value/2 = #","]]
+	time-value?:	func [value][all [value/1 = #"!" value/2 = #"%"]]	;-- a time too big for R2's time!
 	percent-value?: func [value][#"%" = last value]
 	
 	date-special?:  func [value][all [block? value value/1 = #!\date!]]
@@ -1866,6 +1867,12 @@ red: context [
 			output: saved
 	]
 	
+	decode-time: func [value [time! issue!] /local parts][	;-- return the time in seconds
+		if time? value [return to decimal! value]
+		parts: parse to string! skip value 2 ":"
+		(to decimal! parts/1) + to decimal! parts/2
+	]
+	
 	encode-UTC-time: func [time [time! none!] zone [time! none!]][
 		to decimal! either time [either zone [time - zone][time]][0.0]
 	]
@@ -1890,7 +1897,7 @@ red: context [
 	
 	comp-literal: func [
 		/inactive /with val
-		/local value char? special? percent? map? tuple? money? ref? dt-special? point? dtype?
+		/local value char? special? percent? map? tuple? money? ref? dt-special? point? dtype? big-time?
 			   name w make-block type idx zone
 	][
 		make-block: [
@@ -1917,6 +1924,7 @@ red: context [
 					money?:	  money-value? value
 					ref?:	  ref-value? value
 					dtype?:	  type-value? value
+					big-time?: time-value? value
 				]
 			]
 			scalar? :value
@@ -1977,6 +1985,11 @@ red: context [
 					emit get-RS-type-ID to-word form skip value 2
 					insert-lf -2
 				]
+				any [big-time? time? :value][
+					emit 'time/push
+					emit decode-time value
+					insert-lf -2
+				]
 				find [refinement! issue!] type?/word :value [
 					w: to word! form value
 					either issue? :value [add-symbol/only w][add-symbol w]
@@ -2009,11 +2022,6 @@ red: context [
 					emit 'pair/push
 					emit reduce [value/1 value/2]
 					insert-lf -3
-				]
-				time? :value [
-					emit 'time/push
-					emit to decimal! value
-					insert-lf -2
 				]
 				dt-special? [
 					emit 'date/push

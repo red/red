@@ -411,7 +411,7 @@ lexer: context [
 					value2: none
 				)
 				#":" [(neg?: no) time-rule (
-					if any [hour > 23 value/hour <> hour value/minute <> value2][ ;-- out of range values carry over
+					if any [hour > 23 issue? value value/hour <> hour value/minute <> value2][ ;-- out of range values carry over
 						type: date!
 						throw-error
 					]
@@ -884,6 +884,11 @@ lexer: context [
 	
 	as-time: func [h [number! pair! issue!] m [number! pair! issue!] s [integer! decimal!] neg? [logic!] /local t][
 		if any [not integer? h not integer? m all [h <> 0 m < 0] all [s s < 0]][type: time! throw-error]
+		t: (abs h) * 3600.0 + ((abs m) * 60.0) + s
+		if t > 2147483647.0 [							;-- too big for R2's time!, pass the seconds in an issue
+			if neg? [t: negate t]
+			return rejoin [#!% t #":" t - to decimal! form t] ;-- FORM keeps 15 digits only, add what it lost
+		]
 		t: to time! reduce [abs h abs m abs s]
 		either neg? [negate t][t]
 	]

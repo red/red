@@ -86,6 +86,22 @@ Red [
 		
 ===end-group===
 
+===start-group=== "time - large literals"				;-- over 596523:14:07, the compiler's own limit
+	--test-- "tl-1"
+		--assert "596523:14:07" = mold 596523:14:07
+		--assert "596523:14:08" = mold 596523:14:08
+		--assert "596524:00:00" = mold 596524:00
+		--assert "-596524:00:00" = mold -596524:00
+	--test-- "tl-2"
+		--assert 2147486400.0 = to float! 596524:00
+		--assert -7730941132799.5 = to float! -2147483647:59:59.5
+		--assert (to binary! 2147483647.123456789) = to binary! to float! 0:0:2147483647.123456789
+	--test-- "tl-3"
+		--assert "[596524:00:00 -2147483647:59:59.5 35791395:07:00]" = mold [596524:00 -2147483647:59:59.5 1:2147483647]
+	--test-- "tl-4"
+		--assert 1 = switch 596524:00 [596524:00 [1]]
+===end-group===
+
 ===start-group=== "time - assignment"
 
 	--test-- "ta-1"

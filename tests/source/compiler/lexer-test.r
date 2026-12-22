@@ -415,6 +415,24 @@ do %../../../encapper/lexer.r
 		--assert error? try [lexer/process {Red [] 10:20:30.}]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-55"								;-- times too big for Rebol's time!
+		foreach [src value] [
+			"596523:14:07"		 "596523:14:07"
+			"596523:14:08"		 "#!%2147483648.0:0.0"
+			"-596524:00"		 "#!%-2147486400.0:0.0"
+			"2147483647:59:59.5" "#!%7730941132799.5:0.0"
+			"99999999:30.5"		 "#!%5999999970.5:0.0"
+			"0:0:3000000000"	 "#!%3000000000.0:0.0"
+		][
+			--assert value = mold second lexer/process append copy "Red [] " src
+		]
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! reform ["Invalid" mold lexer/type "value"]]
+		--assert error? try [lexer/process {Red [] 2147483648:00}]
+		--assert error? try [lexer/process {Red [] 1-1-2020/596524:00}]
+		--assert error? try [lexer/process {Red [] 1-1-2020/10:99999999}]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

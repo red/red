@@ -175,8 +175,8 @@ context [
 		]
 	]
 	
-	emit-time: func [value [time!] /local f i][
-		f: to decimal! value
+	emit-time: func [value [time! issue!] /local f i][
+		f: decode-time value
 		either all [
 			f >= -2147483000.0
 			f <= 2147483000.0
@@ -447,6 +447,10 @@ context [
 							]
 							type-value? :item [
 								emit-datatype get-RS-type-ID/word to-word form skip item 2
+								no
+							]
+							time-value? :item [
+								emit-time item
 								no
 							]
 							'else [
