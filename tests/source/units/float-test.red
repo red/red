@@ -560,6 +560,8 @@ Red [
 	--test-- "special-arithmetic-34"  --assert NaN? -0.0 / -0.0
 	--test-- "special-arithmetic-35"  --assert NaN? -0.0 /  0.0
 	--test-- "special-arithmetic-36"  --assert NaN?  0.0 / -0.0
+	--test-- "special-arithmetic-37"  --assert "-1.#INF" = to string! 1.0 / -.0
+	--test-- "special-arithmetic-38"  --assert "-1.#INF" = to string! 1.0 / -0.00
 ===end-group===
 
 ===start-group=== "special value equality (NaNs and INF)"

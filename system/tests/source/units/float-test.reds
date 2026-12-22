@@ -338,6 +338,12 @@ Red/System [
 			fsp-3: func [f [float!] return: [float!]][f]
 			--assert -0.0 = fsp-3 -0.0
 
+		--test-- "fsp-4"
+			--assert 1.0 / -.0 = -1.#INF
+			--assert 1.0 / -0.00 = -1.#INF
+			--assert 0 = as integer! -0.0
+			--assert 0 = as integer! -0.00
+
 ===end-group===
 
 ===start-group=== "IEEE754 compliance in NaN handling - float! type"

@@ -1268,7 +1268,7 @@ system-dialect: make-profilable context [
 					| paren! :p into [any [
 						array-expr-keywords | s: word! (check-enum-symbol/strict s) | skip
 					]] :p (change p do p/1)
-					| string! | char! | integer! | decimal! | get-word!
+					| string! | char! | integer! | decimal! | issue! | get-word!
 					| skip (throw-error ["invalid literal array content:" mold list])
 				]
 			]
@@ -2540,6 +2540,7 @@ system-dialect: make-profilable context [
 				pc: back pc
 				throw-error "type casting on null value is not allowed"
 			]
+			if all [ctype = 'integer! (unbox expr) = to issue! ",0-"][expr: 0.0] ;-- negative zero, encoded as an issue!
 			make action-class [
 				action: 'type-cast
 				type: blockify ctype

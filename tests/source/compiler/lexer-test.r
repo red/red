@@ -433,6 +433,18 @@ do %../../../encapper/lexer.r
 		--assert error? try [lexer/process {Red [] 1-1-2020/10:99999999}]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-56"								;-- negative zeros
+		foreach src ["-0.0" "-.0" "-.00" "-0.00" "-0." "-00.0" "-0'0.0" "-0e0" "-.0E3"][
+			--assert "#,0-" = mold second lexer/process append copy "Red [] " src
+		]
+		--assert "[[#!\point! -1 #,0- #,0-]]" = mold next lexer/process {Red [] (-1, -0.0, -.0)}
+		--assert [0.0 0.0 0 -0.5 -0.05] = next lexer/process {Red [] 0.0 +.0 -0 -.5 -0.05}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! reform ["Invalid" mold lexer/type "value"]]
+		--assert error? try [lexer/process {Red [] -0.0x3}]
+		--assert error? try [lexer/process {Red [] -0.0:3}]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

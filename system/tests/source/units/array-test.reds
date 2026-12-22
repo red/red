@@ -20,6 +20,15 @@ Red/System [
 	fa/5: 1.234
 	--assert fa/5 = 1.234
 	
+	--test-- "Negative zeros in a float array"
+	fz: [-0.0 1.5 -.0 -0.00 0.0]
+	--assert 5 = size? fz
+	--assert 1.0 / fz/1 = -1.#INF
+	--assert fz/2 = 1.5
+	--assert 1.0 / fz/3 = -1.#INF
+	--assert 1.0 / fz/4 = -1.#INF
+	--assert 1.0 / fz/5 = 1.#INF
+	
 	--test-- "bin-arr-1"
 		bin-arr-1: #{0908070605}	
 		--assert 9 = as-integer bin-arr-1/1

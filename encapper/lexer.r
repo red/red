@@ -474,8 +474,7 @@ lexer: context [
 	]
 
 	decimal-special: [
-		s: "-0.0" pos: [integer-end | ws-no-count | end ] :pos 
-		| (neg?: no) opt [#"-" (neg?: yes)] opt #"+" "1.#" s: [
+		(neg?: no) opt [#"-" (neg?: yes)] opt #"+" "1.#" s: [
 			[[#"N" | #"n"] [#"a" | #"A"] [#"N" | #"n"]]
 			| [[#"I" | #"i"] [#"N" | #"n"] [#"F" | #"f"]]
 		]
@@ -937,9 +936,14 @@ lexer: context [
 
 	load-number: func [s [string!]][
 		switch/default type [
-			#[datatype! decimal!][s: load-decimal s]
+			#[datatype! decimal!][
+				s: either parse/all s [#"-" some [#"0" | #"." | #"'"] opt [#"e" to end]][
+					to issue! ",0-"						;-- negative zero, a decimal! would lose the sign
+				][
+					load-decimal s
+				]
+			]
 			#[datatype! issue!  ][
-				if s = "-0.0" [s: "0-"]					;-- re-encoded for consistency
 				either #"%" = last s [
 					if find s #"e" [throw-error]			;-- no exponent in a percent
 					s: to issue! s
