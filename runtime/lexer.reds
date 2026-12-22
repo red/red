@@ -1067,6 +1067,7 @@ lexer: context [
 			entry  [int-ptr!]
 			cb bit [byte!]
 	][
+		if s >= e [cp/value: -1 return s]				;-- a caret just before the end delimiter
 		either s/1 = #"(" [								;-- note: #"^(" not allowed
 			case [
 				s/3 = #")" [							;-- fast-paths for 1 or 2 hex chars

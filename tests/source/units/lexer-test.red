@@ -1704,6 +1704,14 @@ Red [
 		--assert error! = transcode/scan "a/(1, 2)/[b]"
 		--assert "[a/((1, 2)) (1, 2)]" == mold transcode "a/((1, 2)) (1, 2)"
 
+	--test-- "load-err-8"									;-- a caret just before a quoted file's closing quote
+		--assert error? try [transcode {%"a^^"}]
+		--assert error? try [transcode {%"^^"}]
+		--assert error? try [transcode {[%"a^^" b]}]
+		--assert error? try [transcode {%"a^^^^^^"}]
+		--assert error! = transcode/scan {%"a^^"}
+		--assert [%"a^^"] == transcode {%"a^^^^"}
+
 	--test-- "scan-111"									;-- an invalid point inside a series doesn't stall SCAN
 		--assert block! = transcode/scan "[(1,)]"
 		--assert block! = transcode/scan "[x (, 2) y]"
