@@ -82,6 +82,14 @@ system/view/VID/GUI-rules/active?: no
 		--assert p/pane/1/type = 'base
 		--assert p/pane/1/size = 30x30
 		--assert p/pane/1/color = 255.0.0
+	--test-- "derived styles keep a facet set to none by their parent style"
+		styles: system/view/VID/styles
+		put styles 'noted [template: [type: 'base size: 20x20 note: none]]
+		p: layout [style s1: noted 30x30  style s2: s1 40x40  noted  s1  s2]
+		remove/key styles 'noted
+		--assert 'note = in p/pane/1 'note
+		--assert 'note = in p/pane/2 'note
+		--assert 'note = in p/pane/3 'note
 ===end-group===
 
 ~~~end-file~~~

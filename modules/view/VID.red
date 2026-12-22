@@ -196,15 +196,18 @@ system/view/VID: context [
 		]
 	]
 	
-	clean-style: func [tmpl [block!] type [word!] /local para font][ ;-- clean-up template from unwanted live values
+	clean-style: func [tmpl [block!] type [word!] /local para font w][ ;-- clean-up template from unwanted live values
 		parse tmpl [
-			some [remove [set-word! [none! | function!]] | skip]
+			some [remove [set w set-word! [none! if (in face! w) | function!]] | skip] ;-- keep NONE facets not in face!
 		]
 		if all [para: tmpl/para para/parent][
 			tmpl/para: make para [parent: none]
 		]
 		if all [font: tmpl/font font/parent][
 			tmpl/font: make font [parent: state: none]
+		]
+		if all [type = 'rich-text find tmpl 'handles][
+			tmpl/handles: none							;-- text layout of the style's own face
 		]
 		if find [field text] type [
 			remove/part find tmpl 'data 2
