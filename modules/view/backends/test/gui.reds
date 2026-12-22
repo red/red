@@ -121,6 +121,16 @@ free-faces: func [
 	;obj: as red-object! values + FACE_OBJ_PARA
 	;if TYPE_OF(obj) = TYPE_OBJECT [unlink-sub-obj face obj PARA_OBJ_PARENT]
 
+	pane: as red-block! values + FACE_OBJ_PANE
+	if TYPE_OF(pane) = TYPE_BLOCK [
+		obj: as red-object! block/rs-head pane
+		tail: as red-object! block/rs-tail pane
+		while [obj < tail][
+			free-faces obj
+			obj: obj + 1
+		]
+	]
+
 	state: values + FACE_OBJ_STATE
 	state/header: TYPE_NONE
 ]
