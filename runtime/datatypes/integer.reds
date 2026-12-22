@@ -475,7 +475,8 @@ integer: context [
 			]
 			TYPE_TIME [
 				t: as red-time! spec
-				int/value: as-integer t/time + 0.5
+				if overflow? as red-float! t [fire [TO_ERROR(script type-limit) datatype/push TYPE_INTEGER]]
+				int/value: as-integer floor t/time + 0.5
 			]
 			TYPE_DATE [
 				int/value: date/to-epoch as red-date! spec

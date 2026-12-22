@@ -205,12 +205,13 @@ date: context [
 		dt		[red-date!]
 		return: [integer!]
 		/local
-			base [integer!]
-			tm	 [integer!]
+			secs [red-float! value]
+			base [float!]
 	][
-		base: (date-to-days dt/date) - (Jan-1st-of 1970 << 17) * 86400
-		tm: as-integer (dt/time + 0.5)
-		base + tm
+		base: (as-float (date-to-days dt/date) - (Jan-1st-of 1970 << 17)) * 86400.0
+		secs/value: base + dt/time
+		if integer/overflow? secs [fire [TO_ERROR(script type-limit) datatype/push TYPE_INTEGER]]
+		as-integer base + floor dt/time + 0.5
 	]
 	
 	make-in: func [

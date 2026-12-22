@@ -763,6 +763,24 @@ Red [
 	--test-- "conv-22"	--assert 2-Feb-2017/0:10:00+04:30 = to date! [1 2 2017 23 70 0 4:30]
 
 	--test-- "conv-23"	--assert 1499299200 = to integer! 5-Jul-2017/23:59:59.999999
+	--test-- "conv-24"										;-- one instant in three zones
+		--assert 1797894228 = to integer! 21-Dec-2026/23:03:48
+		--assert 1797894228 = to integer! 22-Dec-2026/0:03:48+1:00
+		--assert 1797894228 = to integer! 21-Dec-2026/11:03:48-12:00
+	--test-- "conv-25"										;-- nearest second, halves up in every zone
+		--assert 1797894228 = to integer! 22-Dec-2026/0:03:48.4+1:00
+		--assert 1797894229 = to integer! 22-Dec-2026/0:03:48.5+1:00
+		--assert 1797894229 = to integer! 21-Dec-2026/23:03:48.5
+		--assert 1797894229 = to integer! 22-Dec-2026/0:03:48.6+1:00
+	--test-- "conv-26"										;-- too far for an integer: an error, as for floats
+		--assert 2147483647 = to integer! 19-Jan-2038/3:14:07
+		--assert error? try [to integer! 19-Jan-2038/3:14:08]
+		--assert 2147483647 = to integer! 19-Jan-2038/18:14:07+15:00
+		--assert error? try [to integer! 19-Jan-2038/18:14:08+15:00]
+		--assert -2147483648 = to integer! 13-Dec-1901/20:45:52
+		--assert error? try [to integer! 13-Dec-1901/20:45:51]
+		--assert error? try [to integer! 1-Jan-1800]
+		--assert error? try [to integer! 1-Jan-2106]
 
 ===end-group===
 

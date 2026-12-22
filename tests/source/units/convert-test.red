@@ -101,6 +101,15 @@ Red [
 	--test-- "to-integer!-21"		--assert 32400 == to integer! 09:00
 	--test-- "to-integer!-22"		--assert 86399 == to integer! 23:59:59
 	--test-- "to-integer!-23"		--assert 86400 == to integer! 23:59:59.999999
+	--test-- "to-integer!-23-1"		--assert -10800 == to integer! -3:00
+	--test-- "to-integer!-23-2"		--assert -1 == to integer! -0:00:01
+	--test-- "to-integer!-23-3"		--assert -1 == to integer! -0:00:01.4
+	--test-- "to-integer!-23-4"		--assert -1 == to integer! -0:00:01.5	;-- halves up, as for dates
+	--test-- "to-integer!-23-5"		--assert -2 == to integer! -0:00:01.6
+	--test-- "to-integer!-23-6"		--assert 2147483647 == to integer! 596523:14:07
+	--test-- "to-integer!-23-7"		--assert error? try [to integer! 596523:14:07 + 1]
+	--test-- "to-integer!-23-8"		--assert -2147483648 == to integer! -596523:14:07 - 1
+	--test-- "to-integer!-23-9"		--assert error? try [to integer! -596523:14:07 - 2]
 	--test-- "to-integer!-24"		--assert 0 == to integer! #{}
 	--test-- "to-integer!-25"		--assert 255 == to integer! #{FF}
 	--test-- "to-integer!-26"		--assert -559038737 == to integer! #{DEADBEEF BADCAFEE}
