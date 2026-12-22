@@ -46,6 +46,161 @@ Red/System [
 
 ===end-group===
 
+===start-group=== "atomic operations arguments"
+
+	aoa-n: 0
+	aoa-x: 7
+	aoa-b: #"B"
+	aoa-f: 9.9
+	aoa-f32: as float32! 6.5
+
+	aoa-inc: func [a [integer!] return: [integer!]][a + 1]
+	aoa-byte: func [return: [byte!]][#"C"]
+	aoa-float: func [return: [float!]][8.7]
+
+	--test-- "atomic store cast"
+		system/atomic/store :aoa-n as integer! aoa-x
+		--assert aoa-n = 7
+		system/atomic/store :aoa-n as integer! 2
+		--assert aoa-n = 2
+		system/atomic/store :aoa-n as integer! #"A"
+		--assert aoa-n = 65
+		system/atomic/store :aoa-n as integer! 2.0
+		--assert aoa-n = 2
+		system/atomic/store :aoa-n as integer! aoa-b
+		--assert aoa-n = 66
+		system/atomic/store :aoa-n as integer! aoa-f
+		--assert aoa-n = 9
+		system/atomic/store :aoa-n as integer! aoa-f32
+		--assert aoa-n = 6
+
+	--test-- "atomic store cast call"
+		system/atomic/store :aoa-n as integer! aoa-byte
+		--assert aoa-n = 67
+		system/atomic/store :aoa-n as integer! aoa-float
+		--assert aoa-n = 8
+		system/atomic/store :aoa-n as integer! aoa-float + aoa-f
+		--assert aoa-n = 18
+		system/atomic/store :aoa-n as integer! aoa-x > 3
+		--assert aoa-n = 1
+
+	--test-- "atomic math cast"
+		aoa-n: 1
+		system/atomic/add :aoa-n as integer! 2.0
+		--assert aoa-n = 3
+		system/atomic/sub :aoa-n as integer! aoa-f
+		--assert aoa-n = -6
+		system/atomic/and :aoa-n as integer! #"^(0F)"
+		--assert aoa-n = 10
+		system/atomic/or :aoa-n as integer! aoa-byte
+		--assert aoa-n = 75
+		system/atomic/xor :aoa-n as integer! aoa-b
+		--assert aoa-n = 9
+
+	--test-- "atomic cas cast"
+		aoa-n: 9
+		--assert system/atomic/cas :aoa-n as integer! aoa-f as integer! aoa-b
+		--assert aoa-n = 66
+		--assert system/atomic/cas :aoa-n as integer! aoa-b as integer! aoa-float
+		--assert aoa-n = 8
+		--assert not system/atomic/cas :aoa-n as integer! 9.0 as integer! 5.0
+		--assert aoa-n = 8
+
+	--test-- "atomic pointer cast"
+		aoa-n: 1
+		system/atomic/store as int-ptr! :aoa-n 3
+		--assert 3 = system/atomic/load as int-ptr! :aoa-n
+
+	--test-- "atomic cast local"
+		aoa-local: func [
+			p		[int-ptr!]
+			/local
+				n	[integer!]
+				b	[byte!]
+				f	[float!]
+				f32	[float32!]
+		][
+			n: 5
+			b: #"B"
+			f: 3.9
+			f32: as float32! 4.5
+			system/atomic/store p as integer! b
+			--assert p/value = 66
+			system/atomic/add p as integer! f
+			--assert p/value = 69
+			--assert system/atomic/cas p as integer! f + 65.5 as integer! f32
+			--assert p/value = 4
+			system/atomic/store :n as integer! f
+			--assert n = 3
+		]
+		aoa-local :aoa-n
+
+	--test-- "atomic expression"
+		aoa-n: 0
+		system/atomic/store :aoa-n aoa-x + 1
+		--assert aoa-n = 8
+		system/atomic/add :aoa-n aoa-inc aoa-x
+		--assert aoa-n = 16
+		--assert system/atomic/cas :aoa-n aoa-x + 9 (aoa-inc 2) * 3
+		--assert aoa-n = 9
+
+	--test-- "atomic nested"
+		aoa-n: 1
+		aoa-x: 7
+		system/atomic/add :aoa-n system/atomic/add :aoa-x 5
+		--assert aoa-x = 12
+		--assert aoa-n = 13
+		system/atomic/store :aoa-n system/atomic/or/old :aoa-x 1
+		--assert aoa-x = 13
+		--assert aoa-n = 12
+		--assert system/atomic/cas :aoa-n system/atomic/load :aoa-n system/atomic/load :aoa-x
+		--assert aoa-n = 13
+
+	--test-- "atomic result"
+		aoa-add: func [p [int-ptr!] return: [integer!]][system/atomic/add p 5]
+		aoa-or:  func [p [int-ptr!] return: [integer!]][system/atomic/or p 9]
+		aoa-cas: func [p [int-ptr!] return: [logic!]][system/atomic/cas p 100 5]
+
+		aoa-n: 1
+		--assert 6 = aoa-add :aoa-n
+		--assert 15 = aoa-or :aoa-n
+		--assert not aoa-cas :aoa-n
+		--assert aoa-n = 15
+		--assert 17 = aoa-inc system/atomic/add :aoa-n 1
+
+	--test-- "atomic two results"
+		aoa-sub: func [a [integer!] b [integer!] return: [integer!]][a - b]
+
+		aoa-n: 1
+		aoa-x: 5
+		--assert -4 = aoa-sub system/atomic/load :aoa-n system/atomic/load :aoa-x
+		--assert -11 = aoa-sub system/atomic/load :aoa-n aoa-x + 7
+		--assert -5 = aoa-sub system/atomic/load :aoa-n aoa-inc aoa-x
+		--assert 6 = ((system/atomic/load :aoa-n) + system/atomic/load :aoa-x)
+		--assert 11 = ((aoa-x * 2) + system/atomic/load :aoa-n)
+		--assert (system/atomic/load :aoa-n) < system/atomic/load :aoa-x
+
+	--test-- "atomic two results local"
+		aoa-two: func [/local n [integer!] x [integer!]][
+			n: 1
+			x: 5
+			--assert -4 = aoa-sub system/atomic/load :n system/atomic/load :x
+			--assert -4 = aoa-sub system/atomic/load :n x
+			--assert 4 = ((system/atomic/load :x) - system/atomic/load :n)
+		]
+		aoa-two
+
+	--test-- "atomic two math results"
+		aoa-n: 1
+		aoa-x: 5
+		--assert 4 = aoa-sub system/atomic/add :aoa-n 1 system/atomic/sub :aoa-x 7
+		--assert aoa-n = 2
+		--assert aoa-x = -2
+		--assert 5 = ((system/atomic/add/old :aoa-n 3) + system/atomic/add :aoa-x 5)
+		--assert aoa-n = 5
+
+===end-group===
+
 ===start-group=== "atomic operations with multi threads"
 	run-parallel: func [
 		op-func		[int-ptr!]

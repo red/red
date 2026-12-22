@@ -140,6 +140,7 @@ system-dialect: make-profilable context [
 		
 		number!: 	  [byte! integer!]					;-- reserved for internal use only
 		bit-set!: 	  [byte! integer! logic!]			;-- reserved for internal use only
+		pointer-set!: [pointer!]						;-- reserved for internal use only
 		any-float!:	  [float! float32! float64!]		;-- reserved for internal use only
 		any-number!:  union number! any-float!			;-- reserved for internal use only
 		pointers!:	  [pointer! struct! c-string!] 		;-- reserved for internal use only
@@ -148,7 +149,7 @@ system-dialect: make-profilable context [
 		any-type!:	  union poly! [logic!]			  	;-- reserved for internal use only
 		type-sets:	  [									;-- reserved for internal use only
 			number! poly! any-type! any-pointer!
-			any-number! bit-set!
+			any-number! bit-set! pointer-set!
 		]
 		
 		comparison-op: [= <> < > <= >=]
@@ -182,6 +183,20 @@ system-dialect: make-profilable context [
 		]
 		
 		repend functions [shift-right-sym copy functions/-**]
+		
+		foreach [name spec] [
+			load	[1	atomic	stdcall [ptr [pointer-set!] return: [integer!]]]
+			store	[2	atomic	stdcall [ptr [pointer-set!] value [integer!]]]
+			cas		[3	atomic	stdcall [ptr [pointer-set!] check [integer!] value [integer!] return: [logic!]]]
+		][
+			repend functions [to word! join "system/atomic/" name spec]
+		]
+		foreach name [add sub or xor and add/old sub/old or/old xor/old and/old][
+			repend functions [
+				to word! join "system/atomic/" mold name
+				[2	atomic	stdcall [ptr [pointer-set!] value [integer!] return: [integer!]]]
+			]
+		]
 		
 		user-functions: tail functions					;-- marker for user functions
 		
@@ -482,7 +497,7 @@ system-dialect: make-profilable context [
 			none
 		]
 		
-		system-action?: func [path [path!] /local expr port-type op ret? z?][
+		system-action?: func [path [path!] /local expr port-type z?][
 			if path/1 = 'system [
 				switch/default path/2 [
 					stack [
@@ -560,70 +575,7 @@ system-dialect: make-profilable context [
 								emitter/target/emit-atomic-fence
 								true
 							]
-							cas [
-								pc: next pc
-								err: "system/atomic/cas expects "
-								repeat i 3 [
-									if not-equal?
-										first get-type pc/:i 
-										pick [pointer! integer! integer!] i
-									[
-										throw-error join err pick [
-											"a pointer! as argument"
-											"an integer! as check argument"
-											"an integer! as value argument"
-										] i
-									]
-								]
-								ret?: not empty? expr-call-stack
-								fetch-expression/final/keep 'atomic
-								emitter/target/emit-atomic-cas pc/1 pc/2 ret? 'seq-cst
-								last-type: [logic!]
-								pc: skip pc 2
-								true
-							]
-							load [
-								pc: next pc
-								if 'pointer! <> first get-type pc/1 [
-									throw-error "system/atomic/load expects a pointer! as argument"
-								]
-								fetch-expression/final/keep 'atomic
-								emitter/target/emit-atomic-load 'seq-cst
-								last-type: [integer!]
-								true
-							]
-							store [
-								pc: next pc
-								err: "system/atomic/store expects "
-								if 'pointer! <> first get-type pc/1 [
-									throw-error join err "a pointer! as argument"
-								]
-								if 'integer! <> first last-type: get-type pc/2 [
-									throw-error join err "an integer! as value argument"
-								]
-								fetch-expression/final/keep 'atomic
-								emitter/target/emit-atomic-store pc/1 'seq-cst
-								pc: next pc
-								true
-							]
-						][
-							either find [add sub or xor and] op: path/3 [
-								pc: next pc
-								if 'pointer! <> first get-type pc/1 [
-									throw-error rejoin ["system/atomic/" op " expects a pointer! as argument"]
-								]
-								if 'integer! <> first last-type: get-type pc/2 [
-									throw-error rejoin ["system/atomic/" op " expects an integer! as value argument"]
-								]
-								ret?: not empty? expr-call-stack
-								fetch-expression/final/keep 'atomic
-								emitter/target/emit-atomic-math op pc/1 path/4 = 'old ret? 'seq-cst
-								pc: next pc
-								true
-							][
-								false
-							]
-						]
+						][false]
 					]
 				][false]
 			]
@@ -3319,6 +3271,12 @@ system-dialect: make-profilable context [
 							pc: next pc
 						]
 					]
+					all [
+						find/match path 'system/atomic
+						find functions name: to word! form path
+					][
+						return comp-word/with name		;-- compiled as a function call
+					]
 					system-action? path [
 						return <last>
 					]
@@ -3541,7 +3499,7 @@ system-dialect: make-profilable context [
 		order-args: func [name [word!] args [block!]][
 			if any [
 				all [
-					find [import native infix routine] functions/:name/2
+					find [import native infix routine atomic] functions/:name/2
 					find [stdcall cdecl] functions/:name/3
 				]
 				all [

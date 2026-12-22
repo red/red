@@ -1216,25 +1216,26 @@ make-profilable make target-class [
 	emit-fpu-update: emit-fpu-init: none			;-- not used for now
 	
 	emit-atomic-load: func [order [word!]][
-		if verbose >= 3 [print [">>>emitting ATOMIC-LOAD" mold ptr mold order]]
+		if verbose >= 3 [print [">>>emitting ATOMIC-LOAD" mold order]]
+		emit-i32 #{e8bd0001}						;-- POP {r0}		; r0: pointer
 		emit-atomic-fence
 		emit-i32 #{e5900000}						;-- LDR r0, [r0]
 		emit-atomic-fence
 	]
 	
-	emit-atomic-store: func [value order [word!]][
-		if verbose >= 3 [print [">>>emitting ATOMIC-STORE" mold ptr mold value mold order]]
-		emit-i32 #{e1a02000}						;-- MOV r2, r0
+	emit-atomic-store: func [order [word!]][
+		if verbose >= 3 [print [">>>emitting ATOMIC-STORE" mold order]]
+		emit-i32 #{e8bd0004}						;-- POP {r2}		; r2: pointer
+		emit-i32 #{e8bd0001}						;-- POP {r0}		; r0: value
 		emit-atomic-fence
-		emit-load value
 		emit-i32 #{e5820000}						;-- STR r0, [r2]
 		emit-atomic-fence
 	]
 	
-	emit-atomic-math: func [op [word!] right-op old? [logic!] ret? [logic!] order [word!]][
-		if verbose >= 3 [print [">>>emitting ATOMIC-MATH-OP" mold ptr mold op mold value mold order]]
-		emit-i32 #{e1a03000}						;-- MOV r3, r0
-		emit-load right-op
+	emit-atomic-math: func [op [word!] old? [logic!] ret? [logic!] order [word!]][
+		if verbose >= 3 [print [">>>emitting ATOMIC-MATH-OP" mold op mold old? mold ret? mold order]]
+		emit-i32 #{e8bd0008}						;-- POP {r3}		; r3: pointer
+		emit-i32 #{e8bd0001}						;-- POP {r0}		; r0: right-op
 		emit-atomic-fence
 													;-- .loop:
 		emit-i32 #{e1931f9f}						;--   LDREX r1, [r3]
@@ -1263,12 +1264,11 @@ make-profilable make target-class [
 		emit-i32 #{e1a00001}						;-- MOV r0, r1
 	]
 	
-	emit-atomic-cas: func [check value ret? [logic!] order [word!]][
-		if verbose >= 3 [print [">>>emitting ATOMIC-CAS" mold ptr mold check mold value ret? mold order]]
-		emit-i32 #{e1a03000}						;-- MOV r3, r0
-		emit-load check
-		emit-i32 #{e1a02000}						;-- MOV r2, r0		; r2: check
-		emit-load value
+	emit-atomic-cas: func [ret? [logic!] order [word!]][
+		if verbose >= 3 [print [">>>emitting ATOMIC-CAS" mold ret? mold order]]
+		emit-i32 #{e8bd0008}						;-- POP {r3}		; r3: pointer
+		emit-i32 #{e8bd0004}						;-- POP {r2}		; r2: check
+		emit-i32 #{e8bd0001}						;-- POP {r0}		; r0: value
 		emit-i32 #{e3a0c001}						;-- MOV ip, #1		; preset fail flag
 		emit-atomic-fence
 													;-- .loop:

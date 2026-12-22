@@ -34,7 +34,8 @@ target-class: context [
 	emit-throw:	on-init: emit-alt-last: emit-log-b:
 	emit-variable: emit-read-io: emit-io-write: 
 	emit-push-all: emit-pop-all: emit-atomic-load: 
-	emit-atomic-store: emit-atomic-math: emit-atomic-fence:
+	emit-atomic-store: emit-atomic-math: emit-atomic-cas:
+	emit-atomic-fence:
 	emit-init-sub: emit-return-sub: emit-call-sub:
 	emit-overflow-epilog-no-ovf: emit-overflow-epilog-ovf: none
 	
@@ -193,7 +194,7 @@ target-class: context [
 		reduce [a b]
 	]
 	
-	emit-call: func [name [word!] args [block!] /local spec fspec res type attribs][
+	emit-call: func [name [word!] args [block!] /local spec fspec res type attribs path ret?][
 		if verbose >= 3 [print [">>>calling:" mold name mold args]]
 
 		fspec: select compiler/functions name
@@ -238,6 +239,17 @@ target-class: context [
 					]
 				] name
 				if name = 'not [res: compiler/get-type args/1]
+			]
+			atomic [
+				path: load form name
+				ret?: (1 < length? compiler/expr-call-stack) or tail? compiler/pc ;-- TRUE if the result can be used
+				switch/default path/3 [
+					load  [emit-atomic-load 'seq-cst]
+					store [emit-atomic-store 'seq-cst]
+					cas	  [emit-atomic-cas ret? 'seq-cst]
+				][
+					emit-atomic-math path/3 path/4 = 'old ret? 'seq-cst
+				]
 			]
 			op [
 				either compiler/any-float? compiler/resolve-expr-type args/1 [

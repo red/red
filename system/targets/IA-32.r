@@ -564,21 +564,22 @@ make-profilable make target-class [
 	
 	emit-atomic-load: func [order [word!]][
 		if verbose >= 3 [print [">>>emitting ATOMIC-LOAD" mold order]]
+		emit #{58}									;-- POP eax			; eax: pointer
 		emit #{8B00}								;-- MOV eax, [eax]
 	]
 	
-	emit-atomic-store: func [value order [word!]][
-		if verbose >= 3 [print [">>>emitting ATOMIC-STORE" mold value mold order]]
-		emit #{89C6} 								;-- MOV esi, eax
-		emit-load value
+	emit-atomic-store: func [order [word!]][
+		if verbose >= 3 [print [">>>emitting ATOMIC-STORE" mold order]]
+		emit #{5E}									;-- POP esi			; esi: pointer
+		emit #{58}									;-- POP eax			; eax: value
 		emit #{8906}								;-- MOV [esi], eax
 		emit-atomic-fence
 	]
 	
-	emit-atomic-math: func [op [word!] right-op old? [logic!] ret? [logic!] order [word!]][
-		if verbose >= 3 [print [">>>emitting ATOMIC-MATH-OP" mold op mold value mold ret? mold order]]
-		emit #{89C6} 								;-- MOV esi, eax
-		emit-load right-op
+	emit-atomic-math: func [op [word!] old? [logic!] ret? [logic!] order [word!]][
+		if verbose >= 3 [print [">>>emitting ATOMIC-MATH-OP" mold op mold old? mold ret? mold order]]
+		emit #{5E}									;-- POP esi			; esi: pointer
+		emit #{58}									;-- POP eax			; eax: right-op
 		either any [old? ret?][
 			either find [add sub] op [
 				emit #{89C2}						;-- MOV edx, eax
@@ -621,12 +622,11 @@ make-profilable make target-class [
 		]
 	]
 	
-	emit-atomic-cas: func [check value ret? [logic!] order [word!]][
-		if verbose >= 3 [print [">>>emitting ATOMIC-CAS" mold check mold value ret? mold order]]
-		emit #{89C6} 								;-- MOV esi, eax
-		emit-load value
-		emit-move-path-alt							;-- load new value in edx
-		emit-load check								;-- load check value in eax
+	emit-atomic-cas: func [ret? [logic!] order [word!]][
+		if verbose >= 3 [print [">>>emitting ATOMIC-CAS" mold ret? mold order]]
+		emit #{5E}									;-- POP esi			; esi: pointer
+		emit #{58}									;-- POP eax			; eax: check value
+		emit #{5A}									;-- POP edx			; edx: new value
 		emit #{F00FB116}							;-- LOCK CMPXCHG [esi], edx
 		if ret? [
 			emit #{0F94C0}							;-- SETE al
