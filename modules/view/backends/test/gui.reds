@@ -362,6 +362,7 @@ OS-update-view: func [
 	ctx: GET_CTX(face)
 	s: as series! ctx/values/value
 	state: as red-block! s/offset + FACE_OBJ_STATE
+	if TYPE_OF(state) <> TYPE_BLOCK [exit]				;-- a rich-text is also updated before it is shown
 	s: GET_BUFFER(state)
 	int: as red-integer! s/offset
 	int: int + 1
