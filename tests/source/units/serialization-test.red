@@ -157,6 +157,23 @@ ser-formed: {1 none true false c red Red a/b a/b a/b a/b 1 + 2 a  a c d b e f w 
 	--test-- "mold-file3"
 		--assert {%"a b"} = mold %"a b"
 
+	--test-- "mold-file4"								;-- quoted when the lexer would end it early, escaped inside
+		--assert {%"a^^^^"} == mold to file! "a^^"
+		--assert {%"a^^(22)b"} == mold to file! {a"b}
+		--assert {%"a^^/b"} == mold to file! "a^/b"
+		--assert {%"a(b):c@d"} == mold to file! "a(b):c@d"
+
+	--test-- "mold-file5"								;-- a molded file loads back as the same file
+		mf5: func [s [string!] /local f][f: to file! s f == try [transcode/one mold f]]
+		--assert mf5 "a^^"
+		--assert mf5 "a^^b"
+		--assert mf5 {a"b}
+		--assert mf5 "a^/b"
+		--assert mf5 "a^@b"
+		--assert mf5 "a:b"
+		--assert mf5 "a(b)"
+		--assert mf5 "a@b"
+
 ===end-group===
 
 ===start-group=== "mold/only"

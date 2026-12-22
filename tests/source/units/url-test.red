@@ -74,6 +74,11 @@ Red [
 		--assert "http://a%é" == to string! transcode/one "http://a%é"
 		--assert "http://a%4é" == to string! transcode/one "http://a%4é"
 
+	--test-- "url-21"										;-- parens are delimiters, a molded url escapes them
+		--assert "http://a/%28b%29" == mold http://a/%28b%29
+		--assert http://a/%28b%29 == transcode/one mold http://a/%28b%29
+		--assert (mold http://a/%28b%29) == enhex http://a/%28b%29
+
 ===end-group===
 
 ===start-group=== "read url!"

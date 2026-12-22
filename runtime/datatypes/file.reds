@@ -219,9 +219,10 @@ file: context [
 					UCS-4  [p4: as int-ptr! p p4/value]
 				]
 				idx: cp + 1
-				if all [
-					cp < MAX_URL_CHARS
-					url/url-encode-tbl/idx = #"^(00)"
+				if any [
+					all [cp < MAX_URL_CHARS url/url-encode-tbl/idx = #"^(00)"]
+					cp = as-integer #":"					;-- delimiters, force the quoted form
+					cp = as-integer #"@"
 				][
 					break
 				]
@@ -237,7 +238,11 @@ file: context [
 					UCS-2  [(as-integer p/2) << 8 + p/1]
 					UCS-4  [p4: as int-ptr! p p4/value]
 				]
-				string/append-char GET_BUFFER(buffer) cp
+				case [
+					not esc? [string/append-char GET_BUFFER(buffer) cp]
+					cp = as-integer #"^"" [string/concatenate-literal buffer "^^(22)"] ;-- a quoted file can't hold ^"
+					true [string/append-escaped-char buffer cp ESC_CHAR no]
+				]
 				p: p + unit
 			]
 			if esc? [string/append-char GET_BUFFER(buffer) as-integer #"^""]

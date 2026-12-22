@@ -60,7 +60,7 @@ url: context [
 		FF FF FF 00 00 00 FF 00 ;-- 7Fh
 	}
 
-	;-- URL special characters encoding table (encodeURI rules)
+	;-- URL special characters encoding table (encodeURI rules, parens escaped too)
 	;-- FF: pass-thru, 00: escape character
 	url-encode-tbl: protect #{
 		00 00 00 00 00 00 00 00 ;-- 07h
@@ -68,7 +68,7 @@ url: context [
 		00 00 00 00 00 00 00 00 ;-- 17h
 		00 00 00 00 00 00 00 00 ;-- 1Fh
 		00 FF 00 FF FF 00 FF FF ;-- 27h
-		FF FF FF FF FF FF FF FF ;-- 2Fh
+		00 00 FF FF FF FF FF FF ;-- 2Fh
 		FF FF FF FF FF FF FF FF ;-- 37h
 		FF FF FF 00 00 FF 00 FF ;-- 3Fh
 		FF FF FF FF FF FF FF FF ;-- 47h
