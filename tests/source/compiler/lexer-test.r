@@ -445,6 +445,42 @@ do %../../../encapper/lexer.r
 		--assert error? try [lexer/process {Red [] -0.0:3}]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-57"								;-- seconds starting with a dot
+		src: {Red [] 10:20:.5 -10:20:.5 5-Oct-1999/10:20:.5 5-Oct-1999/10:20:.5+2 19991005T10:20:.25Z}
+		--assert [10:20:00.5 -10:20:00.5 5-Oct-1999/10:20:00.5 5-Oct-1999/10:20:00.5+2:00 5-Oct-1999/10:20:00.25] = next lexer/process src
+
+	--test-- "lexer-58"								;-- long fraction of seconds in ISO basic dates
+		src: {Red [] 19991005T102030.1250000000 19991005T102030.50000000000000000000+0530}
+		--assert [5-Oct-1999/10:20:30.125 5-Oct-1999/10:20:30.5+5:30] = next lexer/process src
+
+	--test-- "lexer-59"								;-- dates followed by an invalid time
+		--assert [5-Oct-1999 [1] 5-Oct-1999/10:20 <a>] = next lexer/process {Red [] 5-Oct-1999[1] 5-Oct-1999/10:20<a>}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! lex-msg: reform ["Invalid" mold lexer/type "value"]]
+		foreach src [
+			"5-Oct-1999/" "5-Oct-1999/10" "5-Oct-1999/10Z" "5-Oct-1999/x" "5-Oct-1999x" "5/10/1999/10" "1999-10-05T10"
+			"5-Oct-1999/10:20:." "5-Oct-1999/10:20/5" "5-Oct-1999/10:20x" "5-Oct-1999/10:20Z/1" "5-Oct-1999/10:20+5/1"
+		][
+			lex-msg: none
+			--assert error? try [lexer/process join "Red [] " src]
+			--assert lex-msg = "Invalid date! value"
+		]
+		lexer/throw-error: :lexer-err
+
+	--test-- "lexer-60"								;-- times followed by invalid characters
+		--assert [10:20 /a 10:20:30.5 <a> 10:20 [1]] = next lexer/process {Red [] 10:20/a 10:20:30.5<a> 10:20[1]}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! lex-msg: reform ["Invalid" mold lexer/type "value"]]
+		foreach src [
+			"10:20a" "10:20:30a" "10:20:30.5a" "10:20.5a" "10:20x5" "10:20#a" "10:20+2" "10:20-5:15" "10:20:30:.5"
+			"10:20:30.5e1" "10:20:30.5'5" "10:20.5e1" "10:20:.5e1" "10:20:." "10:20:30." "10:20."
+		][
+			lex-msg: none
+			--assert error? try [lexer/process join "Red [] " src]
+			--assert lex-msg = "Invalid time! value"
+		]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

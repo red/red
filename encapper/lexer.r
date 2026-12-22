@@ -121,6 +121,7 @@ lexer: context [
 	path-end:		charset {^{"[]();}
 	file-end:		charset {^{[]();}
 	date-sep:		charset "/-"
+	date-end:		charset {^{"[]();<}
 	time-sep:		charset "T/"
 	stop:			none
 
@@ -298,11 +299,13 @@ lexer: context [
 
 	tuple-rule: [(type: tuple!) byte dot byte 1 10 [dot byte] e: sticky-word-rule]
 	
+	fraction-rule: [dot some digit e: (type: decimal!)]		;-- no quote nor exponent in seconds
+
 	time-rule: [
 		s: positive-integer-rule [
-			decimal-number-rule (value: as-time 0 value load-number copy/part s e neg?) ;-- mm:ss.dd
+			fraction-rule (value: as-time 0 value load-number copy/part s e neg?) ;-- mm:ss.dd
 			| (value2: load-number copy/part s e) [
-				#":" s: positive-integer-rule opt decimal-number-rule
+				#":" s: [positive-integer-rule opt fraction-rule | fraction-rule]
 				  (value: as-time value value2 load-number copy/part s e neg?)	;-- hh:mm:ss[.dd]
 				| (value: as-time value value2 0 neg?)							;-- hh:mm
 			]
@@ -393,7 +396,7 @@ lexer: context [
 			day: month: year: none
 		) opt [
 			time-sep (ee: no) [
-				s: 6 digit opt [#"." 1 9 digit ee:] (	;-- Thhmmss[.sss]
+				s: 6 digit opt [#"." some digit ee:] (	;-- Thhmmss[.sss]
 					hour: load-number copy/part s 2
 					mn:	  load-number copy/part skip s 2 2
 					sec: either ee [load-decimal copy/part skip s 4 ee][load-number copy/part skip s 4 2]
@@ -435,7 +438,9 @@ lexer: context [
 					]
 				)
 			]
-		] sticky-word-rule (value: date)
+		]
+		mark: [date-end | ws-no-count | end | (type: date! throw-error)] :mark
+		(value: date)
 	]
 
 	positive-integer-rule: [digit any digit e: (type: integer!)]
@@ -470,7 +475,10 @@ lexer: context [
 	
 	integer-rule: [
 		number-rule
-		e: opt [#":" [time-rule opt [dot (throw-error)] | (throw-error)]] ;-- no trailing dot
+		e: opt [#":" [
+			time-rule mark: [slash | date-end | ws-no-count | end | (throw-error)] :mark
+			| (throw-error)
+		]]
 	]
 
 	decimal-special: [
