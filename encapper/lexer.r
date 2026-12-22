@@ -461,7 +461,8 @@ lexer: context [
 				)
 				[s: integer-number-rule | (type: pair! throw-error)]
 				mark: [pair-end | ws-no-count | end | (type: pair! throw-error)] :mark (
-					value2/2: load-number copy/part s e
+					unless integer? value: load-number copy/part s e [type: pair! throw-error]
+					value2/2: value
 					value: value2
 				)
 			]

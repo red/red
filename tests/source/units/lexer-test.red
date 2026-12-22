@@ -1712,6 +1712,22 @@ Red [
 		--assert error! = transcode/scan {%"a^^"}
 		--assert [%"a^^"] == transcode {%"a^^^^"}
 
+	--test-- "load-err-9"									;-- integers too big for a pair or a time
+		--assert error? try [transcode "1x2147483648"]
+		--assert error? try [transcode "1x-2147483649"]
+		--assert error? try [transcode "2147483648x1"]
+		--assert error? try [transcode "[99999999999x1]"]
+		--assert error! = transcode/scan "1x99999999999"
+		--assert error? try [make pair! "1x99999999999"]
+		--assert [2147483647x-2147483648] == transcode "2147483647x-2147483648"
+		--assert error? try [transcode "99999999999:3"]
+		--assert error? try [transcode "1:99999999999"]
+		--assert error? try [transcode "4294967297:1"]
+		--assert error! = transcode/scan "1:4294967297"
+		--assert error? try [transcode "-2147483648:0"]
+		--assert "[2147483647:59:00]" = mold transcode "2147483647:59"
+		--assert "[-2147483647:59:00]" = mold transcode "-2147483647:59"
+
 	--test-- "scan-111"									;-- an invalid point inside a series doesn't stall SCAN
 		--assert block! = transcode/scan "[(1,)]"
 		--assert block! = transcode/scan "[x (, 2) y]"

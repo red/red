@@ -389,6 +389,18 @@ do %../../../encapper/lexer.r
 		--assert "Invalid integer! value" = all [error? try [lex-msg: none lexer/process {Red [] a/(1:)}] lex-msg]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-53"								;-- integers too big for a pair
+		--assert [2147483647x-2147483648] = next lexer/process {Red [] 2147483647x-2147483648}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][
+			lex-msg: either with [reform msg][reform ["Invalid" mold lexer/type "value"]]
+			make error! lex-msg
+		]
+		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] 1x2147483648}] lex-msg]
+		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] 1x-2147483649}] lex-msg]
+		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] a/1x99999999999}] lex-msg]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

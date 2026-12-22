@@ -939,7 +939,9 @@ lexer: context [
 		while [p < e][
 			c: as-integer (p/1 - #"0")
 			either all [c >= 0 c <= 9][
-				i: 10 * i + c
+				i: 10 * i
+				o?: o? or system/cpu/overflow?
+				i: i + c
 				o?: o? or system/cpu/overflow?
 			][
 				if p/1 <> #"'" [break]				;-- allow ' in integers
@@ -2164,10 +2166,11 @@ lexer: context [
 			class: lex-classes/index
 			class = C_X
 		]
+		lex/scanned: TYPE_PAIR
 		x: load-integer lex s p flags no
 		y: load-integer lex p + 1 e flags no
+		if lex/scanned <> TYPE_PAIR [throw-error lex s e TYPE_PAIR] ;-- integer overflow in x or y
 		if load? [pair/make-at alloc-slot lex x y]
-		lex/scanned: TYPE_PAIR							;-- overwrite value set by load-integer
 		lex/in-pos: e									;-- reset the input position to delimiter byte
 	]
 
@@ -2247,7 +2250,7 @@ lexer: context [
 		neg?: p/1 = #"-"
 		if p/1 = #"+" [p: p + 1]						;-- leading minus is taken care by grab-integer
 		p: grab-integer p e flags :hour :err
-		if any [err <> 0 p/1 <> #":"][do-error]
+		if any [err <> 0 hour = 80000000h p/1 <> #":"][do-error] ;-- 80000000h can't be negated
 		p: p + 1
 		
 		min: 0
