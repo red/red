@@ -2541,6 +2541,7 @@ system-dialect: make-profilable context [
 				throw-error "type casting on null value is not allowed"
 			]
 			if all [ctype = 'integer! (unbox expr) = to issue! ",0-"][expr: 0.0] ;-- negative zero, encoded as an issue!
+			if all [ctype = 'integer! decimal? expr][return to integer! expr] ;-- literal float: converted here, for every backend
 			make action-class [
 				action: 'type-cast
 				type: blockify ctype

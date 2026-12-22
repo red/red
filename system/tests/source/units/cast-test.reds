@@ -989,4 +989,70 @@ Red/System [
 
 ===end-group===
 
+===start-group=== "literal float casted to integer!"
+	;-- `as integer! 2.0` is the integer 2 wherever it is used: operators and
+	;-- struct or pointer stores used to read the float literal.
+
+	--test-- "fli-1"							;-- right operand
+		fli-x: 7
+		--assert 9  = (fli-x + as integer! 2.0)
+		--assert 14 = (fli-x * as integer! 2.0)
+		--assert 21 = (fli-x * as integer! 3.9)
+		--assert 0  = (fli-x * as integer! -0.00)
+		--assert 3  = (fli-x / as integer! 2.0)
+		--assert 1  = (fli-x // as integer! 2.0)
+		--assert 2  = (fli-x and as integer! 2.0)
+		--assert 15 = (fli-x or as integer! 8.0)
+		--assert 5  = (fli-x xor as integer! 2.0)
+		--assert 28 = (fli-x << as integer! 2.0)
+		--assert 1  = (fli-x >> as integer! 2.0)
+
+	--test-- "fli-2"							;-- left operand
+		--assert 9  = ((as integer! 2.0) + fli-x)
+		--assert -5 = ((as integer! 2.0) - fli-x)
+		--assert 14 = ((as integer! 2.0) * fli-x)
+		--assert -1 = ((as integer! -7.9) / fli-x)
+		--assert 5  = ((as integer! 2.0) xor fli-x)
+		--assert 8  = ((as integer! 2.0) << 2)
+		--assert 4  = ((as integer! 2.0) + as integer! 2.0)
+
+	--test-- "fli-3"							;-- comparisons
+		--assert (as integer! 2.7) = 2
+		--assert (as integer! -0.00) = 0
+		--assert (as integer! 7.0) = fli-x
+		--assert fli-x > as integer! 2.0
+		--assert not (as integer! 2.0) < 2
+
+	--test-- "fli-4"							;-- struct members and pointed values
+		fli-s: declare struct! [a [integer!] b [integer!]]
+		fli-s/a: as integer! 2.0
+		fli-s/b: as integer! -3.9
+		--assert fli-s/a = 2
+		--assert fli-s/b = -3
+		fli-p: as int-ptr! fli-s
+		fli-p/value: as integer! 4.0
+		fli-p/2: as integer! 5.0
+		--assert fli-s/a = 4
+		--assert fli-s/b = 5
+
+	--test-- "fli-5"							;-- in a function, with path and call operands
+		fli-id: func [i [integer!] return: [integer!]][i]
+		fli-local: func [
+			i		[integer!]
+			return: [integer!]
+			/local
+				s	[struct! [a [integer!] b [integer!]] value]
+		][
+			s/b: as integer! 3.0
+			(i * as integer! 2.0) + (s/b * as integer! 10.0) + ((fli-id i) * as integer! 100.0)
+		]
+		--assert 744 = fli-local 7
+
+	--test-- "fli-6"							;-- NOT, and casted again to float!
+		--assert -3 = not as integer! 2.0
+		fli-f: 1.5
+		--assert 3.5 = (fli-f + as float! as integer! 2.7)
+
+===end-group===
+
 ~~~end-file~~~
