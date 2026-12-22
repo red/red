@@ -300,6 +300,20 @@ Red [
 	
 ===end-group===
 
+===start-group=== "case with literals"		;-- values encoded as blocks by the compiler
+
+	--test-- "case-literals-1"
+		--assert (1, 2) = case [no (3, 4) yes (1, 2)]
+		--assert (1, 2, 3) = case [yes (1, 2, 3)]
+		--assert 1-1-2020/10:20+0:45 = case [yes 1-1-2020/10:20+0:45]
+		--assert #[a: 1] = case [yes #[a: 1]]
+
+	--test-- "case-literals-2"
+		--assert (1, 2) = reduce (1, 2)
+		--assert #[a: 1] = reduce #[a: 1]
+
+===end-group===
+
 ===start-group=== "case reported issues"
 
 	--test-- "#504"

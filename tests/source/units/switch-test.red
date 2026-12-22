@@ -258,6 +258,24 @@ Red [
 	
 ===end-group===
 
+===start-group=== "switch-literals"		;-- values encoded as blocks by the compiler
+
+	--test-- "switch-literals-1"
+		--assert "yes" = switch (3, 4) [(1, 2) ["no"] (3, 4) ["yes"]]
+		--assert "yes" = switch (1, 2, 3) [(1, 2, 3) ["yes"]]
+		--assert "yes" = switch 1-1-2020/10:20+0:45 [1-1-2020/10:20+0:45 ["yes"]]
+		--assert "yes" = switch #[a: 1] [#[a: 1] ["yes"]]
+
+	--test-- "switch-literals-2"
+		--assert "yes" = switch 6 [1 (1, 2) ["no"] (3, 4) 6 ["yes"]]
+		--assert "yes" = switch (1, 2) [1 (3, 4) (1, 2) 5 ["yes"] 6 ["no"]]
+		--assert "default" = switch/default 7 [(1, 2) ["no"]]["default"]
+
+	--test-- "switch-literals-3"
+		--assert "yes" = switch 2 [1 ["no"] ["skipped"] 2 ["yes"]]
+
+===end-group===
+
 ===start-group=== "switch-multi"		;; not sure if it will be implemented. 
 
     --test-- "switch-multi-1"

@@ -339,6 +339,9 @@ red: context [
 	date-special?:  func [value][all [block? value value/1 = #!\date!]]
 	map-value?:     func [value][all [block? value value/1 = #!\map!]]
 	point-value?:   func [value][all [block? value value/1 = #!\point!]]
+	plain-block?:   func [value][						;-- not a literal encoded as a block
+		all [block? value not any [date-special? value map-value? value point-value? value]]
+	]
 	
 	insert-lf: func [pos][
 		new-line skip tail output pos yes
@@ -3358,7 +3361,7 @@ red: context [
 		]
 	]
 	
-	comp-switch: has [mark arg body list cnt pos default? value idx][
+	comp-switch: has [mark arg body list cnt default? value idx][
 		if path? pc/-1 [
 			foreach ref next pc/-1 [
 				switch/default ref [
@@ -3386,11 +3389,8 @@ red: context [
 		]
 		list: make block! 4
 		cnt: 1
-		parse body [									;-- build a [value index] pairs list
-			any [
-				block! (cnt: cnt + 1)
-				| value: skip (repend list [value/1 cnt])
-			]
+		foreach value body [							;-- build a [value index] pairs list
+			either plain-block? :value [cnt: cnt + 1][repend list [:value cnt]]
 		]
 		idx: redbin/emit-block list
 		
@@ -3407,15 +3407,15 @@ red: context [
 		
 		clear list
 		cnt: 1
-		parse body [									;-- build SWITCH cases
-			any [skip to block! pos: (
+		foreach value body [							;-- build SWITCH cases
+			if plain-block? :value [
 				mark: tail output
-				comp-sub-block/with 'switch-body pos/1
+				comp-sub-block/with 'switch-body value
 				pc: back pc								;-- restore PC position (no block consumed)
 				repend list [cnt mark/1]
 				clear mark
 				cnt: cnt + 1
-			) skip]
+			]
 		]
 		pc: next pc
 		
@@ -3457,7 +3457,7 @@ red: context [
 				tail? pc [
 					throw-error "CASE is missing a value"
 				]
-				block? pc/1 [
+				plain-block? pc/1 [
 					append/only list comp-sub-block 'case	;-- process case block
 					clear back tail output
 				]
@@ -3515,7 +3515,7 @@ red: context [
 		push-call 'reduce
 		
 		into?: path? pc/-1
-		unless block? pc/1 [
+		unless plain-block? pc/1 [
 			emit-open-frame 'reduce
 			comp-expression							;-- compile not-literal-block argument
 			if into? [comp-expression]				;-- optionally compile /into argument
