@@ -275,7 +275,6 @@ Red [
     cl: false
   	--assert false = case [ cl = true [true] cl = false [false] true [true]]
   
-  do [													; only for interpreter (cf. #5517)
  --test-- "case-logic-3"
   	--assert none? case [false true  false true]
  
@@ -296,8 +295,42 @@ Red [
  
  --test-- "case-logic-9"
  	--assert 123 = case/all [true true  true 123]
-	]
 	
+===end-group===
+
+===start-group=== "case/all as an argument"
+
+	--test-- "case-all-arg-1"
+		--assert [1 7 8] = reduce [1 case/all [yes 5 yes 7] 8]
+		--assert "[1 none 8]" = mold reduce [1 case/all [yes 5 no 7] 8]
+		--assert [1 7 8] = reduce [1 case/all [no 5 yes [7]] 8]
+
+	--test-- "case-all-arg-2"
+		cal-log: copy ""
+		--assert "c" = append copy "" case/all [
+			append cal-log "1" [append cal-log "a" "a"]
+			empty? cal-log     ["b"]
+			append cal-log "2" [append cal-log "c" "c"]
+		]
+		--assert cal-log = "1a2c"
+
+	--test-- "case-all-arg-3"
+		cal-n: 0
+		loop 3 [case/all [yes [cal-n: cal-n + 1] cal-n > 11 [break] yes [cal-n: cal-n + 10]]]
+		--assert cal-n = 12
+		cal-f: func [x][case/all [x > 1 [return "big"] yes "small"]]
+		--assert "big"   = cal-f 2
+		--assert "small" = cal-f 1
+
+===end-group===
+
+===start-group=== "case with an empty block"
+
+	--test-- "case-empty-1"
+		--assert "[1 none 2]" = mold reduce [1 case [] 2]
+		--assert "[1 none 2]" = mold reduce [1 case/all [] 2]
+		--assert none? case []
+
 ===end-group===
 
 ===start-group=== "case with literals"		;-- values encoded as blocks by the compiler

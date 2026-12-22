@@ -3441,7 +3441,12 @@ red: context [
 		unless block? pc/1 [
 			throw-error "CASE expects a block as argument"
 		]
-		if empty? pc/1 [emit 'none/push insert-lf -1 exit]
+		if empty? pc/1 [
+			emit 'none/push
+			insert-lf -1
+			pc: next pc
+			exit
+		]
 		
 		saved: pc
 		pc: pc/1
@@ -3477,15 +3482,16 @@ red: context [
 		pc: next saved
 		
 		either all? [
-			foreach [test body] list [					;-- /all mode
-				emit-open-frame 'case
+			emit-open-frame 'case
+			foreach [test body] list [					;-- /all mode, the last condition gives the result
+				emit-stack-reset
 				emit test
 				emit compose/deep [
 					either logic/false? [(set-last-none)]
 				]
 				append/only output body
-				emit-close-frame
 			]
+			emit-close-frame
 		][												;-- default single selection mode
 			list: skip tail list -2
 			body: reduce ['either 'logic/true? list/2 set-last-none]
