@@ -344,6 +344,51 @@ do %../../../encapper/lexer.r
 		--assert {missing #")" character} = all [error? try [lex-msg: none lexer/process {Red [] [a/(b, c)]}] lex-msg]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-50"								;-- numbers with no digit before the dot
+		--assert [-0.5 0.5 -500.0 0.5] = next lexer/process {Red [] -.5 +.5 -.5e3 .5}
+		--assert (reduce [to issue! ".5%" to issue! "-.5%"]) = next lexer/process {Red [] .5% -.5%}
+		--assert [0.5 -0.5 2] = next first next lexer/process {Red [] (.5, -.5, 2)}
+		--assert word? second first next lexer/process {Red [] a/.5}
+		--assert word? second first next lexer/process {Red [] a/-.5}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][
+			lex-msg: either with [reform msg][reform ["Invalid" mold lexer/type "value"]]
+			make error! lex-msg
+		]
+		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] .5x3}] lex-msg]
+		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] -.5x3}] lex-msg]
+		--assert "Invalid issue! value" = all [error? try [lex-msg: none lexer/process {Red [] 1.5e1%}] lex-msg]
+		--assert "Invalid issue! value" = all [error? try [lex-msg: none lexer/process {Red [] .5e1%}] lex-msg]
+		lexer/throw-error: :lexer-err
+
+	--test-- "lexer-51"								;-- only integers make a time or a pair
+		--assert [1:03 1x3] = next lexer/process {Red [] 1:3 1x3}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][
+			lex-msg: either with [reform msg][reform ["Invalid" mold lexer/type "value"]]
+			make error! lex-msg
+		]
+		--assert "Invalid time! value" = all [error? try [lex-msg: none lexer/process {Red [] 1.5:3}] lex-msg]
+		--assert "Invalid time! value" = all [error? try [lex-msg: none lexer/process {Red [] 1.5:3.2}] lex-msg]
+		--assert "Invalid time! value" = all [error? try [lex-msg: none lexer/process {Red [] 1e1:3}] lex-msg]
+		--assert "Invalid time! value" = all [error? try [lex-msg: none lexer/process {Red [] 5%:3}] lex-msg]
+		--assert "Invalid time! value" = all [error? try [lex-msg: none lexer/process {Red [] 1x2:3}] lex-msg]
+		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] 5%x3}] lex-msg]
+		lexer/throw-error: :lexer-err
+
+	--test-- "lexer-52"								;-- no time in a path
+		--assert "[a/1: 3 a/1.5: a/(1:03) a/(b/1 2:03)]" = mold next lexer/process {Red [] a/1: 3 a/1.5: a/(1:3) a/(b/1 2:3)}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][
+			lex-msg: either with [reform msg][reform ["Invalid" mold lexer/type "value"]]
+			make error! lex-msg
+		]
+		--assert "Invalid set-path! value" = all [error? try [lex-msg: none lexer/process {Red [] a/1:3}] lex-msg]
+		--assert "Invalid set-path! value" = all [error? try [lex-msg: none lexer/process {Red [] a/1:3/b}] lex-msg]
+		--assert "Invalid set-path! value" = all [error? try [lex-msg: none lexer/process {Red [] a/1.5:3}] lex-msg]
+		--assert "Invalid integer! value" = all [error? try [lex-msg: none lexer/process {Red [] a/(1:)}] lex-msg]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

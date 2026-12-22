@@ -24,7 +24,6 @@ lexer: context [
 	pos:	none									;-- source input position (error reporting)
 	mark:	none									;-- use for keeping input cursor at same position
 	path:	none									;-- path input position (error reporting)
-	in-path?: no									;-- flag for path items
 	s:		none									;-- mark start position of new value
 	e:		none									;-- mark end position of new value
 	series: none									;-- temporary hold last stack series
@@ -210,8 +209,8 @@ lexer: context [
 		)
 		some [
 			slash
-			s: [(in-path?: yes)
-				integer-rule
+			s: [
+				number-rule									;-- no time in a path
 				| begin-symbol-rule			(type: word!)
 				| point-rule				(type: path! pos: path throw-error) ;-- a point can't be a path element
 				| paren-rule 				(type: paren!)
@@ -226,7 +225,6 @@ lexer: context [
 					to type copy/part s e
 				]
 				type: path!
-				in-path?: no
 			)
 		]
 		opt [#":" (type: set-path!)]
@@ -447,7 +445,7 @@ lexer: context [
 		(type: integer!)
 	]
 	
-	integer-rule: [
+	number-rule: [
 		pos: decimal-special e:								;-- escape path for NaN, INFs
 		(type: issue! value: load-number copy/part s e)
 		|	(neg?: no) integer-number-rule
@@ -458,16 +456,20 @@ lexer: context [
 			opt [
 				[#"x" | #"X"] (
 					type: pair!
+					unless integer? value [throw-error]
 					value2: to pair! reduce [value 0]
 				)
 				[s: integer-number-rule | (type: pair! throw-error)]
 				mark: [pair-end | ws-no-count | end | (type: pair! throw-error)] :mark (
 					value2/2: load-number copy/part s e
-					if any [decimal? value decimal? value2][type: pair! throw-error]
 					value: value2
 				)
 			]
-			e: opt [#":" [time-rule opt [dot (throw-error)] | (unless in-path? [throw-error]) :e]] ;-- no trailing dot
+	]
+	
+	integer-rule: [
+		number-rule
+		e: opt [#":" [time-rule opt [dot (throw-error)] | (throw-error)]] ;-- no trailing dot
 	]
 
 	decimal-special: [
@@ -487,9 +489,13 @@ lexer: context [
 		opt decimal-exp-rule e: (type: decimal!)
 	]
 
+	dot-number-rule: [opt [#"-" | #"+"] decimal-number-rule]	;-- no digit before the dot
+	
 	decimal-rule: [
-		decimal-number-rule opt [#"%" e: (type: issue!)]
+		dot-number-rule opt [#"%" e: (type: issue!)]
 		sticky-word-rule
+		opt [[#"x" | #"X"] (type: pair! throw-error)]
+		(value: load-number copy/part s e)
 	]
 	
 	money-rule: [
@@ -500,7 +506,8 @@ lexer: context [
 	
 	dec-or-int: [
 		s: [decimal-special e: (type: issue!)
-		| integer-number-rule opt [decimal-exp-rule e: (type: decimal!) | decimal-number-rule]]
+		| integer-number-rule opt [decimal-exp-rule e: (type: decimal!) | decimal-number-rule]
+		| dot-number-rule]
 	]
 	
 	point-rule: [
@@ -681,7 +688,7 @@ lexer: context [
 			| email-rule	  (stack/push to email! value)
 			| date-rule		  (stack/push value)
 			| integer-rule	  (stack/push value)
-			| decimal-rule	  (stack/push load-decimal	 copy/part s e)
+			| decimal-rule	  (stack/push value)
 			| tag-rule		  (stack/push to tag!		 copy/part s e)
 			| rawstr-rule	  (stack/push value) 
 			| money-rule	  (stack/push load-money s e neg?)
@@ -874,8 +881,8 @@ lexer: context [
 		to integer! to issue! s
 	]
 	
-	as-time: func [h [integer!] m [integer!] s [integer! decimal!] neg? [logic!] /local t][
-		if any [all [h <> 0 m < 0] all [s s < 0]][type: time! throw-error]
+	as-time: func [h [number! pair! issue!] m [number! pair! issue!] s [integer! decimal!] neg? [logic!] /local t][
+		if any [not integer? h not integer? m all [h <> 0 m < 0] all [s s < 0]][type: time! throw-error]
 		t: to time! reduce [abs h abs m abs s]
 		either neg? [negate t][t]
 	]
@@ -927,7 +934,10 @@ lexer: context [
 			#[datatype! decimal!][s: load-decimal s]
 			#[datatype! issue!  ][
 				if s = "-0.0" [s: "0-"]					;-- re-encoded for consistency
-				either #"%" = last s [s: to issue! s][
+				either #"%" = last s [
+					if find s #"e" [throw-error]			;-- no exponent in a percent
+					s: to issue! s
+				][
 					s: to issue! join "," s
 					if all [neg? not find s "nan"][append s #"-"]
 				]
