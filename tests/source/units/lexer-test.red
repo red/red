@@ -1743,6 +1743,14 @@ Red [
 		--assert error? try [transcode "1.'.2"]
 		--assert [1.2.3 255.0.255 1.2.3.4.5.6.7.8.9.10.11.12] == transcode "1.2.003 255.0.255 1.2.3.4.5.6.7.8.9.10.11.12"
 
+	--test-- "load-neg-time"								;-- the sign applies to the seconds too
+		--assert "[-0:05:01.5]" = mold transcode "-5:1.5"
+		--assert "[-0:01:30.5]" = mold transcode "-1:30.5"
+		--assert "[-1:30:00.25]" = mold transcode "-90:0.25"
+		--assert -301.5 = to float! transcode/one "-5:1.5"
+		--assert "[-0:00:01.5 0:05:01.5 0:05:01.5]" = mold transcode "-0:1.5 5:1.5 +5:1.5"
+		--assert "[-5:01:00 -1:02:03.5 -0:05:01.5]" = mold transcode "-5:1 -1:2:3.5 -0:5:1.5"
+
 	--test-- "scan-111"									;-- an invalid point inside a series doesn't stall SCAN
 		--assert block! = transcode/scan "[(1,)]"
 		--assert block! = transcode/scan "[x (, 2) y]"

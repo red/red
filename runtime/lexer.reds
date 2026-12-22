@@ -2252,6 +2252,7 @@ lexer: context [
 		if p/1 = #"+" [p: p + 1]						;-- leading minus is taken care by grab-integer
 		p: grab-integer p e flags :hour :err
 		if any [err <> 0 hour = 80000000h p/1 <> #":"][do-error] ;-- 80000000h can't be negated
+		if any [neg? hour < 0][hour: 0 - hour neg?: yes]	;-- before HOUR becomes MIN in mm:ss.dd
 		p: p + 1
 		
 		min: 0
@@ -2276,7 +2277,6 @@ lexer: context [
 			if any [err <> 0 tm < 0.0][do-error]
 		]
 		if load? [
-			if any [neg? hour < 0][hour: 0 - hour neg?: yes]
 			tm: (3600.0 * as-float hour) + (60.0 * as-float min) + tm
 			if neg? [tm: 0.0 - tm]
 			time/make-at tm (alloc-slot lex) neg?
