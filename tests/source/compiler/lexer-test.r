@@ -401,6 +401,20 @@ do %../../../encapper/lexer.r
 		--assert "Invalid pair! value" = all [error? try [lex-msg: none lexer/process {Red [] a/1x99999999999}] lex-msg]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-54"								;-- numbers ending with a dot
+		--assert [1.0 -30.0 [1.0] 1.0 2.0] = next lexer/process {Red [] 1. -30. [1.] 1. 2.}
+		--assert (reduce [to issue! "1.%"]) = next lexer/process {Red [] 1.%}
+		--assert [1.0 2.0] = next first next lexer/process {Red [] (1., 2.)}
+		--assert 1.0 = second first next lexer/process {Red [] a/1.}
+		--assert ["#,INF" "."] = reduce [mold second lexer/process {Red [] 1.#INF} mold second lexer/process {Red [] .}]
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! "syntax error"]
+		--assert error? try [lexer/process {Red [] 1..}]
+		--assert error? try [lexer/process {Red [] 1.a}]
+		--assert error? try [lexer/process {Red [] 1.e5}]
+		--assert error? try [lexer/process {Red [] 10:20:30.}]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

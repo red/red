@@ -449,7 +449,7 @@ lexer: context [
 		pos: decimal-special e:								;-- escape path for NaN, INFs
 		(type: issue! value: load-number copy/part s e)
 		|	(neg?: no) integer-number-rule
-			opt [decimal-number-rule | decimal-exp-rule e: (type: decimal!)]
+			opt [decimal-number-rule | [decimal-exp-rule | dot] e: (type: decimal!)]
 			opt [#"%" e: (type: issue!)]
 			sticky-word-rule
 			(value: load-number copy/part s e)
@@ -507,7 +507,7 @@ lexer: context [
 	
 	dec-or-int: [
 		s: [decimal-special e: (type: issue!)
-		| integer-number-rule opt [decimal-exp-rule e: (type: decimal!) | decimal-number-rule]
+		| integer-number-rule opt [decimal-number-rule | [decimal-exp-rule | dot] e: (type: decimal!)]
 		| dot-number-rule]
 	]
 	
