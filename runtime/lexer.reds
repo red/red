@@ -1952,16 +1952,17 @@ lexer: context [
 		loop as-integer e - s [
 			either p/1 = #"." [
 				pos: pos + 1
-				if any [i < 0 i > 255 pos > 12 p/2 = #"."][throw-error lex s e TYPE_TUPLE]
+				if any [pos > 12 p/2 = #"." p + 1 = e][throw-error lex s e TYPE_TUPLE] ;-- no trailing dot
 				if load? [tp/pos: as byte! i]
 				i: 0
 			][
 				i: i * 10 + as-integer (p/1 - #"0")
+				if any [p/1 < #"0" p/1 > #"9" i > 255][throw-error lex s e TYPE_TUPLE] ;-- not a digit in 1E.2 and 1.'.2
 			]
 			p: p + 1
 		]
 		pos: pos + 1									;-- last number
-		if any [i < 0 i > 255 pos > 12][throw-error lex s e TYPE_TUPLE]
+		if pos > 12 [throw-error lex s e TYPE_TUPLE]
 		if load? [
 			tp/pos: as byte! i
 			cell/header: cell/header and type-mask or TYPE_TUPLE or (pos << 19)

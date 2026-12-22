@@ -1728,6 +1728,21 @@ Red [
 		--assert "[2147483647:59:00]" = mold transcode "2147483647:59"
 		--assert "[-2147483647:59:00]" = mold transcode "-2147483647:59"
 
+	--test-- "load-err-10"									;-- tuples with a too big number, a trailing dot or a non-digit
+		--assert error? try [transcode "1.2.4294967297"]
+		--assert error? try [transcode "4294967298.2.3"]
+		--assert error? try [transcode "1.4294967298.3"]
+		--assert error? try [transcode "1.2.256"]
+		--assert error! = transcode/scan "1.2.4294967297"
+		--assert error? try [transcode "1.2."]
+		--assert error? try [transcode "[1.2.3.]"]
+		--assert error! = transcode/scan "1.2.3."
+		--assert error? try [transcode "1E.2"]
+		--assert error? try [transcode "12E.2.3"]
+		--assert error! = transcode/scan "1E.2"
+		--assert error? try [transcode "1.'.2"]
+		--assert [1.2.3 255.0.255 1.2.3.4.5.6.7.8.9.10.11.12] == transcode "1.2.003 255.0.255 1.2.3.4.5.6.7.8.9.10.11.12"
+
 	--test-- "scan-111"									;-- an invalid point inside a series doesn't stall SCAN
 		--assert block! = transcode/scan "[(1,)]"
 		--assert block! = transcode/scan "[x (, 2) y]"
