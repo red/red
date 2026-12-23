@@ -3630,7 +3630,7 @@ red: context [
 		unless path: system-words-path? path [exit]
 		
 		if dynamic?: any [								;-- parens are compiled, interpreter/eval-path walks the path
-			find path paren!
+			not parse next to block! path [any [word! | get-word! | integer!]]
 			all [path/1 = 'self not parse next to block! path [some word!]]	;-- not a static SELF path
 		][
 			value: pc/1

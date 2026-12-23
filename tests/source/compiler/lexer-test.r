@@ -494,6 +494,39 @@ do %../../../encapper/lexer.r
 		]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-62"								;-- refs, emails, issues, tuples, money and tags in paths
+		list: next lexer/process {Red [] a/@b/c 'a/b/@c :a/#b a/## a/b@c/d a/5@b/6: a/(b)/@c b@c/d}
+		--assert (reduce ['a to issue! "@b/c"]) = to block! list/1
+		--assert (reduce ['a 'b to issue! "@c"]) = to block! list/2
+		--assert lit-path? list/2
+		--assert ":a/#b" = mold list/3
+		--assert [word! issue!] = reduce [type?/word first list/4 type?/word second list/4]
+		--assert (reduce ['a to email! "b@c" 'd]) = to block! list/5
+		--assert set-path? list/6
+		--assert (reduce ['a to email! "5@b" 6]) = to block! list/6
+		--assert (to issue! "@c") = third list/7
+		--assert (reduce [to email! "b@c" /d]) = skip list 7
+		--assert 4 = length? next lexer/process {Red [] b@c^/d a/b@c^/d}
+		list: next lexer/process {Red [] a/<t>/b a/<b c="d>">: a/1.2.3/b a/-usd$5.25: a/$5/<t> a/< a/<=/b}
+		--assert (reduce ['a <t> 'b]) = to block! list/1
+		--assert set-path? list/2
+		--assert (reduce ['a <b c="d>">]) = to block! list/2
+		--assert (reduce ['a to issue! "%010203" 'b]) = to block! list/3
+		--assert set-path? list/4
+		--assert (to issue! "$USD-0000000000000000525000") = second list/4
+		--assert <t> = third list/5
+		--assert "<" = form second list/6
+		--assert "[a/<= a/-b a/- a/<<]" = mold next lexer/process {Red [] a/<= a/-b a/- a/<<}
+		--assert [word! word! word!] = reduce [type?/word first list/7 type?/word second list/7 type?/word third list/7]
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! ""]
+		foreach src ["a/#b/c" "a/#b: 1" "a/b@c: 1" "a/@b@c" "a/#b@c" "a/@b<c" "a/1.2.3x" "a/1.2.3.4.5.6.7.8.9.10.11.12.13" "a/$5a" "a/<t>b"
+			"a/#" "a/$" "a/ b" "'a/%f" ":a//b"
+		][
+			--assert error? try [lexer/process rejoin ["Red [] [" src "]"]]
+		]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~

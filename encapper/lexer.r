@@ -106,7 +106,7 @@ lexer: context [
 	not-word-1st:	union union not-word-char digit charset {'}
 	not-file-char:	charset {[](){}"@:;}
 	not-url-char:	charset {[](){}";}
-	not-email-char:	union not-file-char union ws-ASCII charset "<^/"
+	not-email-char:	union not-file-char union ws-ASCII charset "<^//"
 	not-ref-char:   union ws-ASCII charset {#$@'",;=\^^^/<>[](){}}
 	not-str-char:	#"^""
 	not-mstr-char:	#"}"
@@ -201,7 +201,7 @@ lexer: context [
 		opt symbol-rule
 	]
 	
-	by-value: [paren! string! integer! pair! char! decimal! issue!]
+	by-value: [paren! string! integer! pair! char! decimal! issue! email! tuple! money!]
 	
 	path-rule: [
 		pos: slash :pos (							;-- path detection barrier
@@ -211,14 +211,24 @@ lexer: context [
 		some [
 			slash
 			s: [
-				number-rule									;-- no time in a path
-				| begin-symbol-rule			(type: word!)
+				[
+					#"#" s: some [sym: symbol-rule | #"#"] e: (type: issue! value: to issue! copy/part s e)
+					opt [slash (pos: path throw-error)]		;-- always the last element
+					| email-rule			(value: to email! value)
+				] opt [#":" (pos: path throw-error)]		;-- can't end a set-path
+				| tuple-rule				(value: load-tuple copy/part s e)
+				| number-rule								;-- no time in a path
+				| money-rule				(value: load-money s e neg?)
+				| tag-rule									;-- before the words, they can start with <
+				| s: begin-symbol-rule		(type: word!)
 				| point-rule				(type: path! pos: path throw-error) ;-- a point can't be a path element
 				| paren-rule 				(type: paren!)
 				| pos: #"("					(throw-error/with ["missing" mold #")" "character"]) ;-- a paren not closed by )
 				| #":" s: begin-symbol-rule	(type: get-word!)
 				| line-string 				(value: load-string s e)
 				| char-rule 				(value: decode-UTF8-char value)
+				| ref-rule					(type: issue! value: load-ref copy/part s e)
+				| pos:						(type: path! throw-error)	;-- not a path element
 			] (
 				stack/push either find by-value to word! type [ ;-- append path element
 					value

@@ -608,4 +608,55 @@ Red [
 
 ===end-group===
 
+===start-group=== "other literals as selectors"
+
+	--test-- "literal-step-1"
+		ls-b: [@ab 1 b@c 2 #cd 3 #"e" 4 1.5 5 50% 6 1x2 7 "s" 8 <t> 9 <a b="c>"> 10 1.2.3 11 $5 12]
+		--assert 1 = ls-b/@ab
+		--assert 2 = ls-b/b@c
+		--assert 3 = ls-b/#cd
+		--assert 4 = ls-b/#"e"
+		--assert 5 = ls-b/1.5
+		--assert 6 = ls-b/50%
+		--assert 7 = ls-b/1x2
+		--assert 8 = ls-b/"s"
+		--assert 9 = ls-b/<t>
+		--assert 10 = ls-b/<a b="c>">
+		--assert 11 = ls-b/1.2.3
+		--assert 12 = ls-b/$5
+		--assert 12 = ls-b/+$5.00
+		--assert none? ls-b/@zz
+		--assert none? ls-b/-$5
+
+	--test-- "literal-step-2"
+		ls-c: reduce ['k reduce [first [b@c] copy [x 1 y 2]]]
+		--assert 2 = ls-c/k/b@c/y
+		ls-c/k/b@c/y: 3
+		--assert 3 = ls-c/k/b@c/4
+		ls-f: func [b][b/k/b@c/x + b/2/b@c/y]
+		--assert 4 = ls-f ls-c
+		ls-o: context [b: [#cd 5] get-cd: does [b/#cd]]
+		--assert 5 = ls-o/b/#cd
+		--assert 5 = ls-o/get-cd
+		ls-d: [<t> [1.2.3 [$5 6]]]
+		--assert 6 = ls-d/<t>/1.2.3/$5
+		ls-d/<t>/1.2.3/$5: 7
+		--assert 7 = ls-d/<t>/1.2.3/$5
+
+	--test-- "literal-step-3"
+		--assert path? first [a/@ab]
+		--assert ref? second first [a/@ab]
+		--assert email? second first [a/b@c]
+		--assert issue? second first [a/#cd]
+		--assert tag? second first [a/<t>]
+		--assert tuple? second first [a/1.2.3]
+		--assert money? second first [a/USD$5]
+		--assert word? second first [a/<]
+		--assert "[a/@ab 'a/b/@c/d :a/#cd a/b@c/d: 1]" = mold [a/@ab 'a/b/@c/d :a/#cd a/b@c/d: 1]
+		--assert "[b@c /d]" = mold [b@c/d]				;-- an email ends at a slash
+
+	unset [ls-b ls-c ls-d ls-f ls-o]
+
+===end-group===
+
 ~~~end-file~~~
