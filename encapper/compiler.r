@@ -4910,8 +4910,12 @@ red: context [
 					throw-error ["missing argument(s) in #call body"]
 				]
 				body/1 = 'as [
-					emit copy/part body 3
+					emit either type [copy/part body 3][body/3] ;-- no type: already casted to cell!
 					body: skip body 3
+				]
+				all [not type paren? body/1 body/1/1 = 'as][
+					emit to paren! skip body/1 2		;-- same, in parentheses
+					body: next body
 				]
 				body/1 = 'none [
 					body: next body

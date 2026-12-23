@@ -401,7 +401,8 @@ pointer-local-foo
 	    ] 
 		p: as s4103! 00100000h
 		--assert (as s4103! 00100010h) = (p + 1)
-		--assert (as byte-ptr! 00100000h) = as byte-ptr! (as-integer p)
+		i4103: as-integer p
+		--assert (as byte-ptr! 00100000h) = as byte-ptr! i4103
 		;--assert (as byte-ptr! 00100010h) = as byte-ptr! (as-integer (p + 1))
 		p: p + 1
 		i4103: as-integer p	
@@ -415,7 +416,8 @@ pointer-local-foo
 	--test-- "#4414"
 		head: as byte-ptr! DEADBEEFh
 		--assert head = as byte-ptr! head ; ignore compiler's warning
-		--assert head = as byte-ptr! as int-ptr! head
+		p4414: as int-ptr! head
+		--assert head = as byte-ptr! p4414
 
 ===end-group===
 

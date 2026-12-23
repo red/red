@@ -227,7 +227,8 @@ compiled?: func [
 	--test-- "cast float32! error 10"
 	--compile-this {
 	  Red/System []
-	  cfe10-logic: as logic! as float32! 1.0
+	  cfe10-float32: as float32! 1.0
+	  cfe10-logic: as logic! cfe10-float32
 	}
 	--assert-msg? "type casting from float32! to logic! is not allowed"
 	
@@ -260,5 +261,98 @@ compiled?: func [
 	}
 	--assert-msg? "type casting from float! to logic! is not allowed"
 	      
+	--test-- "nested cast error 1"				;-- variable
+	--compile-this {
+		Red/System []
+		x: 256
+		y: as integer! as byte! x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 2"				;-- pointers
+	--compile-this {
+		Red/System []
+		x: declare int-ptr!
+		y: as c-string! as byte-ptr! x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 3"				;-- pointer from an integer!
+	--compile-this {
+		Red/System []
+		x: 256
+		y: as int-ptr! as integer! x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 4"				;-- logic! to pointer!
+	--compile-this {
+		Red/System []
+		x: true
+		y: as int-ptr! as-integer x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 5"				;-- literal
+	--compile-this {
+		Red/System []
+		y: as integer! as byte! 300
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 6"				;-- literal float, converted at compile time
+	--compile-this {
+		Red/System []
+		y: as float! as integer! 2.7
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 7"				;-- parentheses
+	--compile-this {
+		Red/System []
+		y: as float! (as integer! 2.7)
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 8"				;-- KEEP
+	--compile-this {
+		Red/System []
+		x: 2.5
+		y: as integer! keep as float32! x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 9"				;-- operand
+	--compile-this {
+		Red/System []
+		x: 256
+		y: x + as integer! as int-ptr! x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 10"				;-- argument
+	--compile-this {
+		Red/System []
+		x: 256
+		print-line as integer! as float! x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 11"				;-- function call
+	--compile-this {
+		Red/System []
+		x: func [return: [integer!]][300]
+		y: as integer! as byte! x
+	}
+	--assert-msg? "multiple type casting not allowed"
+
+	--test-- "nested cast error 12"				;-- condition
+	--compile-this {
+		Red/System []
+		x: 256
+		if as logic! as integer! x [x: 0]
+	}
+	--assert-msg? "multiple type casting not allowed"
+
 ~~~end-file~~~
 

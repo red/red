@@ -9,6 +9,9 @@ Red [
 
 #include  %../../../quick-test/quick-test.red
 
+rca-value: none
+rca-set: func [value][rca-value: value]
+
 #either all [
 	in system 'state
 	system/state/interpreted?	
@@ -65,6 +68,9 @@ Red [
 	rgc2-r: func [][1]
 	rgc3-r: func [][1]
 	rgc4-r: func [][1]
+
+	rca1-r: func [s [string!]][rca-set s]
+	rca2-r: func [s [string!]][rca-set s]
 
 ][
 	rr1-r: routine [
@@ -204,6 +210,9 @@ Red [
 			]
 		]
 	]
+	rca1-r: routine [s [string!]][#call [rca-set as red-value! s]]
+	rca2-r: routine [s [string!]][#call [rca-set (as red-value! s)]]
+
 	;-- A pointer field of a struct value local with packed byte! fields, and a local after it
 	rgc3-r: routine [
 		return: [integer!]
@@ -236,7 +245,7 @@ Red [
 	][
 		alloc-cells 100
 		blk: block/make-at as red-block! stack/push* 1
-		st/p: as int-ptr! GET_BUFFER(blk)
+		st/p: as int-ptr! blk/node/value
 		r: rgc-arg st blk
 		stack/pop 1
 		r
@@ -312,6 +321,18 @@ Red [
 
 	--test-- "rri2 - issue #5145"
 	--assert 1 = set-quiet 'x 1
+
+===end-group===
+
+===start-group=== "routine #call with a casted argument"
+
+	--test-- "rca1"
+		rca1-r "abc"
+		--assert "abc" = rca-value
+
+	--test-- "rca2 - in parentheses"
+		rca2-r "def"
+		--assert "def" = rca-value
 
 ===end-group===
 

@@ -816,11 +816,13 @@ set-dark-mode: func [								;-- GtkSettings are per display: dark while a windo
 		list	 [GList!]
 		item	 [GList!]
 		id		 [integer!]
+		flag	 [integer!]
 ][
 	if top-level? [
 		id: g_quark_from_string "red-dark"							;-- not null: the window asked for the dark look
 		if all [not dark? null? g_object_get_qdata hWnd id][exit]	;-- it never did: nothing changes
-		g_object_set_qdata hWnd id as handle! as-integer dark?
+		flag: as-integer dark?
+		g_object_set_qdata hWnd id as handle! flag
 		list: gtk_window_list_toplevels
 		item: list
 		while [all [not dark? not null? item]][

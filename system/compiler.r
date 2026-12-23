@@ -2459,7 +2459,7 @@ system-dialect: make-profilable context [
 			make action-class [action: 'null type: [any-pointer!] data: 0]
 		]
 		
-		comp-as: has [ctype ptr? expr type k?][
+		comp-as: has [ctype ptr? src expr type k?][
 			ctype: pc/2
 			if ptr?: find [pointer! struct! function!] ctype [ctype: reduce [pc/2 pc/3]]
 			if path? ctype [ctype: to word! form ctype]
@@ -2476,6 +2476,7 @@ system-dialect: make-profilable context [
 			]
 			pc: skip pc pick [3 2] to logic! ptr?
 			if pc/1 = 'keep [k?: yes pc: next pc]
+			src: pc/1
 			expr: fetch-expression 'as
 
 			if all [
@@ -2492,6 +2493,8 @@ system-dialect: make-profilable context [
 				pc: back pc
 				throw-error "type casting on null value is not allowed"
 			]
+			while [paren? src][src: src/1]
+			if any [object? expr all [src = 'as integer? expr]][raise-casting-error] ;-- a casted literal float is an integer!
 			if all [ctype = 'integer! (unbox expr) = to issue! ",0-"][expr: 0.0] ;-- negative zero, encoded as an issue!
 			if all [ctype = 'integer! decimal? expr][return to integer! expr] ;-- literal float: converted here, for every backend
 			make action-class [

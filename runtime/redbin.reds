@@ -1040,7 +1040,7 @@ redbin: context [
 				record [payload change/x deep/x]
 			]
 			
-			ctx: as red-value! TO_CTX(object/ctx)
+			ctx: as red-value! (as series! object/ctx/value) + 1
 			encode-context ctx payload symbols table strings
 			#if debug? = yes [indent: indent - 1]
 		]
@@ -1283,7 +1283,7 @@ redbin: context [
 		store payload header
 		unless header and REDBIN_REFERENCE_MASK <> 0 [
 			fun: as red-function! data
-			ctx: as red-value! GET_CTX(fun)
+			ctx: as red-value! (as series! fun/ctx/value) + 1
 			series: as series! fun/more/value
 			body: series/offset
 			assert TYPE_OF(body) = TYPE_BLOCK
@@ -2948,7 +2948,7 @@ redbin: context [
 				emit-svarint payload deep/x
 			]
 			
-			ctx: as red-value! TO_CTX(object/ctx)
+			ctx: as red-value! (as series! object/ctx/value) + 1
 			encode-context-cp ctx payload symbols table strings
 			#if debug? = yes [indent: indent - 1]
 		]
@@ -3046,7 +3046,7 @@ redbin: context [
 		emit-tag payload type no
 		unless ref? [
 			fun: as red-function! data
-			ctx: as red-value! GET_CTX(fun)
+			ctx: as red-value! (as series! fun/ctx/value) + 1
 			series: as series! fun/more/value
 			body: series/offset
 			assert TYPE_OF(body) = TYPE_BLOCK

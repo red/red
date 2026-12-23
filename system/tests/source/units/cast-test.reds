@@ -839,10 +839,12 @@ Red/System [
 				return: [red-object-3961!]
 				/local
 					t [integer!]
+					c [cell-3961!]
 					z [red-object-3961!]
 			][
 				t: 54h
-				z: as red-object-3961! (as cell-3961! view + t)
+				c: as cell-3961! view + t
+				z: as red-object-3961! c
 				z
 			]
 		]
@@ -1048,10 +1050,8 @@ Red/System [
 		]
 		--assert 744 = fli-local 7
 
-	--test-- "fli-6"							;-- NOT, and casted again to float!
+	--test-- "fli-6"							;-- NOT
 		--assert -3 = not as integer! 2.0
-		fli-f: 1.5
-		--assert 3.5 = (fli-f + as float! as integer! 2.7)
 
 ===end-group===
 
