@@ -117,7 +117,8 @@ lexer: context [
 	caret-Lchar:	charset [#"^(61)" - #"^(7A)"]
 	non-printable-char: charset [#"^(00)" - #"^(1F)"]
 	pair-end:		charset {^{"[]();:/}
-	integer-end:	charset {^{"[]();:xX</,}
+	integer-end:	charset {^{"[]();:</,}
+	hexa-end:		charset {^{"[]();<}
 	money-end:		charset {^{"[]();:#</}
 	path-end:		charset {^{"[]();}
 	file-end:		charset {^{[]();}
@@ -302,7 +303,7 @@ lexer: context [
 		s: some slash e: opt [#":" (if find ":'" s/-1 [throw-error]	type: set-word!)]
 	]
 	
-	hexa-rule: [2 8 hexa e: #"h" pos: [integer-end | ws-no-count | end ] :pos (type: integer!)]
+	hexa-rule: [2 8 hexa e: #"h" pos: [hexa-end | ws-no-count | end ] :pos (type: integer!)]
 
 	sticky-word-rule: [								;-- protect from sticky words typos
 		mark: [integer-end | ws-no-count | end | (pos: s throw-error)] :mark
@@ -467,7 +468,7 @@ lexer: context [
 		|	(neg?: no) integer-number-rule
 			opt [decimal-number-rule | [decimal-exp-rule | dot] e: (type: decimal!)]
 			opt [#"%" e: (type: issue!)]
-			sticky-word-rule
+			[mark: [#"x" | #"X"] :mark | sticky-word-rule]
 			(value: load-number copy/part s e)
 			opt [
 				[#"x" | #"X"] (
@@ -512,8 +513,7 @@ lexer: context [
 	
 	decimal-rule: [
 		dot-number-rule opt [#"%" e: (type: issue!)]
-		sticky-word-rule
-		opt [[#"x" | #"X"] (type: pair! throw-error)]
+		[[#"x" | #"X"] (type: pair! throw-error) | sticky-word-rule]
 		(value: load-number copy/part s e)
 	]
 	

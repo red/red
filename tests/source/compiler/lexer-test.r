@@ -543,6 +543,29 @@ do %../../../encapper/lexer.r
 		]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-64"								;-- words starting like a hexadecimal number, x after a tuple
+		list: next lexer/process {Red [] FFhx2 FFhx: FFhx/2 FFhxFFh FFhx2@b 0Fh [FFh] FFh"s" FFh;x}
+		--assert [word! set-word! path! word! email! integer! block! integer! string! integer!] = collect [
+			foreach value list [keep type?/word :value]
+		]
+		--assert "FFhx2" = mold first list
+		--assert "FFhx/2" = mold third list
+		--assert [255] = list/7
+		list: next lexer/process {Red [] FFh/b FFh/2: FFh/(1) FFh: FFh:(2) FFh:b FFh<t> 10h<t>}
+		--assert [path! set-path! path! set-word! set-word! paren! url! integer! tag! integer! tag!] = collect [
+			foreach value list [keep type?/word :value]
+		]
+		--assert "FFh/b" = mold first list
+		--assert "FFh:" = mold fourth list
+		--assert 255 = list/8
+		--assert [5x2 -5x2 5X-2] = next lexer/process {Red [] 5x2 -5x2 5X-2}
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! ""]
+		foreach src ["1.2.3x2" "1.2.3X" "1.2.3.4x: 1" "1.2.3x[1]" "a/1.2.3x2" "10hx2" "10hX" "10h:b" "10h/b" "FFh/" "5x" "5.5x2" ".5x2" "5x2x3" "5%x2"][
+			--assert error? try [lexer/process rejoin ["Red [] [" src "]"]]
+		]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~
