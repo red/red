@@ -1756,6 +1756,31 @@ Red [
 		--assert block! = transcode/scan "[x (, 2) y]"
 		--assert paren! = transcode/scan "((1 ,))"
 
+	--test-- "path-end-1"								;-- only / can precede another element, no character is dropped
+		foreach src [
+			"a/(i)-1" "a/(i),b" "a/(i)=1" "a/(i)bc" "a/(i)12" {a/"x"+1} {a/#"c"-z} "a/b\c" "a/<t>-z" "a/10%-z" "a/#a@b"
+			"'a/(i)-1" ":a/(i)-1" "a/(i)-1: 5" "a/(i)-/b"
+		][
+			--assert error? try [transcode src]
+			--assert error! = transcode/scan src
+		]
+		--assert error? try [transcode "[a/(i)-1]"]
+
+	--test-- "path-end-2"
+		--assert [a/(i) -1 a/(i)/b a/"x"/1 a/<t>/z a/10%/z a/(i) [b]] == transcode {a/(i) -1 a/(i)/b a/"x"/1 a/<t>/z a/10%/z a/(i)[b]}
+		--assert [a/(i) b a/"x" + 2] == transcode {a/(i)^(A0)b a/"x"^(A0)+ 2}	;-- a Unicode space ends a path too
+		--assert path!	   = transcode/scan "a/(i)"
+		--assert set-path! = transcode/scan "a/(i): 1"
+
+	--test-- "path-end-3"								;-- resuming after the error keeps the dropped character
+		skip-errors: func [
+			event [word!] input [binary! string!] type [word! datatype! none!] line [integer!] token
+			return: [logic!]
+		][
+			event <> 'error
+		]
+		--assert [a/(i) -1 b] == transcode/trace "a/(i)-1 b" :skip-errors
+
 ===end-group===
 
 ===start-group=== "floats without a leading digit or with an uppercase exponent"

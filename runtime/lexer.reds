@@ -1291,7 +1291,7 @@ lexer: context [
 		lex/in-pos: e + 1								;-- skip /
 	]
 
-	check-path-end: func [lex [state!] s e [byte-ptr!] flags [integer!] load? [logic!]
+	check-path-end: func [lex [state!] s e [byte-ptr!] flags [integer!] strict? [logic!]
 		/local
 			type	[integer!]
 			cp		[integer!]
@@ -1316,7 +1316,7 @@ lexer: context [
 			close-block lex s e type no
 		][
 			if e + 1 = lex/in-end [throw-error lex null e TYPE_PATH] ;-- incomplete path error
-			if e/1 = #":" [throw-error lex null e TYPE_PATH] ;-- set-words not allowed inside paths
+			if all [strict? e/1 <> #"/"][throw-error lex null e TYPE_PATH] ;-- only / can precede another element
 			lex/in-pos: e + 1							;-- skip /
 		]
 	]
@@ -2567,7 +2567,8 @@ lexer: context [
 				system/thrown: 0
 			]
 			if all [lex/entry = S_PATH state <> T_PATH state <> T_ERROR][ ;-- manual checking for path end
-				catch LEX_ERR [check-path-end lex s lex/in-pos flags load?] ;-- lex/in-pos could have changed
+				catch LEX_ERR [check-path-end lex s lex/in-pos flags not pscan?] ;-- lex/in-pos could have changed
+				if all [system/thrown = LEX_ERR one? not ld? not pscan?][system/thrown: 0 exit] ;-- scanning only
 				system/thrown: 0
 			]
 			if all [any [one? pscan?] lex/scanned > 0 lex/entry <> S_PATH lex/entry <> S_M_STRING state <> T_PATH][
