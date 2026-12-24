@@ -1813,6 +1813,19 @@ Red [
 		--assert [15 2147483647 [31] 15] == transcode "0Fh 7FFFFFFFh [1Fh] 0Fh;c"
 		--assert [FFha A5h-1 FFh: 1 A5: 2] == transcode "FFha A5h-1 FFh: 1 A5: 2"
 
+	--test-- "hex-digit-3"
+		foreach src ["10h/b" "0Fh/b: 1" "-10h/2" "10h/(1)" "0Fh/<t>" "7FFFFFFFFh/b" "[1Ah/b]" "1EFh/b"][
+			--assert error? try [transcode src]
+		]
+		--assert error! = scan "10h/b"
+		--assert [FFh/b A5h/2: 16 /b] == transcode "FFh/b A5h/2: 10h /b"
+
+	--test-- "hex-digit-4"
+		foreach src ["0EE" "1EF: 1" "1EF/b" "1EFha" "1EFh:" "1E5A" "-0EE" "1EE'a" "[1EF]"][
+			--assert error? try [transcode src]
+		]
+		--assert [495 7770 485 238 100000.0 1EF@b] == transcode "1EFh 1E5Ah 1E5h 0EEh 1E5 1EF@b"
+
 ===end-group===
 
 ===start-group=== "compiler encodings"
