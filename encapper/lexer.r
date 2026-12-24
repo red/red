@@ -118,6 +118,7 @@ lexer: context [
 	non-printable-char: charset [#"^(00)" - #"^(1F)"]
 	pair-end:		charset {^{"[]();:/}
 	integer-end:	charset {^{"[]();:xX</,}
+	money-end:		charset {^{"[]();:#</}
 	path-end:		charset {^{"[]();}
 	file-end:		charset {^{[]();}
 	date-sep:		charset "/-"
@@ -519,7 +520,7 @@ lexer: context [
 	money-rule: [
 		(neg?: no) opt [#"-" (neg?: yes) | #"+"] 
 		s: opt [3 alpha] #"$" digit any [digit | #"'" digit] opt [dot some digit]
-		e: (type: money!)
+		e: (type: money!) [money-end | ws-no-count | end | (pos: s throw-error)] :e
 	]
 	
 	dec-or-int: [
@@ -934,7 +935,7 @@ lexer: context [
 		remove-each c s [c = #"'"]
 		dec: either pos: find s dot [
 			remove pos
-			if 5 < length? pos [clear skip pos 5]
+			if 5 < length? pos [throw-error]
 			length? pos
 		][0]
 		insert/dup tail s #"0" 5 - dec

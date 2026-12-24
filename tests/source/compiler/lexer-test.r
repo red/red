@@ -527,6 +527,22 @@ do %../../../encapper/lexer.r
 		]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-63"								;-- money: at most 5 decimals, no sticky characters
+		--assert (to issue! "$...+0000000000000000512345") = second lexer/process {Red [] $5.12345}
+		--assert (to issue! "$USD-0000000000000000000001") = second lexer/process {Red [] -USD$0.00001}
+		list: next lexer/process {Red [] $5"s" $5#a $5[1] $5(1) $5/b $5<t> [$5] ($5) $5;c}
+		--assert [issue! string! issue! issue! issue! block! issue! paren! issue! refinement! issue! tag! block! paren! issue!] = collect [
+			foreach value list [keep type?/word :value]
+		]
+		lexer-err: get in lexer 'throw-error
+		lexer/throw-error: func [/with msg][make error! ""]
+		foreach src ["$5.123456" "$0.000001" "$5.000000" "-USD$1.123456" "a/$5.123456"
+			"$5abc" "$5.12.3" "$5.1$6" "$5x2" "$5." "$5%" "-$5+1" "USD$5a"
+		][
+			--assert error? try [lexer/process rejoin ["Red [] [" src "]"]]
+		]
+		lexer/throw-error: :lexer-err
+
 ===end-group===
 	
 ~~~end-file~~~
