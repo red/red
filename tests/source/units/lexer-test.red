@@ -1789,6 +1789,32 @@ Red [
 
 ===end-group===
 
+===start-group=== "words and integers starting like a hexadecimal number"
+
+	--test-- "hex-tag-1"
+		--assert [A <t> BE <b> c F0 </t>] == out: transcode "A<t> BE<b>c F0</t>"
+		--assert word? out/1
+		--assert tag?  out/2
+		--assert [A < B <= C <>] == transcode "A< B<= C<>"
+
+	--test-- "hex-tag-2"
+		--assert [255 <t> 15 </t>] == out: transcode "FFh<t> 0Fh</t>"
+		--assert integer? out/1
+		--assert tag?	  out/2
+		--assert [255 < 15 <= 3] == transcode "FFh< 0Fh<= 3"
+		--assert integer! = scan "FFh<t>"
+
+	--test-- "hex-digit-1"
+		foreach src ["0Fha" "1Fh1" "0Fh:" "0Fh-1" "-0Fha" "7FFFFFFFhx2" "[0Fhb]"][
+			--assert error? try [transcode src]
+		]
+
+	--test-- "hex-digit-2"
+		--assert [15 2147483647 [31] 15] == transcode "0Fh 7FFFFFFFh [1Fh] 0Fh;c"
+		--assert [FFha A5h-1 FFh: 1 A5: 2] == transcode "FFha A5h-1 FFh: 1 A5: 2"
+
+===end-group===
+
 ===start-group=== "compiler encodings"
 
 	--test-- "comp-enc-1"									;-- compiled issues starting with ' . ~ or ! stay issues
