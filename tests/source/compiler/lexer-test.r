@@ -566,6 +566,16 @@ do %../../../encapper/lexer.r
 		]
 		lexer/throw-error: :lexer-err
 
+	--test-- "lexer-65"								;-- < ends a word, except in words like << -<- =<= .<.
+		src: {Red [] a<= 5 b< 1 c<- 2 *< 'd<< :e<> f<: 1 FF< 3}
+		--assert "[a <= 5 b < 1 c <- 2 * < 'd << :e <> f <: 1 FF < 3]" = mold next lexer/process src
+		--assert "[a <t> 'b </t> :c <u v> FF <w>]" = mold next lexer/process {Red [] a<t> 'b</t> :c<u v> FF<w>}
+		src: {[-<- =<= .<. +<+ '=<= :-<- -<-: << '<< <<: <= a/<= a/b< /c< #d<]}
+		--assert src = mold first next lexer/process join "Red [] " src
+		--assert "[- <t> = <t> . </t>]" = mold next lexer/process {Red [] -<t> =<t> .</t>}
+		src: "[cmp<: func [a b] [cmp<= a b] cmp<=: :cmp<]"	;-- Red/System names can contain <
+		--assert src = mold/flat third lexer/process join "Red/System [] " src
+
 ===end-group===
 	
 ~~~end-file~~~

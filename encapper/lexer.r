@@ -203,6 +203,19 @@ lexer: context [
 		opt symbol-rule
 	]
 	
+	begin-word-rule: [								;-- in Red, < ends a word, except in words like << -<- =<= .<.
+		(fail?: if rs? [[end skip]]) fail?			;-- Red/System names can contain <
+		(stop: [not-word-char | ws-no-count | control-char | tag-char])
+		[
+			[opt [#"+" | #"-"] #"." | #"+" | #"-" | #"=" | #"<"]
+			any [mark: #"<" [#"/" | any UTF8-filtered-char #">"] :mark break | #"<"] e: ;-- -<a>
+			| (stop: [not-word-1st | ws-no-count | control-char]) UTF8-filtered-char
+		]
+		(stop: [not-word-char | ws-no-count | control-char | #"<"])
+		any UTF8-filtered-char
+		| begin-symbol-rule
+	]
+	
 	by-value: [paren! string! integer! pair! char! decimal! issue! email! tuple! money!]
 	
 	path-rule: [
@@ -248,7 +261,7 @@ lexer: context [
 	word-rule: 	[
 		(type: word!)
 		#"%" [ws-no-count | pos: file-end :pos | end] (value: "%")	;-- special case for remainder op!
-		| path: s: begin-symbol-rule [
+		| path: s: begin-word-rule [
 			url-rule
 			| path-rule 							;-- path matched
 			| (value: copy/part s e)				;-- word matched
@@ -257,7 +270,7 @@ lexer: context [
 	]
 	
 	get-word-rule: [
-		#":" (type: get-word!) s: begin-symbol-rule [
+		#":" (type: get-word!) s: begin-word-rule [
 			path-rule (
 				if set-path? :value [throw-error]
 				value/1: to get-word! value/1		;-- workaround missing get-path! in R2
@@ -272,7 +285,7 @@ lexer: context [
 	lit-word-rule: [
 		#"'" (type: word!) [
 			s: some #"/" e: (type: lit-word! value: copy/part s e)
-			| s: begin-symbol-rule [
+			| s: begin-word-rule [
 				path-rule (
 					if set-path? :value [throw-error]
 					type: lit-path!					;-- path matched
