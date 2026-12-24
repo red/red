@@ -43,6 +43,7 @@ lexer: context [
 	
 	#define FL_UCS4		[(C_WORD or C_FLAG_UCS4)]
 	#define FL_UCS2		[(C_WORD or C_FLAG_UCS2)]
+	#define FL_USPACE	[(C_BLOCK_CL or C_FLAG_UCS2)]	;-- can start a Unicode space: ends a value like ], but not a string
 
 	#enum character-classes! [
 		C_BLANK											;-- 0
@@ -300,12 +301,12 @@ lexer: context [
 		C_BIN C_BIN C_BIN C_BIN C_BIN C_BIN C_BIN C_BIN ;-- B7-BE
 		C_BIN											;-- BF
 		C_ILLEGAL C_ILLEGAL								;-- C0-C1
-		FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 ;-- C2-C7
+		FL_USPACE FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 ;-- C2-C7
 		FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 ;-- C8-CD
 		FL_UCS2 FL_UCS2	FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 ;-- CE-D3
 		FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 ;-- D4-D9
 		FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2	FL_UCS2 FL_UCS2 ;-- DA-DF
-		FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2	FL_UCS2 ;-- E0-E5
+		FL_UCS2 FL_USPACE FL_USPACE FL_USPACE FL_UCS2 FL_UCS2 ;-- E0-E5
 		FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2 ;-- E6-EB
 		FL_UCS2 FL_UCS2 FL_UCS2 FL_UCS2					;-- EC-EF
 		FL_UCS4 FL_UCS4 FL_UCS4							;-- F0-F2
@@ -1000,7 +1001,7 @@ lexer: context [
 		p
 	]
 	
-	skip-whitespaces: func [lex [state!] s e [byte-ptr!] type [integer!] return: [byte-ptr!]
+	skip-whitespaces: func [s e [byte-ptr!] return: [byte-ptr!]
 		/local
 			cp [integer!]
 			p start base [byte-ptr!]
@@ -1010,7 +1011,7 @@ lexer: context [
 		while [s < e][
 			start: s
 			s: unicode/fast-decode-utf8-char s :cp
-			if cp = -1 [throw-error lex s e type]
+			if any [cp = -1 s > e][return start]			;-- invalid or truncated char
 			p: spaces + (cp >> 3)
 			if any [
 				cp > spaces-size
@@ -1022,27 +1023,15 @@ lexer: context [
 		s
 	]
 	
-	scan-whitespaces: func [lex [state!] s e [byte-ptr!] type [integer!] return: [byte-ptr!]
+	check-utf8: func [lex [state!] s e [byte-ptr!] type [integer!]
 		/local
 			cp [integer!]
-			p prev [byte-ptr!]
 	][
 		cp: 0
 		while [s < e][
-			prev: s
 			s: unicode/fast-decode-utf8-char s :cp
 			if cp = -1 [throw-error lex s e type]
-			p: spaces + (cp >> 3)
-			if all [
-				cp < spaces-size
-				p/value and (as-byte 128 >> (cp and 7)) <> null-byte
-			][
-				lex/tok-end: prev
-				lex/in-pos:  prev
-				return prev
-			]
 		]
-		e
 	]
 	
 	scan-percent-char: func [s e [byte-ptr!] cp [int-ptr!]
@@ -1380,7 +1369,7 @@ lexer: context [
 			cell  [cell!]
 	][
 		type: TYPE_WORD
-		e: scan-whitespaces lex s e type				;-- detect ws in word and cut word eventually
+		check-utf8 lex s e type
 
 		if flags and C_FLAG_COLON <> 0 [
 			case [
@@ -2479,19 +2468,37 @@ lexer: context [
 			mark: line
 			offset: 0									;-- leading whitespaces counter
 			
-			loop as-integer lex/in-end - p [			;-- prescanning loop
-				#if debug? = yes [if verbose > 0 [probe ["=== " p/1 " ==="]]]
-				cp: as-integer p/value
-				flags: lex-classes/cp and FFFFFF00h or flags
-				class: lex-classes/cp and FFh
-				index: state * (size? character-classes!) + class
-				prev: state
-				state: as-integer transitions/index
-				#if debug? = yes [if verbose > 0 [?? state]]
-				offset: offset + as-integer skip-table/state ;-- leading whitespaces skipping
-				if state > --EXIT_STATES-- [term?: yes break]
-				line: line + as-integer line-table/class	 ;-- lines counting
-				p: p + 1
+			until [
+				loop as-integer lex/in-end - p [		;-- prescanning loop
+					#if debug? = yes [if verbose > 0 [probe ["=== " p/1 " ==="]]]
+					cp: as-integer p/value
+					flags: lex-classes/cp and FFFFFF00h or flags
+					class: lex-classes/cp and FFh
+					index: state * (size? character-classes!) + class
+					prev: state
+					state: as-integer transitions/index
+					#if debug? = yes [if verbose > 0 [?? state]]
+					offset: offset + as-integer skip-table/state ;-- leading whitespaces skipping
+					if state > --EXIT_STATES-- [term?: yes break]
+					line: line + as-integer line-table/class	 ;-- lines counting
+					p: p + 1
+				]
+				if all [term? class = C_BLOCK_CL cp > 7Fh][ ;-- stopped by a character that could be a Unicode space
+					e: skip-whitespaces p lex/in-end
+					class: C_BLANK
+					if e = p [							;-- not a space
+						class: C_WORD
+						e: p + 1
+					]
+					index: prev * (size? character-classes!) + class
+					state: as-integer transitions/index
+					term?: state > --EXIT_STATES--
+					unless term? [						;-- resume prescanning after it
+						offset: offset + ((as-integer skip-table/state) * as-integer e - p)
+						p: e
+					]
+				]
+				any [term? p = lex/in-end]
 			]
 			unless term? [								;-- if EOF reached, manually force the transition
 				prev: state
@@ -2518,14 +2525,6 @@ lexer: context [
 				err?: system/thrown = LEX_ERR
 				system/thrown: 0
 				if err? [exit]
-			]
-			if state = T_WORD [
-				s: skip-whitespaces lex s lex/tok-end TYPE_WORD ;-- Unicode spaces are parsed as words, skip them upfront!
-				if s = p [
-					either lex/in-pos < lex/in-end [continue][ ;-- empty token, move to next one
-						state: T_EOF do-scan: :scan-eof index: 1 lex/scanned: 0 ;-- force EOF if empty input after skipping
-					]
-				]
 			]
 
 			scan?: either not events? [not pscan?][

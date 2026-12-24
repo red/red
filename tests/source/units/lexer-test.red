@@ -1781,6 +1781,43 @@ Red [
 		]
 		--assert [a/(i) -1 b] == transcode/trace "a/(i)-1 b" :skip-errors
 
+	--test-- "unicode-space-1"							;-- Unicode spaces separate all the values, not only words
+		foreach v [
+			"2" "-2" "1.5" "2x3" "10%" "$5" "1-1-2020" "1:20" "1.2.3" "FFh" "b" "'b" ":b" "b:" "/b" "b/c" "%f" "#i" "@r"
+			"a@b.c" "http://x" "<t>" "[1]" "(1)" "<" "#{00}"
+		][
+			--assert (transcode rejoin ["x " v " y"]) == transcode rejoin ["x ^(A0)" v "^(A0)y"]
+			--assert (transcode rejoin ["x: " v]) == transcode rejoin ["x:^(A0)" v]
+		]
+		--assert [x 2 y 3] == transcode "x^(2003)2^(202F)^(A0) y ^(1680)3^(85)"
+		--assert error? try [transcode "a/^(A0)b"]
+		--assert integer! = transcode/scan "^(A0)2"
+
+	--test-- "unicode-space-2"							;-- they are content in strings, chars, tags and comments
+		--assert ["a^(A0)b" "^(A0)" #"^(A0)" x] == transcode {"a^(A0)b" {^(A0)} #"^(A0)" x ;^(A0)c}
+		--assert "[<a^(A0)b>]" == mold transcode "<a^(A0)b>"
+
+	--test-- "unicode-space-3"							;-- a line break before them is kept
+		foreach src ["a^/^(A0)b" "a^/^(A0)^(A0) b" "a^/^(A0)[b]" {a^/^(A0)"b"} "a^/^(A0)2"][
+			--assert new-line? next transcode src
+		]
+		--assert not new-line? next transcode "a^(A0)b"
+
+	--test-- "unicode-space-4"							;-- a space cut by the end of the input was crashing
+		--assert not unset? try [transcode/part #{C2A062} 1]
+		--assert not unset? try [transcode/part #{61E2808362} 3]
+
+	--test-- "unicode-space-5"							;-- other characters starting with the same bytes are part of the value
+		foreach v [
+			"a^(AB)b" "^(AB)" "^(201C)a^(201D)" "^(3042)^(3044):" ":^(3042)" "'^(1EA1)" "/^(3042)" "%f^(AB)^(3042)" "#^(3042)" "@^(3042)"
+			"a/^(3042)/b" "a@^(3042)" "http://^(3042)" "<^(3042) ^(AB)>"
+		][
+			--assert 1 = length? transcode v
+			--assert (transcode rejoin [v " " v]) == transcode rejoin ["^(A0)" v "^(A0)" v "^(2003)"]
+		]
+		--assert error? try [transcode "2^(AB)"]
+		--assert error? try [transcode "1.5^(3042)"]
+
 ===end-group===
 
 ===start-group=== "floats without a leading digit or with an uppercase exponent"
