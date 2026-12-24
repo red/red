@@ -882,6 +882,11 @@ Red [
 	===start-group=== "Garbage collections"			;-- data big enough for the GC to run inside of the codec
 
 		do [										;-- interpreted, so the functions made at run-time are called
+		fill-free-memory: does [					;-- with FFh bytes, so no new cell is made of zeros
+			loop 40 [append/dup make binary! 100'000 255 100'000]
+			recycle
+		]
+
 		--test-- "gc-1"								;-- HAS and FUNCTION add a /local bound to no context
 			foo: has [x][x: 1 x + "a"]
 			bar: function [x][y: x]
@@ -893,7 +898,34 @@ Red [
 			--assert :a/3 = :b/3
 			--assert a/4 == b/4
 
-			unset [foo bar a b]						;-- big values, and functions to hide from redbin-scan
+		--test-- "gc-2"								;-- words of objects
+			a: collect [repeat i 10'000 [keep in context [x: i] 'x]]
+			b: save/as none a 'redbin
+			fill-free-memory
+			c: load/as b 'redbin
+			--assert 10'000 = length? c
+			--assert 1 = get first c
+			--assert 10'000 = get last c
+
+		--test-- "gc-3"								;-- word of a function, whose body takes over 2 MB
+			foo: func [x] append/dup make block! 140'000 'x 140'000
+			b: save/as none bind 'x :foo 'redbin
+			fill-free-memory
+			c: load/as b 'redbin
+			--assert 'x = c
+			--assert equal-func? :foo context? c
+
+		--test-- "gc-4"								;-- error raised in a function, its NEAR field holds words of it
+			foo: func [x] append/dup copy [do [x + "a"]] 0 140'000
+			a: try [foo 1]
+			b: save/as none :a 'redbin
+			fill-free-memory
+			c: load/as b 'redbin
+			--assert error? :a
+			--assert :a = :c
+			--assert equal-func? :foo context? first :c/near
+
+			unset [foo bar a b c]					;-- big values, and functions to hide from redbin-scan
 		]
 
 	===end-group===

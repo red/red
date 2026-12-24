@@ -3594,6 +3594,7 @@ redbin: context [
 				word/index:  idx
 			][
 				word: as red-word! ALLOC_TAIL(parent)
+				word/ctx:    null						;-- DECODE-BINDING-CP can trigger a GC before setting it: leave no garbage there
 				word/header: type						;-- set now: the binding resolves through it during fill
 				word/symbol: sym
 				word/index:  idx
