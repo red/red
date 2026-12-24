@@ -1204,9 +1204,9 @@ redbin: context [
 		data: decode-block data + 2 end table parent off
 		
 		cell/header: TYPE_UNSET
+		cell/more:	 alloc-unset-cells 2		;-- can trigger a GC that moves the spec's node: read spec/node only after
 		cell/spec:	 spec/node
 		cell/code:   either type = TYPE_ACTION [actions/table/index][natives/table/index]
-		cell/more:	 alloc-unset-cells 2
 		cell/header: type						;-- implicit reset of all header flags
 		
 		more: as series! cell/more/value
@@ -1660,8 +1660,8 @@ redbin: context [
 		]
 		
 		sym: table + data/2
-		word/header: TYPE_UNSET
 		word/symbol: symbol/make (as c-string! table + table/-1) + sym/1
+		word/header: TYPE_UNSET					;-- not before SYMBOL/MAKE: a GC moving the context node would not update word/ctx
 		word/index:  data/3
 		
 		if ref? [tag return tail]
@@ -4196,9 +4196,9 @@ redbin: context [
 		if TYPE_OF(spec) <> TYPE_BLOCK [throw-error-cp p]
 		
 		cell/header: TYPE_UNSET
+		cell/more:	 alloc-unset-cells 2				;-- can trigger a GC that moves the spec's node: read spec/node only after
 		cell/spec:	 spec/node
 		cell/code:   either type = TYPE_ACTION [actions/table/index][natives/table/index]
-		cell/more:	 alloc-unset-cells 2
 		cell/header: type								;-- implicit reset of all header flags
 		
 		more: as series! cell/more/value
