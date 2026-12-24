@@ -879,6 +879,25 @@ Red [
 	
 	===end-group===
 
+	===start-group=== "Garbage collections"			;-- data big enough for the GC to run inside of the codec
+
+		do [										;-- interpreted, so the functions made at run-time are called
+		--test-- "gc-1"								;-- HAS and FUNCTION add a /local bound to no context
+			foo: has [x][x: 1 x + "a"]
+			bar: function [x][y: x]
+			a: reduce [:foo :bar try [foo] append/dup make binary! 3'000'000 1 3'000'000]
+			b: test a
+			--assert equal-func? :foo :b/1
+			--assert equal-func? :bar :b/2
+			--assert error? :a/3
+			--assert :a/3 = :b/3
+			--assert a/4 == b/4
+
+			unset [foo bar a b]						;-- big values, and functions to hide from redbin-scan
+		]
+
+	===end-group===
+
 	===start-group=== "Stress tests"
 
 		--test-- "stress-1"

@@ -300,7 +300,7 @@ array: context [
 #define HASH_TABLE_HASH			0
 #define HASH_TABLE_MAP			1
 #define HASH_TABLE_SYMBOL		2
-#define HASH_TABLE_NODE_KEY		3		;-- key must be a node, GC will mark it
+#define HASH_TABLE_NODE_KEY		3		;-- key must be a node or null, GC will mark it
 #define HASH_TABLE_OWNERSHIP	4
 
 #define HASH_SYMBOL_BLOCK	1
@@ -599,7 +599,7 @@ _hashtable: context [
 			val: s/offset
 			end: s/tail
 			while [val < end][
-				if val/header = TYPE_UNSET [
+				if all [val/header = TYPE_UNSET val/data1 <> 0][	;-- a null key has no node to mark
 					collector/keep :val/data1	;-- mark node key
 					node: as node! val/data1
 					s: as series! node/value
