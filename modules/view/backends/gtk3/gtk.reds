@@ -379,17 +379,17 @@ GtkTextIter!: alias struct! [
 ]
 
 #enum GtkResponseType! [
-	GTK_RESPONSE_NONE
-	GTK_RESPONSE_REJECT
-	GTK_RESPONSE_ACCEPT
-	GTK_RESPONSE_DELETE_EVENT
-	GTK_RESPONSE_OK
-	GTK_RESPONSE_CANCEL
-	GTK_RESPONSE_CLOSE
-	GTK_RESPONSE_YES
-	GTK_RESPONSE_NO
+	GTK_RESPONSE_HELP: -11
 	GTK_RESPONSE_APPLY
-	GTK_RESPONSE_HELP
+	GTK_RESPONSE_NO
+	GTK_RESPONSE_YES
+	GTK_RESPONSE_CLOSE
+	GTK_RESPONSE_CANCEL
+	GTK_RESPONSE_OK
+	GTK_RESPONSE_DELETE_EVENT
+	GTK_RESPONSE_ACCEPT
+	GTK_RESPONSE_REJECT
+	GTK_RESPONSE_NONE
 ]
 
 #enum GtkJustification! [
@@ -622,6 +622,11 @@ GList!: alias struct! [
 	data 		[int-ptr!]
 	next 		[GList!]
 	prev 		[GList!]
+]
+
+GSList!: alias struct! [
+	data 		[int-ptr!]
+	next 		[GSList!]
 ]
 
 GPtrArray!: alias struct! [
@@ -1046,6 +1051,9 @@ GPtrArray!: alias struct! [
 		]
 		g_list_free: "g_list_free" [
 			list		[GList!]
+		]
+		g_slist_free: "g_slist_free" [
+			list		[GSList!]
 		]
 		g_list_nth_data: "g_list_nth_data" [
 			list		[GList!]
@@ -1539,9 +1547,17 @@ GPtrArray!: alias struct! [
 			file		[c-string!]
 			return:		[logic!]
 		]
-		gtk_file_chooser_get_filename: "gtk_file_chooser_get_filename" [
+		gtk_file_chooser_set_current_name: "gtk_file_chooser_set_current_name" [
+			widget		[handle!]
+			name		[c-string!]
+		]
+		gtk_file_chooser_set_select_multiple: "gtk_file_chooser_set_select_multiple" [
+			widget		[handle!]
+			multiple?	[logic!]
+		]
+		gtk_file_chooser_get_filenames: "gtk_file_chooser_get_filenames" [
 			widget 		[handle!]
-			return:		[c-string!]
+			return:		[GSList!]
 		]
 		; gtk_file_chooser_native_new: "gtk_file_chooser_native_new" [
 		; 	[variadic]
@@ -1563,6 +1579,12 @@ GPtrArray!: alias struct! [
 		gtk_font_chooser_set_font_desc: "gtk_font_chooser_set_font_desc" [
 			font-sel 	[handle!]
 			font-desc 	[handle!]
+		]
+		gtk_font_chooser_set_filter_func: "gtk_font_chooser_set_filter_func" [
+			font-sel 	[handle!]
+			filter		[integer!]
+			data		[handle!]
+			destroy		[handle!]
 		]
 		gtk_color_chooser_dialog_new: "gtk_color_chooser_dialog_new" [
 			title 		[c-string!]
@@ -2982,6 +3004,10 @@ GPtrArray!: alias struct! [
 		]
 		pango_font_description_free: "pango_font_description_free" [
 			fontdesc 	[handle!]
+		]
+		pango_font_family_is_monospace: "pango_font_family_is_monospace" [
+			family		[handle!]
+			return:		[logic!]
 		]
 		pango_font_description_from_string: "pango_font_description_from_string" [
 			str			[c-string!]

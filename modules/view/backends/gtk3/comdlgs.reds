@@ -10,12 +10,16 @@ Red/System [
 	}
 ]
 
-request-file-double-clicked: func [
+dir-keep: as c-string! 0								;-- the last folder of request-dir/keep, a string of GTK's
+
+filter-mono-font: func [								;-- a GtkFontFilterFunc: fixed-pitch fonts only
 	[cdecl]
-	widget	[handle!]
-	ctx		[node!]
+	family	[handle!]
+	face	[handle!]
+	data	[handle!]
+	return:	[logic!]
 ][
-	gtk_dialog_response widget GTK_RESPONSE_ACCEPT
+	pango_font_family_is_monospace family
 ]
 
 _request-file: func [
@@ -23,12 +27,14 @@ _request-file: func [
 	path		[red-file!]
 	filter		[red-block!]
 	save?		[logic!]
+	keep?		[logic!]
 	multi?		[logic!]
 	dir?		[logic!]
 	return:		[red-value!]
 	/local
 		len	n	[integer!]
 		buf		[c-string!]
+		label	[c-string!]
 		widget 	[handle!]
 		window	[handle!]
 		new?	[logic!]
@@ -43,9 +49,17 @@ _request-file: func [
 		end		[red-string!]
 		strarr	[int-ptr!]
 		action	[integer!]
+		blk		[red-block!]
+		list	[GSList!]
+		item	[GSList!]
 ][
 	len: -1
 	buf: "Open File"
+	label: "Open"
+	if save? [
+		buf: "Save File"
+		label: "Save"
+	]
 	either TYPE_OF(title) = TYPE_STRING [
 		buf: unicode/to-utf8 title :len
 	][
@@ -54,39 +68,49 @@ _request-file: func [
 	ret: as red-value! none-value
 	action: GTK_FILE_CHOOSER_ACTION_OPEN
 	if dir? [action: GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER]
+	if save? [action: GTK_FILE_CHOOSER_ACTION_SAVE]
 	widget: gtk_file_chooser_dialog_new [
 		buf
 		null
 		action
 		"Cancel"
 		GTK_RESPONSE_CANCEL
-		"Open"
+		label
 		GTK_RESPONSE_ACCEPT
 		null
 	]
+	if all [multi? not save?][gtk_file_chooser_set_select_multiple widget yes]
 	if any [
 		TYPE_OF(path) = TYPE_FILE
 		TYPE_OF(path) = TYPE_STRING
 	][
 		buf: file/to-OS-path path
-		either dir? [
+		len: length? buf
+		either any [dir? buf/len = #"/"][				;-- a folder ends with a slash
 			gtk_file_chooser_set_current_folder widget buf
 		][
 			gtk_file_chooser_set_filename widget buf
+			if save? [									;-- the file may not exist: give its name too
+				while [all [len > 0 buf/len <> #"/"]][len: len - 1]
+				gtk_file_chooser_set_current_name widget buf + len
+			]
 		]
 	]
+	if all [keep? dir-keep <> null][gtk_file_chooser_set_current_folder widget dir-keep]
 	if TYPE_OF(filter) = TYPE_BLOCK [
 		s: GET_BUFFER(filter)
 		start: as red-string! s/offset + filter/head
 		end: as red-string! s/tail
-		while [start + 1 < end][
+		while [start < end][
 			str: start + 1	;-- filter pattern
 			if any [
-				TYPE_OF(start) <> TYPE_STRING
-				all [TYPE_OF(str) <> TYPE_STRING TYPE_OF(str) <> TYPE_FILE]
+				all [TYPE_OF(start) <> TYPE_STRING TYPE_OF(start) <> TYPE_FILE]
+				all [str < end TYPE_OF(str) <> TYPE_STRING TYPE_OF(str) <> TYPE_FILE]
 			][
+				gtk_widget_destroy widget
 				fire [TO_ERROR(script invalid-arg) filter]
 			]
+			if str = end [break]						;-- a name with no pattern
 			pattern: gtk_file_filter_new
 			len: -1
 			buf: unicode/to-utf8 start :len	;-- filter name
@@ -107,7 +131,6 @@ _request-file: func [
 			start: start + 2
 		]
 	]
-	gobj_signal_connect(widget "file-activated" :request-file-double-clicked null)
 	window: find-active-window
 	new?: false
 	if null? window [
@@ -118,12 +141,25 @@ _request-file: func [
 	gtk_window_set_transient_for widget window
 	resp: gtk_dialog_run widget
 	if resp = GTK_RESPONSE_ACCEPT [
-		cstr: gtk_file_chooser_get_filename widget
-		size: length? cstr
-		str: string/load cstr size UTF-8
-		if dir? [string/append-char GET_BUFFER(str) as-integer #"/"]
- 		ret: as red-value! str
-		set-type ret TYPE_FILE
+		blk: block/push-only* 1
+		list: gtk_file_chooser_get_filenames widget
+		item: list
+		while [item <> null][
+			cstr: as c-string! item/data
+			size: length? cstr
+			str: string/load-in cstr size blk UTF-8
+			if all [dir? cstr/size <> #"/"][string/append-char GET_BUFFER(str) as-integer #"/"]
+			ret: as red-value! str
+			set-type ret TYPE_FILE
+			if keep? [
+				item/data: as int-ptr! dir-keep			;-- the old one is freed instead
+				dir-keep: cstr
+			]
+			g_free item/data
+			item: item/next
+		]
+		g_slist_free list
+		if multi? [ret: as red-value! blk]
 	]
 	gtk_widget_destroy widget
 	if new? [
@@ -140,7 +176,7 @@ OS-request-dir: func [
 	multi?	[logic!]
 	return: [red-value!]
 ][
-	_request-file title dir filter keep? multi? yes
+	_request-file title dir filter no keep? multi? yes
 ]
 
 OS-request-file: func [
@@ -151,7 +187,7 @@ OS-request-file: func [
 	multi?	[logic!]
 	return: [red-value!]
 ][
-	_request-file title name filter save? multi? no
+	_request-file title name filter save? no multi? no
 ]
 
 OS-request-font: func [
@@ -173,6 +209,7 @@ OS-request-font: func [
 		bold?	[logic!]
 ][
 	widget: gtk_font_chooser_dialog_new "Font" null
+	if mono? [gtk_font_chooser_set_filter_func widget as-integer :filter-mono-font null null]
 	if TYPE_OF(selected) = TYPE_OBJECT [
 		fd: create-pango-font selected
 		gtk_font_chooser_set_font_desc widget fd
@@ -187,7 +224,7 @@ OS-request-font: func [
 	]
 	gtk_window_set_transient_for widget window
 	resp: gtk_dialog_run widget
-	either resp = -5 [
+	either resp = GTK_RESPONSE_OK [
 		fd: gtk_font_chooser_get_font_desc widget
 		cstr: pango_font_description_get_family fd
 		size: length? cstr
@@ -214,6 +251,7 @@ OS-request-font: func [
 			]
 		]
 		set-font-weight font pango_font_description_get_weight fd
+		free-pango-font fd
 	][
 		font/header: TYPE_NONE
 	]
@@ -251,9 +289,9 @@ OS-request-color: func [
 	]
 	gtk_window_set_transient_for widget window
 	res: as red-value! none-value
-	if -5 = gtk_dialog_run widget [							;-- GTK_RESPONSE_OK (GtkResponseType! starts at 0)
+	if GTK_RESPONSE_OK = gtk_dialog_run widget [
 		gtk_color_chooser_get_rgba widget :rgba
-		res: as red-value! tuple/make-rgba stack/push*
+		res: as red-value! tuple/make-rgba as red-value! color	;-- not pushed: the events run below would reuse the slot
 			as-integer (rgba/red * 255.0 + 0.5)
 			as-integer (rgba/green * 255.0 + 0.5)
 			as-integer (rgba/blue * 255.0 + 0.5)
