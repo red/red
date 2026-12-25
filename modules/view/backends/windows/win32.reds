@@ -217,6 +217,9 @@ Red/System [
 #define MENU_BARITEM		8							;-- "Menu" theme part + state for bar item text
 #define MBI_NORMAL			1
 #define DTT_TEXTCOLOR		1
+#define BP_PUSHBUTTON		1							;-- "Button" theme part + state + property for its text colour
+#define PBS_NORMAL			1
+#define TMT_TEXTCOLOR		3803
 
 #define MFT_STRING			00000000h
 #define MFT_BITMAP			00000004h
@@ -3274,6 +3277,18 @@ BITMAPINFO32: alias struct! [					;-- BITMAPINFOHEADER, no color table (BI_RGB 3
 			hTheme		[handle!]
 			iFontID		[integer!]
 			plf			[tagLOGFONT]
+			return:		[integer!]
+		]
+		GetWindowTheme: "GetWindowTheme" [
+			hWnd		[handle!]
+			return:		[handle!]
+		]
+		GetThemeColor: "GetThemeColor" [
+			hTheme		[handle!]
+			iPartId		[integer!]
+			iStateId	[integer!]
+			iPropId		[integer!]
+			pColor		[int-ptr!]
 			return:		[integer!]
 		]
 		SetWindowTheme: "SetWindowTheme" [

@@ -1341,6 +1341,7 @@ process-custom-draw: func [
 		flags	[integer!]
 		sym		[integer!]
 		old		[integer!]
+		clr		[integer!]
 		DC		[handle!]
 		rc		[RECT_STRUCT]
 		m		[RECT_STRUCT value]
@@ -1390,6 +1391,14 @@ process-custom-draw: func [
 					color/array1 <> 0
 				][
 					SetTextColor DC color/array1 and 00FFFFFFh
+				]
+				clr: 0
+				if all [									;-- no font colour: the button's own theme gives it
+					TYPE_OF(color) <> TYPE_TUPLE
+					any [sym = button sym = toggle]			;-- check and radio: set by WM_CTLCOLORSTATIC
+					0 = GetThemeColor GetWindowTheme item/hWndFrom BP_PUSHBUTTON PBS_NORMAL TMT_TEXTCOLOR :clr
+				][
+					SetTextColor DC clr
 				]
 				rc: as RECT_STRUCT (as int-ptr! item) + 5
 				unless any [
