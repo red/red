@@ -531,9 +531,9 @@ do %../../../encapper/lexer.r
 		--assert (to issue! "$...+0000000000000000512345") = second lexer/process {Red [] $5.12345}
 		--assert (to issue! "$USD-0000000000000000000001") = second lexer/process {Red [] -USD$0.00001}
 		list: next lexer/process {Red [] $5"s" $5#a $5[1] $5(1) $5/b $5<t> [$5] ($5) $5;c}
-		--assert [issue! string! issue! issue! issue! block! issue! paren! issue! refinement! issue! tag! block! paren! issue!] = collect [
-			foreach value list [keep type?/word :value]
-		]
+		types: copy []
+		foreach value list [append types type?/word :value]
+		--assert [issue! string! issue! issue! issue! block! issue! paren! issue! refinement! issue! tag! block! paren! issue!] = types
 		lexer-err: get in lexer 'throw-error
 		lexer/throw-error: func [/with msg][make error! ""]
 		foreach src ["$5.123456" "$0.000001" "$5.000000" "-USD$1.123456" "a/$5.123456"
@@ -545,16 +545,16 @@ do %../../../encapper/lexer.r
 
 	--test-- "lexer-64"								;-- words starting like a hexadecimal number, x after a tuple
 		list: next lexer/process {Red [] FFhx2 FFhx: FFhx/2 FFhxFFh FFhx2@b 0Fh [FFh] FFh"s" FFh;x}
-		--assert [word! set-word! path! word! email! integer! block! integer! string! integer!] = collect [
-			foreach value list [keep type?/word :value]
-		]
+		types: copy []
+		foreach value list [append types type?/word :value]
+		--assert [word! set-word! path! word! email! integer! block! integer! string! integer!] = types
 		--assert "FFhx2" = mold first list
 		--assert "FFhx/2" = mold third list
 		--assert [255] = list/7
 		list: next lexer/process {Red [] FFh/b FFh/2: FFh/(1) FFh: FFh:(2) FFh:b FFh<t> 10h<t>}
-		--assert [path! set-path! path! set-word! set-word! paren! url! integer! tag! integer! tag!] = collect [
-			foreach value list [keep type?/word :value]
-		]
+		types: copy []
+		foreach value list [append types type?/word :value]
+		--assert [path! set-path! path! set-word! set-word! paren! url! integer! tag! integer! tag!] = types
 		--assert "FFh/b" = mold first list
 		--assert "FFh:" = mold fourth list
 		--assert 255 = list/8

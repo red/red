@@ -1066,7 +1066,7 @@ redbin: context [
 			last: (as red-object! block/rs-tail parent) - 1
 			
 			type: TYPE_OF(last)
-			assert any [type = TYPE_OBJECT ANY_WORD?(type)]
+			assert any [type = TYPE_OBJECT ALL_WORD?(type)]
 			
 			series: as series! last/ctx/value
 			object: copy-cell series/offset + 1 as red-value! last
@@ -1353,7 +1353,7 @@ redbin: context [
 			fun: (as red-function! block/rs-tail parent) - 1
 			
 			type: TYPE_OF(fun)
-			assert any [type = TYPE_FUNCTION type = TYPE_OP ANY_WORD?(type)]
+			assert any [type = TYPE_FUNCTION type = TYPE_OP ALL_WORD?(type)]
 			either type = TYPE_OP [
 				fun/header: TYPE_FUNCTION
 			][
@@ -1645,7 +1645,7 @@ redbin: context [
 				type2 = TYPE_OBJECT
 				type2 = TYPE_FUNCTION
 				type2 = TYPE_OP
-				ANY_WORD?(type2)
+				ALL_WORD?(type2)
 			]
 			if type2 = TYPE_OP [					;-- locate function! slot
 				op: as red-op! word
@@ -3579,7 +3579,7 @@ redbin: context [
 					type2 = TYPE_OBJECT
 					type2 = TYPE_FUNCTION
 					type2 = TYPE_OP
-					ANY_WORD?(type2)
+					ALL_WORD?(type2)
 				]
 				if type2 = TYPE_OP [					;-- locate function! slot
 					op: as red-op! word
@@ -3756,7 +3756,7 @@ redbin: context [
 			last: as red-object! copy-cell value ALLOC_TAIL(parent)
 			
 			type: TYPE_OF(last)
-			assert any [type = TYPE_OBJECT ANY_WORD?(type)]
+			assert any [type = TYPE_OBJECT ALL_WORD?(type)]
 			
 			series: as series! last/ctx/value
 			object: copy-cell series/offset + 1 as red-value! last
@@ -3787,7 +3787,7 @@ redbin: context [
 			fun: as red-function! copy-cell value ALLOC_TAIL(parent)
 			
 			type: TYPE_OF(fun)
-			assert any [type = TYPE_FUNCTION type = TYPE_OP ANY_WORD?(type)]
+			assert any [type = TYPE_FUNCTION type = TYPE_OP ALL_WORD?(type)]
 			either type = TYPE_OP [
 				fun/header: TYPE_FUNCTION
 			][

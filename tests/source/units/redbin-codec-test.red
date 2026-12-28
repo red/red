@@ -823,6 +823,17 @@ Red [
 			--assert equal-func? :foo :block/2
 			
 			unset 'bar								;-- hide from redbin-scanner
+		
+		--test-- "reference-19"							;-- a refinement can be the first value of a context
+			foo: context [bar: 1]
+			block: test append bind/copy [/bar bar] foo foo
+			--assert foo == context? block/2
+			--assert same? block/3 context? block/2
+			
+			foo: func [bar][]
+			block: test append bind/copy [/bar bar] :foo :foo
+			--assert equal-func? :foo context? block/2
+			--assert equal-func? :foo :block/3
 		]
 	
 	===end-group===
