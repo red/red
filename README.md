@@ -262,17 +262,6 @@ The `-r` argument is needed when compiling the Red console to make additional ru
 
 Note: The red git repository does not include a `.gitignore` file. If you run the automated tests, several files will be created that are not stored in the repository. Installing and renaming a copy of [`.git/.gitignore-sample`](https://github.com/red/red/blob/master/.gitignore-sample) file will ignore these generated files.
 
-# Contributing
-
-If you want to contribute code to the Red project be sure to read the [guidelines](https://github.com/red/red/wiki/%5BDOC%5D-Contributor-Guidelines) first.
-
-It is usually a good idea to inform the Red team about what changes you are going to make in order to ensure that someone is not already working on the same thing. You can reach us through our [chat room](https://gitter.im/red/red).
-
-Satisfied with the results of your change and want to issue a pull request on Github?
-
-Make sure the changes pass all the existing tests, add relevant tests to the test-suite, and please test on as many platforms as you can. You can run all the tests using (from Rebol console, at repository root):
-
-        >> do %run-all-tests.r
 
 # Git integration with console built from sources
 
