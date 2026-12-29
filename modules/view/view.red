@@ -1553,6 +1553,7 @@ insert-event-func 'field-sync [
 		]
 		system/reactivity/check/only face 'data
 	]
+	none
 ]
 
 ;-- TAB key navigation handler

@@ -10,6 +10,7 @@ Red [
 system/view/VID/GUI-rules/active?: no
 
 changed?: no
+f: a: b: none
 
 ~~~start-file~~~ "input-test"
 
@@ -45,6 +46,20 @@ changed?: no
 		p: layout [field on-change [changed?: yes]]
 		do-actor p/pane/1 make event! [type: 'change] 'change
 		--assert changed?
+	--test-- "typing in a field runs its on-change actor and the reactions on its text"
+		view/no-wait [
+			f: field on-change [a/text: copy face/text]
+			a: text "none"
+			b: text "none" react [if f/text [b/text: copy f/text]]
+		]
+		set-focus f
+		do-event/with 'key #"4"
+		do-event/with 'key #"2"
+		--assert f/data = 42
+		--assert a/text = "42"
+		--assert b/text = "42"
+		unview/all
+		clear-reactions
 ===end-group===
 
 ~~~end-file~~~
